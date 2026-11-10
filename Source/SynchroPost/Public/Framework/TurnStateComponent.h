@@ -21,6 +21,8 @@ class SYNCHROPOST_API UTurnStateComponent : public UActorComponent
 
 public:
 
+	static UTurnStateComponent* Get(const UObject* WorldContext);
+
 	UTurnStateComponent();
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;

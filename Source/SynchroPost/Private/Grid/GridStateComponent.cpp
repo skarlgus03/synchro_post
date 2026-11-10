@@ -1,6 +1,14 @@
 ﻿#include "Grid/GridStateComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "SynchroPost.h"
+#include "Framework/SPGameState.h"
+
+UGridStateComponent* UGridStateComponent::Get(const UObject* WorldContext)
+{
+	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	const ASPGameState* GS = World ? World->GetGameState<ASPGameState>() : nullptr;
+	return GS ? GS->GetGridStateComponent() : nullptr;
+}
 
 UGridStateComponent::UGridStateComponent()
 {

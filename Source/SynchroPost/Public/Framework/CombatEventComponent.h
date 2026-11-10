@@ -15,6 +15,9 @@ class SYNCHROPOST_API UCombatEventComponent : public UActorComponent
 	GENERATED_BODY()
 
 public:
+
+	static UCombatEventComponent* Get(const UObject* WorldContext);
+
 	UCombatEventComponent();
 
 	// 서버에서 호출 - 새 이벤트를 모두에게 방송

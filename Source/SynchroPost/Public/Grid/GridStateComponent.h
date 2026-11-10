@@ -16,6 +16,8 @@ class SYNCHROPOST_API UGridStateComponent : public UActorComponent
 
 public:	
 
+	static UGridStateComponent* Get(const UObject* WorldContext);
+
 	UGridStateComponent();
 	
 	FTileGrid& GetTileGridMutable() { return TileGrid; }

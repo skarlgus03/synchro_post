@@ -16,13 +16,13 @@ class SYNCHROPOST_API UUnitSlotComponent : public UActorComponent
 
 public:	
 	UUnitSlotComponent();
+	
+	static UUnitSlotComponent* Get(const UObject* WorldContext);
 
 protected:
 	// Called when the game starts
 	virtual void BeginPlay() override;
-
-
-	
+			
 public:	
 	
 	// Replication

@@ -4,6 +4,14 @@
 #include "Unit/SkillComponent.h"
 #include "SynchroPost.h"
 #include "Framework/RunProgressComponent.h"
+#include "Framework/SPGameState.h"
+
+UCombatEventComponent* UCombatEventComponent::Get(const UObject* WorldContext)
+{
+	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	const ASPGameState* GS = World ? World->GetGameState<ASPGameState>() : nullptr;
+	return GS ? GS->GetCombatEventComponent() : nullptr;
+}
 
 UCombatEventComponent::UCombatEventComponent()
 {

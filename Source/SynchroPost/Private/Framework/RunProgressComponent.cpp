@@ -23,15 +23,9 @@ URunProgressComponent::URunProgressComponent()
 
 URunProgressComponent* URunProgressComponent::Get(const UObject* WorldContext)
 {
-	if (!WorldContext) return nullptr;
-	if (UWorld* World = WorldContext->GetWorld())
-	{
-		if (ASPGameState* GS = World->GetGameState<ASPGameState>())
-		{
-			return GS->GetRunProgressComponent();
-		}
-	}
-	return nullptr;
+	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	const ASPGameState* GS = World ? World->GetGameState<ASPGameState>() : nullptr;
+	return GS ? GS->GetRunProgressComponent() : nullptr;
 }
 
 void URunProgressComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

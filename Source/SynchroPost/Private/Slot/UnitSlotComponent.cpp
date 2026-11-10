@@ -3,6 +3,14 @@
 #include "Net/UnrealNetwork.h"
 #include "SynchroPost.h"
 #include "Framework/SPPlayerState.h"
+#include "Framework/SPGameState.h"
+
+UUnitSlotComponent* UUnitSlotComponent::Get(const UObject* WorldContext)
+{
+	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	const ASPGameState* GS = World ? World->GetGameState<ASPGameState>() : nullptr;
+	return GS ? GS->GetUnitSlotComponent() : nullptr;
+}
 
 UUnitSlotComponent::UUnitSlotComponent()
 {

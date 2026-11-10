@@ -1,5 +1,13 @@
 ﻿#include "Framework/TurnStateComponent.h"
 #include "Net/UnrealNetwork.h"
+#include "Framework/SPGameState.h"
+
+UTurnStateComponent* UTurnStateComponent::Get(const UObject* WorldContext)
+{
+	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	const ASPGameState* GS = World ? World->GetGameState<ASPGameState>() : nullptr;
+	return GS ? GS->GetTurnStateComponent() : nullptr;
+}
 
 UTurnStateComponent::UTurnStateComponent()
 {

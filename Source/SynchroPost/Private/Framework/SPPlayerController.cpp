@@ -65,7 +65,6 @@ void ASPPlayerController::BeginPlay()
 				RunProgress->OnLocalDeployReadyChanged.AddDynamic(this, &ASPPlayerController::HandleLocalDeployReadyChanged);
 			}
 		}
-
 		// 클라이언트가 스테이지 데이터를 받을 준비가 되었음을 서버에 알림
 		Server_NotifyClientReady();
 	}
@@ -195,8 +194,7 @@ void ASPPlayerController::HandleTileGridUpdated()
 
 AUnit* ASPPlayerController::GetActingUnit() const
 {
-	const ASPGameState* SPGameState = GetWorld()->GetGameState<ASPGameState>();
-	const UTurnStateComponent* TurnState = SPGameState ? SPGameState->GetTurnStateComponent() : nullptr;
+	const UTurnStateComponent* TurnState = UTurnStateComponent::Get(this);
 	return TurnState ? TurnState->GetCurrentUnit() : nullptr;
 }
 
@@ -225,8 +223,7 @@ ECommandBlockReason ASPPlayerController::GetPanelBlockReason() const
 		return Reason;
 	}
 
-	const ASPGameState* SPGameState = GetWorld()->GetGameState<ASPGameState>();
-	const UCombatEventComponent* CombatEventComp = SPGameState ? SPGameState->GetCombatEventComponent() : nullptr;
+	const UCombatEventComponent* CombatEventComp = UCombatEventComponent::Get(this);
 	if (CombatEventComp && CombatEventComp->IsPresenting())
 	{
 		return ECommandBlockReason::Presenting;
