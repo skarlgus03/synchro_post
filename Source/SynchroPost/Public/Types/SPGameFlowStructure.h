@@ -7,6 +7,7 @@
 
 class UStageDataAsset;
 class UUnitDataAsset;
+class APlayerState;
 
 
 UENUM(BlueprintType)
@@ -204,6 +205,36 @@ struct FNodeChoice
 
 	UPROPERTY(BlueprintReadOnly, Category = "Run Progress")
 	EStageType StageType = EStageType::Combat;
+};
+
+// 한 플레이어의 노드 투표. StageSerial이 현재 스테이지 번호와 같을 때만 유효
+USTRUCT(BlueprintType)
+struct FNodeVote
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Run Progress")
+	int32 StageSerial = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Run Progress")
+	int32 NodeIndex = INDEX_NONE;
+};
+
+// 이번 스테이지 추첨 결과. StageSerial이 현재 번호와 같으면 결정된 것
+USTRUCT(BlueprintType)
+struct FNodeVoteResult
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Run Progress")
+	int32 StageSerial = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Run Progress")
+	int32 NodeIndex = INDEX_NONE;
+
+	// 뽑힌 표의 주인 (발표용). 발표 중에 나가면 null일 수 있다
+	UPROPERTY(BlueprintReadOnly, Category = "Run Progress")
+	TObjectPtr<APlayerState> Winner;
 };
 
 UENUM(BlueprintType)

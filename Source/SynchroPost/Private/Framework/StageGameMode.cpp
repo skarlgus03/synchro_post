@@ -55,16 +55,6 @@ void AStageGameMode::PostLogin(APlayerController* NewPlayer)
 	}
 }
 
-void AStageGameMode::Logout(AController* Exiting)
-{
-	Super::Logout(Exiting);
-
-	// 나간 플레이어를 빼고 나머지가 전원 준비였으면 싲가
-	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
-	{
-		RunProgress->TryStartCombat();
-	}
-}
 
 void AStageGameMode::StartTestRun()
 {

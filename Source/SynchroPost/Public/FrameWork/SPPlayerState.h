@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerState.h"
+#include "Types/SPGameFlowStructure.h"
 #include "SPPlayerState.generated.h"
 
 
@@ -27,6 +28,13 @@ public:
 	// 이 플레이어가 보상 단계를 끝낸 스테이지 번호
 	int32 GetRewardDoneSerial() const { return RewardDoneSerial; }
 
+	// 이번 노드 선택의 내 표 (유효 여부는 RunProgressComponent::GetVoteNode)
+	const FNodeVote& GetNodeVote() const { return NodeVote; }
+
+	// 서버 전용
+	void SetNodeVote(int32 StageSerial, int32 NodeIndex);
+
+
 	// 서버 전용
 	void SetReadyStageSerial(int32 NewSerial);
 
@@ -44,4 +52,10 @@ protected:
 
 	UFUNCTION()
 	void OnRep_RewardDoneSerial();
+
+	UPROPERTY(ReplicatedUsing = OnRep_NodeVote)
+	FNodeVote NodeVote;
+
+	UFUNCTION()
+	void OnRep_NodeVote();
 };

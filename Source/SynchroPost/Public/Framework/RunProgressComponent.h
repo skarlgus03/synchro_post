@@ -111,6 +111,25 @@ public:
 	// 이 기기에서 현재 RunPhase를 반환한다. (UI 전용)
 	ERunPhase GetDisplayPhase() const;
 
+	/*
+		----- 투표용 -----	
+	*/
+
+	// 서버 전용. 노드 투표 요청을 검증하고 반영 (다시 보내면 표 바꾸기)
+	void RequestVote(const APlayerController* Requester, int32 StageSerial, int32 NodeIndex);
+
+	// 서버 전용. 접속 중 전원이 투표했으면 추첨한다 (투표, 플레이어 목록 변경 때 호출)
+	void TryResolveVote();
+
+	// 이 플레이어의 이번 스테이지 표. 없으면 INDEX_NONE (서버·클라 공통)
+	int32 GetVotedNode(const ASPPlayerState* PS) const;
+
+	// 이번 스테이지 추첨이 끝났나
+	bool IsVoteResolved() const { return StageLoadSerial > 0 && VoteResult.StageSerial == StageLoadSerial; }
+
+	const FNodeVoteResult& GetVoteResult() const { return VoteResult; }
+
+
 	// ---- Debug ----
 
 	// 디버그용으로 현재 층의 노드 그래프를 출력한다.
@@ -190,6 +209,18 @@ private:
 
 	// 서버 전용. 이번 스테이지 조립이 끝났는가
 	bool bStageAssembled = false;
+
+	UPROPERTY(ReplicatedUsing = OnRep_VoteResult)
+	FNodeVoteResult VoteResult;
+		
+	UFUNCTION()
+	void OnRep_VoteResult();
+
+	bool AreAllPlayersVoted() const;
+
+	// 서버 전용. 발표 시간이 끝나면 뽑힌 노드로 진입
+	FTimerHandle VoteRevealTimerHandle;
+	void HandleVoteRevealFinished();
 
 	bool AreAllPlayersReady() const;
 

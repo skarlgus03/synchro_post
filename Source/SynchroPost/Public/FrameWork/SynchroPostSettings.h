@@ -50,6 +50,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Floor Generation")
 	int32 BaseBossEscortBudget = 6;
 
+	// 추첨 결과를 보여주는 시간 (초). 끝나면 뽑힌 노드로 진입한다.
+	UPROPERTY(Config, EditAnywhere, Category = "Run Flow", meta = (ClampMin = "0.0"))
+	float VoteRevealDuration = 3.f;
+
 
 	UPROPERTY(Config, EditAnywhere, Category = "Test")
 	TArray<TSoftObjectPtr<UUnitDataAsset>> TestParty;

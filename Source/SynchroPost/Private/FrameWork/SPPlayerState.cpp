@@ -37,6 +37,18 @@ void ASPPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 
 	DOREPLIFETIME(ASPPlayerState, ReadyStageSerial);
 	DOREPLIFETIME(ASPPlayerState, RewardDoneSerial);
+	DOREPLIFETIME(ASPPlayerState, NodeVote);
+}
+
+void ASPPlayerState::SetNodeVote(int32 StageSerial, int32 NodeIndex)
+{
+	if (!HasAuthority() || NodeVote.StageSerial == StageSerial && NodeVote.NodeIndex == NodeIndex)
+	{
+		return;
+	}
+	NodeVote.StageSerial = StageSerial;
+	NodeVote.NodeIndex = NodeIndex;
+	OnRep_NodeVote();
 }
 
 void ASPPlayerState::SetReadyStageSerial(int32 NewSerial)
@@ -68,6 +80,14 @@ void ASPPlayerState::OnRep_ReadyStageSerial()
 }
 
 void ASPPlayerState::OnRep_RewardDoneSerial()
+{
+	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
+	{
+		RunProgress->NotifyPlayerProgressChanged();
+	}
+}
+
+void ASPPlayerState::OnRep_NodeVote()
 {
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{

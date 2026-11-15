@@ -37,6 +37,7 @@ void URunProgressComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 	DOREPLIFETIME(URunProgressComponent, StageLevel);
 	DOREPLIFETIME(URunProgressComponent, ReachableNodes);
 	DOREPLIFETIME(URunProgressComponent, StageParticipants);
+	DOREPLIFETIME(URunProgressComponent, VoteResult);
 }
 
 void URunProgressComponent::SetRunPhase(ERunPhase NewPhase)
@@ -307,6 +308,92 @@ void URunProgressComponent::RequestFinishReward(const APlayerController* Request
 	UE_LOG(LogSP, Log, TEXT("[RunProgress] %s 보상 완료 (Stage %d)"), *GetNameSafe(PS), StageSerial);
 }
 
+void URunProgressComponent::RequestVote(const APlayerController* Requester, int32 StageSerial, int32 NodeIndex)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority())
+	{
+		return;
+	}
+
+	ASPPlayerState* PS = Requester ? Requester->GetPlayerState<ASPPlayerState>() : nullptr;
+
+	const TCHAR* RejectReason = nullptr;
+	if (!PS)
+	{
+		RejectReason = TEXT("PlayerState 없음");
+	}
+	else if (StageSerial != StageLoadSerial)
+	{
+		RejectReason = TEXT("지난 스테이지의 요청");
+	}
+	else if (RunPhase != ERunPhase::NodeSelect)
+	{
+		RejectReason = TEXT("노드 선택 단계가 아님");
+	}
+	else if (!IsRewardDone(PS))
+	{
+		RejectReason = TEXT("보상 확인 전");
+	}
+	else if (IsVoteResolved())
+	{
+		RejectReason = TEXT("이미 추첨됨");
+	}
+	else if (!ReachableNodes.ContainsByPredicate([NodeIndex](const FNodeChoice& Choice) { return Choice.NodeIndex == NodeIndex; }))
+	{
+		RejectReason = TEXT("갈 수 없는 노드");
+	}
+
+	if (RejectReason)
+	{
+		UE_LOG(LogSP, Warning, TEXT("[RunProgress] 투표 거부: %s | 요청자=%s Serial=%d(현재 %d) Node=%d"),
+			RejectReason, *GetNameSafe(Requester), StageSerial, StageLoadSerial, NodeIndex);
+		return;
+	}
+
+	PS->SetNodeVote(StageSerial, NodeIndex);
+	UE_LOG(LogSP, Log, TEXT("[RunProgress] %s 투표 → Node %d (Stage %d)"), *GetNameSafe(PS), NodeIndex, StageSerial);
+
+	TryResolveVote();
+}
+
+void URunProgressComponent::TryResolveVote()
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority())
+	{
+		return;
+	}
+	if (RunPhase != ERunPhase::NodeSelect || IsVoteResolved() || !AreAllPlayersVoted())
+	{
+		return;
+	}
+
+	// 추첨권: 1인 1표 중 하나를 무작위로 → 표 수에 비례한 확률. 뽑기는 서버만
+	const TArray<TObjectPtr<APlayerState>>& Ballots = GetWorld()->GetGameState()->PlayerArray;
+	ASPPlayerState* WinnerPS = Cast<ASPPlayerState>(Ballots[FMath::RandRange(0, Ballots.Num() - 1)]);
+
+	VoteResult.StageSerial = StageLoadSerial;
+	VoteResult.NodeIndex = GetVotedNode(WinnerPS);
+	VoteResult.Winner = WinnerPS;
+	OnRep_VoteResult();
+
+	UE_LOG(LogSP, Log, TEXT("[RunProgress] 추첨 → Node %d (%s의 표, 전체 %d표)"),
+		VoteResult.NodeIndex, *GetNameSafe(WinnerPS), Ballots.Num());
+
+	// SetTimer는 0초면 타이머를 지우므로 최소값을 둔다
+	const float RevealDuration = FMath::Max(GetDefault<USynchroPostSettings>()->VoteRevealDuration, 0.01f);
+	GetWorld()->GetTimerManager().SetTimer(VoteRevealTimerHandle, this, &URunProgressComponent::HandleVoteRevealFinished, RevealDuration, false);
+}
+
+int32 URunProgressComponent::GetVotedNode(const ASPPlayerState* PS) const
+{
+	if (!PS || StageLoadSerial <= 0)
+	{
+		return INDEX_NONE;
+	}
+	const FNodeVote& Vote = PS->GetNodeVote();
+	return Vote.StageSerial == StageLoadSerial ? Vote.NodeIndex : INDEX_NONE;
+}
+
 void URunProgressComponent::DebugPrintFloor() const
 {
 	for (int32 Depth = 0; Depth <= CurrentFloor->GenerationConfig.StageCount; ++Depth)
@@ -387,6 +474,13 @@ void URunProgressComponent::BeginPlay()
 
 void URunProgressComponent::HandlePlayerListChanged()
 {
+	// 서버: 입장·퇴장으로 "전원" 조건이 바뀌었을 수 있다.
+	// 퇴장은 Logout 시점엔 아직 PlayerArray에 있으므로, 실제로 빠지는 여기서 다시 판정한다
+	if (GetOwner() && GetOwner()->HasAuthority())
+	{
+		TryStartCombat();
+		TryResolveVote();
+	}
 	NotifyPlayerProgressChanged();
 }
 
@@ -815,6 +909,38 @@ void URunProgressComponent::RequestSetReady(const APlayerController* Requester, 
 	{
 		TryStartCombat();
 	}
+}
+
+void URunProgressComponent::OnRep_VoteResult()
+{
+	NotifyPlayerProgressChanged();
+}
+
+bool URunProgressComponent::AreAllPlayersVoted() const
+{
+	const AGameStateBase* GameState = GetWorld() ? GetWorld()->GetGameState() : nullptr;
+	if (!GameState || GameState->PlayerArray.Num() == 0)
+	{
+		return false;
+	}
+	for (const APlayerState* PS : GameState->PlayerArray)
+	{
+		if (GetVotedNode(Cast<ASPPlayerState>(PS)) == INDEX_NONE)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void URunProgressComponent::HandleVoteRevealFinished()
+{
+	// 발표 사이에 상황이 바뀌었으면 진입하지 않는다
+	if (RunPhase != ERunPhase::NodeSelect || !IsVoteResolved())
+	{
+		return;
+	}
+	EnterNode(VoteResult.NodeIndex);	// 번호가 올라가 결과·표가 저절로 무효가 된다
 }
 
 bool URunProgressComponent::AreAllPlayersReady() const
