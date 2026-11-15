@@ -256,18 +256,6 @@ void ASPPlayerController::Server_ExecuteSkill_Implementation(AUnit* Unit, const 
 
 }
 
-
-void ASPPlayerController::Server_RequestEnterNode_Implementation(int32 StageSerial, int32 NodeIndex)
-{
-	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
-	{
-		// 투표제 생성해야함
-
-		// 조건 검증 통과 시 진입
-		RunProgress->RequestEnterNode(this, StageSerial, NodeIndex);
-	}
-}
-
 void ASPPlayerController::Server_RequestEndTurn_Implementation()
 {
 	if (!CanCommandUnit(GetActingUnit())) 
@@ -488,6 +476,14 @@ void ASPPlayerController::Server_FinishReward_Implementation(int32 StageSerial)
 	}
 }
 
+void ASPPlayerController::Server_VoteNode_Implementation(int32 StageSerial, int32 NodeIndex)
+{
+	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
+	{
+		RunProgress->RequestVote(this, StageSerial, NodeIndex);
+	}
+}
+
 void ASPPlayerController::SPFinishReward()
 {
 	if (const URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
@@ -501,6 +497,15 @@ void ASPPlayerController::SPReady(int32 bReady)
 	if (const URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
 		Server_SetReady(RunProgress->GetStageLoadSerial(), bReady != 0);
+	}
+}
+
+void ASPPlayerController::SPVote(int32 ChoiceOrder)
+{
+	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
+	if (RunProgress && RunProgress->GetReachableNodes().IsValidIndex(ChoiceOrder))
+	{
+		Server_VoteNode(RunProgress->GetStageLoadSerial(), RunProgress->GetReachableNodes()[ChoiceOrder].NodeIndex);
 	}
 }
 

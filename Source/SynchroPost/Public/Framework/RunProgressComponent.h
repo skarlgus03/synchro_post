@@ -66,14 +66,9 @@ public:
 	// 현재 노드에 진입한다. 
 	void EnterNode(int32 NodeIndex);
 
-	// 서버 전용. 플레이어의 노드 진입 요청을 검증하고, 통과하면 진입한다
-	void RequestEnterNode(const APlayerController* Requester, int32 StageSerial, int32 NodeIndex);
-
 	// 현재 스테이지의 예산을 계산한다.
 	int32 CalculateEncounterBudget(EStageType Type) const;
 
-	// 이 플레이어가 노드를 고를 수 있는가? (지금 방장만 됨. 나중에 투표기능 나오면 확장)
-	static bool CanChooseNode(const APlayerController* PC);
 	
 	// 이 플레이어가 준비 버튼을 누를 수 있는가? (레벨 로딩 완료, 참가유닛 전원 도착)
 	bool CanLocalPlayerReady() const { return bLocalCanReady; }

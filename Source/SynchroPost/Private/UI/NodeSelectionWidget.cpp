@@ -1,10 +1,10 @@
-﻿
-#include "UI/NodeSelectionWidget.h"
+﻿#include "UI/NodeSelectionWidget.h"
 #include "UI/NodeButtonWidget.h"
 #include "Components/HorizontalBox.h"
+#include "Components/TextBlock.h"
 #include "Framework/RunProgressComponent.h"
 #include "Framework/SPPlayerController.h"
-#include "Components/TextBlock.h"
+#include "Framework/SPPlayerState.h"
 
 void UNodeSelectionWidget::RefreshNodeButtons()
 {
@@ -13,7 +13,6 @@ void UNodeSelectionWidget::RefreshNodeButtons()
 		return;
 	}
 	NodeButtonContainer->ClearChildren();
-	SetIsEnabled(true);
 
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
 	if (!RunProgress)
@@ -22,8 +21,6 @@ void UNodeSelectionWidget::RefreshNodeButtons()
 	}
 
 	// 서버 그래프가 아니라 복제된 선택지를 읽는다 (원격 클라에는 그래프가 없다)
-	const bool bCanChoose = URunProgressComponent::CanChooseNode(GetOwningPlayer());
-
 	for (const FNodeChoice& Choice : RunProgress->GetReachableNodes())
 	{
 		UNodeButtonWidget* NodeButton = CreateWidget<UNodeButtonWidget>(this, NodeButtonWidgetClass);
@@ -31,30 +28,73 @@ void UNodeSelectionWidget::RefreshNodeButtons()
 		{
 			continue;
 		}
-		// BP에서 버튼 글자/아이콘을 갱신하도록 Choice를 전달하고 선택 가능 여부를 설정한다
 		NodeButton->SetNodeChoice(Choice);
-		NodeButton->SetIsEnabled(bCanChoose);
 		NodeButton->OnNodeSelected.AddDynamic(this, &UNodeSelectionWidget::HandleNodeSelected);
 		NodeButtonContainer->AddChild(NodeButton);
 	}
 
+	RefreshVoteState();
+}
+
+void UNodeSelectionWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
+	{
+		RunProgress->OnPlayerProgressChanged.AddUniqueDynamic(this, &UNodeSelectionWidget::HandlePlayerProgressChanged);
+	}
+}
+
+void UNodeSelectionWidget::NativeDestruct()
+{
+	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
+	{
+		RunProgress->OnPlayerProgressChanged.RemoveDynamic(this, &UNodeSelectionWidget::HandlePlayerProgressChanged);
+	}
+	Super::NativeDestruct();
+}
+
+void UNodeSelectionWidget::RefreshVoteState()
+{
+	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
+	if (!RunProgress || !NodeButtonContainer)
+	{
+		return;
+	}
+
+	// 추첨 전에는 언제든 표를 바꿀 수 있다
+	const bool bResolved = RunProgress->IsVoteResolved();
+	NodeButtonContainer->SetIsEnabled(!bResolved);
+
 	if (WaitingText)
 	{
-		WaitingText->SetVisibility(bCanChoose ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+		const APlayerController* PC = GetOwningPlayer();
+		const bool bVoted = RunProgress->GetVotedNode(PC ? PC->GetPlayerState<ASPPlayerState>() : nullptr) != INDEX_NONE;
+
+		if (bResolved)
+		{
+			WaitingText->SetText(NSLOCTEXT("NodeSelect", "Resolved", "추첨 완료"));
+		}
+		else if (bVoted)
+		{
+			WaitingText->SetText(NSLOCTEXT("NodeSelect", "Voted", "투표함 · 다른 플레이어를 기다리는 중 (다시 누르면 변경)"));
+		}
+		WaitingText->SetVisibility(bResolved || bVoted ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	}
 }
 
 void UNodeSelectionWidget::HandleNodeSelected(int32 NodeIndex)
 {
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
-	
 	ASPPlayerController* PC = Cast<ASPPlayerController>(GetOwningPlayer());
 	if (PC && RunProgress)
 	{
-		PC->Server_RequestEnterNode(RunProgress->GetStageLoadSerial(), NodeIndex);
+		PC->Server_VoteNode(RunProgress->GetStageLoadSerial(), NodeIndex);
 	}
+	// 잠그지 않는다: 표 바꾸기 허용. 결과가 나오면 RefreshVoteState가 잠근다
+}
 
-	// 창을 직접 닫지 않는다. 서버가 단계를 Deploy로 바꾸면 HUD가 닫는다.
-	// 그 사이 연타를 막기 위해 잠시 비활성화만
-	SetIsEnabled(false);
+void UNodeSelectionWidget::HandlePlayerProgressChanged()
+{
+	RefreshVoteState();
 }

@@ -12,6 +12,7 @@ namespace
 		case EPlayerActivity::Ready:		return NSLOCTEXT("PlayerStatus", "Ready", "준비 완료");
 		case EPlayerActivity::Rewarding:	return NSLOCTEXT("PlayerStatus", "Rewarding", "보상 확인 중");
 		case EPlayerActivity::Voting:		return NSLOCTEXT("PlayerStatus", "Voting", "노드 선택 중");
+		case EPlayerActivity::Voted:		return NSLOCTEXT("PlayerStatus", "Voted", "투표 완료");
 		default:							return FText::GetEmpty();
 		}
 	}

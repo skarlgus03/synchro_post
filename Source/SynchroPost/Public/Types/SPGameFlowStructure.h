@@ -179,7 +179,6 @@ enum class ERunPhase : uint8
 	None,
 	Deploy,		// 스테이지 로드 + 배치 + 준비 완료 대기
 	Combat,
-	Reward,
 	NodeSelect,
 	RunEnd
 };
@@ -191,7 +190,8 @@ enum class EPlayerActivity : uint8
 	Deploying,	// 배치 중 (준비 안 함)
 	Ready,		// 준비 완료
 	Rewarding,	// 보상 확인 중
-	Voting		// 다음 노드 고르는 중 (4-3에서 Voted 추가)
+	Voting,		// 다음 노드 고르는 중
+	Voted		// 투표 완료 (추첨 대기)
 };
 
 // 노드 선택 화면에 보여줄 정보만 (그래프 전체나 적 구성은 클라에 보내지 않는다)

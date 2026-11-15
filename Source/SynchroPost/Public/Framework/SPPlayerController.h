@@ -88,9 +88,6 @@ public:
 	void Server_RequestMove(AUnit* Unit, const FIntPoint& Destination);
 
 	UFUNCTION(Server, Reliable)
-	void Server_RequestEnterNode(int32 StageSerial, int32 NodeIndex);
-
-	UFUNCTION(Server, Reliable)
 	void Server_RequestEndTurn();
 
 	UFUNCTION(Server, Reliable)
@@ -102,13 +99,22 @@ public:
 	UFUNCTION(Server, Reliable)
 	void Server_FinishReward(int32 StageSerial);
 
+	UFUNCTION(Server, Reliable)
+	void Server_VoteNode(int32 StageSerial, int32 NodeIndex);
+
+
+
 	// 테스트용 콘솔 명령
 	UFUNCTION(Exec)
 	void SPFinishReward();
 	
 	UFUNCTION(Exec)
 	void SPReady(int32 bReady = 1);
-		
+	
+	UFUNCTION(Exec)
+	void SPVote(int32 ChoiceOrder = 0);
+
+
 	bool IsReadyForStageData() const { return bIsReadyForStageData; }
 
 	// 디버그
