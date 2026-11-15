@@ -1,58 +1,47 @@
 ﻿#include "UI/PlayerStatusRow.h"
-
 #include "Components/TextBlock.h"
-#include "Components/PanelWidget.h"
-#include "GameFramework/GameStateBase.h"
-#include "Framework/SPPlayerState.h"
 
-void UPlayerStatusRow::SetPlayer(const FString& PlayerName, bool bDone, const FText& InStatusText)
+namespace
+{
+	// 활동 상태를 한글로 바꿔줌. BP에서 NSLOCTEXT를 쓰면 번역이 안 되므로 C++에서 처리
+	FText GetActivityText(EPlayerActivity Activity)
+	{
+		switch (Activity)
+		{
+		case EPlayerActivity::Deploying:	return NSLOCTEXT("PlayerStatus", "Deploying", "배치 중");
+		case EPlayerActivity::Ready:		return NSLOCTEXT("PlayerStatus", "Ready", "준비 완료");
+		case EPlayerActivity::Rewarding:	return NSLOCTEXT("PlayerStatus", "Rewarding", "보상 확인 중");
+		case EPlayerActivity::Voting:		return NSLOCTEXT("PlayerStatus", "Voting", "노드 선택 중");
+		default:							return FText::GetEmpty();
+		}
+	}
+}
+
+void UPlayerStatusRow::SetPlayer(const FString& PlayerName, EPlayerActivity Activity, float PingMs, bool bIsLocalPlayer)
 {
 	if (NameText)
 	{
 		NameText->SetText(FText::FromString(PlayerName));
 	}
-	if (StatusText)
+	if (PingText)
 	{
-		StatusText->SetText(InStatusText);
-	}
-	OnDoneStateSet(bDone);
-}
-
-void UPlayerStatusRow::SyncPlayerList(UUserWidget* Owner, UPanelWidget* List, TSubclassOf<UPlayerStatusRow> RowClass,
-	TFunctionRef<bool(const ASPPlayerState&)> IsDone, const FText& DoneText, const FText& PendingText)
-{
-	if (!Owner || !List || !RowClass)
-	{
-		return;
+		PingText->SetText(FText::Format(NSLOCTEXT("PlayerStatus", "Ping", "{0}ms"), FText::AsNumber(FMath::RoundToInt(PingMs))));
 	}
 
-	TArray<const ASPPlayerState*> Players;
-	if (const AGameStateBase* GameState = Owner->GetWorld() ? Owner->GetWorld()->GetGameState() : nullptr)
+	if (!bHasShown || Activity != ShownActivity)
 	{
-		for (const APlayerState* PS : GameState->PlayerArray)
+		ShownActivity = Activity;
+		if (StatusText)
 		{
-			if (const ASPPlayerState* SPPS = Cast<ASPPlayerState>(PS))
-			{
-				Players.Add(SPPS);
-			}
+			StatusText->SetText(GetActivityText(Activity));
+			StatusText->SetVisibility(Activity == EPlayerActivity::None ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 		}
+		OnActivitySet(Activity);
 	}
-
-	while (List->GetChildrenCount() < Players.Num())
+	if (!bHasShown || bIsLocalPlayer != bShownIsLocal)
 	{
-		List->AddChild(CreateWidget<UPlayerStatusRow>(Owner, RowClass));
+		bShownIsLocal = bIsLocalPlayer;
+		OnLocalPlayerSet(bIsLocalPlayer);
 	}
-	while (List->GetChildrenCount() > Players.Num())
-	{
-		List->RemoveChildAt(List->GetChildrenCount() - 1);
-	}
-
-	for (int32 Index = 0; Index < Players.Num(); ++Index)
-	{
-		if (UPlayerStatusRow* Row = Cast<UPlayerStatusRow>(List->GetChildAt(Index)))
-		{
-			const bool bDone = IsDone(*Players[Index]);
-			Row->SetPlayer(Players[Index]->GetPlayerName(), bDone, bDone ? DoneText : PendingText);
-		}
-	}
+	bHasShown = true;
 }

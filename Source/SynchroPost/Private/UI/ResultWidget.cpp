@@ -1,7 +1,6 @@
 ﻿#include "UI/ResultWidget.h"
 
 #include "Components/Button.h"
-#include "UI/PlayerStatusRow.h"
 #include "Framework/RunProgressComponent.h"
 #include "Framework/SPPlayerController.h"
 #include "Framework/SPPlayerState.h"
@@ -56,10 +55,6 @@ void UResultWidget::RefreshAll()
 		ConfirmButton->SetIsEnabled(!RunProgress->IsRewardDone(MyPS));
 	}
 
-	UPlayerStatusRow::SyncPlayerList(this, PlayerList, PlayerRowClass,
-		[RunProgress](const ASPPlayerState& PS) { return RunProgress->IsRewardDone(&PS); },
-		NSLOCTEXT("Result", "RowDone", "확인"),
-		NSLOCTEXT("Result", "RowPending", "확인 중"));
 }
 
 void UResultWidget::HandleConfirmClicked()

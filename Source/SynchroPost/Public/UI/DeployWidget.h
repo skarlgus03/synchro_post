@@ -6,8 +6,6 @@
 
 class UButton;
 class UTextBlock;
-class UPanelWidget;
-class UPlayerStatusRow;
 
 /**
  * 배치 단계 창: 플레이어별 준비 상태 + 준비/취소 버튼.
@@ -36,12 +34,6 @@ protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> ReadyButtonText;
 
-	// 플레이어 줄을 담는 상자 (VerticalBox 등)
-	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UPanelWidget> PlayerList;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Deploy")
-	TSubclassOf<UPlayerStatusRow> PlayerRowClass;
 
 private:
 	

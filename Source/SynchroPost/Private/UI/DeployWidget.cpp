@@ -1,10 +1,8 @@
 ﻿#include "UI/DeployWidget.h"
-
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
 #include "Components/PanelWidget.h"
 #include "GameFramework/GameStateBase.h"
-#include "UI/PlayerStatusRow.h"
 #include "Framework/RunProgressComponent.h"
 #include "Framework/SPPlayerController.h"
 #include "Framework/SPPlayerState.h"
@@ -57,8 +55,7 @@ bool UDeployWidget::IsLocalPlayerReady() const
 {
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
 	const APlayerController* PC = GetOwningPlayer();
-	const ASPPlayerState* PS = PC ? PC->GetPlayerState<ASPPlayerState>() : nullptr;
-	return RunProgress && PS && PS->GetReadyStageSerial() == RunProgress->GetStageLoadSerial();
+	return RunProgress && PC && RunProgress->IsPlayerReady(PC->GetPlayerState<ASPPlayerState>());
 }
 
 void UDeployWidget::RefreshAll()
@@ -68,7 +65,6 @@ void UDeployWidget::RefreshAll()
 	{
 		return;
 	}
-	const int32 StageSerial = RunProgress->GetStageLoadSerial();
 
 	// ── 버튼 ──────────────────────────────────────────
 	const bool bCanReady = RunProgress->CanLocalPlayerReady();
@@ -84,12 +80,6 @@ void UDeployWidget::RefreshAll()
 			? NSLOCTEXT("Deploy", "Loading", "불러오는 중…")
 			: (bReady ? NSLOCTEXT("Deploy", "Cancel", "준비 취소") : NSLOCTEXT("Deploy", "Ready", "준비")));
 	}
-
-	// ── 플레이어 줄 ───────────────────────────────────
-	UPlayerStatusRow::SyncPlayerList(this, PlayerList, PlayerRowClass,
-		[StageSerial](const ASPPlayerState& PS) { return PS.GetReadyStageSerial() == StageSerial; },
-		NSLOCTEXT("Deploy", "RowReady", "준비 완료"),
-		NSLOCTEXT("Deploy", "RowWaiting", "준비 중"));
 }
 
 void UDeployWidget::HandleReadyClicked()

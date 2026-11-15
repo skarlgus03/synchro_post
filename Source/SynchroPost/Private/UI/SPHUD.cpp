@@ -117,8 +117,8 @@ void ASPHUD::RefreshLayout()
 	}
 
 	// ── 단계별 창 ──
-	const ERunPhase Phase = RunProgress->GetRunPhase();
-	const bool bPostCombat = Phase == ERunPhase::NodeSelect && RunProgress->IsCombatEndPresentedLocally();
+	const ERunPhase Phase = RunProgress->GetDisplayPhase();
+	const bool bPostCombat = Phase == ERunPhase::NodeSelect;
 	const bool bMyRewardDone = bPostCombat && RunProgress->IsRewardDone(PC->GetPlayerState<ASPPlayerState>());
 
 	if (SetWindowShown(LayoutWidget->DeployWindow, Phase == ERunPhase::Deploy))

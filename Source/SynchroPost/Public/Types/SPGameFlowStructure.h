@@ -183,6 +183,16 @@ enum class ERunPhase : uint8
 	RunEnd
 };
 
+UENUM(BlueprintType)
+enum class EPlayerActivity : uint8
+{
+	None,		// 전투 중 등 따로 보여줄 것이 없음
+	Deploying,	// 배치 중 (준비 안 함)
+	Ready,		// 준비 완료
+	Rewarding,	// 보상 확인 중
+	Voting		// 다음 노드 고르는 중 (4-3에서 Voted 추가)
+};
+
 // 노드 선택 화면에 보여줄 정보만 (그래프 전체나 적 구성은 클라에 보내지 않는다)
 USTRUCT(BlueprintType)
 struct FNodeChoice
@@ -202,3 +212,4 @@ enum class ECombatResult : uint8
 	Victory,
 	Defeat
 };
+

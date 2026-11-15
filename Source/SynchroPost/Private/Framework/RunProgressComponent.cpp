@@ -238,6 +238,36 @@ bool URunProgressComponent::IsRewardDone(const ASPPlayerState* PS) const
 	return PS && StageLoadSerial > 0 && PS->GetRewardDoneSerial() == StageLoadSerial;
 }
 
+bool URunProgressComponent::IsPlayerReady(const ASPPlayerState* PS) const
+{
+	return PS && StageLoadSerial > 0 && PS->GetReadyStageSerial() == StageLoadSerial;
+}
+
+EPlayerActivity URunProgressComponent::GetPlayerActivity(const ASPPlayerState* PS) const
+{
+	if (!PS)
+	{
+		return EPlayerActivity::None;
+	}
+	switch (GetDisplayPhase())
+	{
+	case ERunPhase::Deploy:		return IsPlayerReady(PS) ? EPlayerActivity::Ready : EPlayerActivity::Deploying;
+	case ERunPhase::NodeSelect:	return IsRewardDone(PS) ? EPlayerActivity::Voting : EPlayerActivity::Rewarding;
+	default:					return EPlayerActivity::None;
+	}
+}
+
+ERunPhase URunProgressComponent::GetDisplayPhase() const
+{
+	// RunPhase 가 NodeSelect 혹은 RunEnd 단계라면, 전투가 끝난 후 보상/선택 단계로 간주한다.
+	const bool bAfterCombat = RunPhase == ERunPhase::NodeSelect || RunPhase == ERunPhase::RunEnd;
+	if (bAfterCombat && !IsCombatEndPresentedLocally())
+	{
+		return ERunPhase::Combat;
+	}
+	return RunPhase;
+}
+
 void URunProgressComponent::RequestFinishReward(const APlayerController* Requester, int32 StageSerial)
 {
 	if (!GetOwner() || !GetOwner()->HasAuthority())
@@ -382,6 +412,7 @@ void URunProgressComponent::OnRep_RunPhase()
 void URunProgressComponent::OnRep_StageLoadSerial()
 {
 	UE_LOG(LogSP, Log, TEXT("[RunProgress] StageLoadSerial → %d (Client)"), StageLoadSerial);
+	NotifyPlayerProgressChanged();
 
 	// 이미 같은 스테이지를 불러왔으면 무시
 	if (StageLoadSerial <= 0 || StageLoadSerial == LocallyLoadedSerial)
@@ -397,6 +428,7 @@ void URunProgressComponent::OnRep_StageLoadSerial()
 	// 서버와 같은 이름(CombatStage_<번호>)으로 불러와야 레벨 속 액터가 복제로 짝지어진다
 	StreamInStageLevel(StageLevel, StageLoadSerial);
 	RefreshLocalDeployReady();
+
 }
 
 void URunProgressComponent::RefreshLocalDeployReady()
@@ -765,20 +797,14 @@ void URunProgressComponent::RequestSetReady(const APlayerController* Requester, 
 	{
 		RejectReason = TEXT("PlayerState 없음");
 	}
-	else if (StageSerial != StageLoadSerial)
-	{
-		RejectReason = TEXT("스테이지 번호 불일치");
-	}
 	else if (RunPhase != ERunPhase::Deploy)
 	{
 		RejectReason = TEXT("배치 단계가 아님");
 	}
-
-	if (RejectReason)
+	else if (StageSerial != StageLoadSerial)
 	{
-		UE_LOG(LogSP, Warning, TEXT("[RunProgress] 준비 요청 거부: %s | 요청자=%s Serial=%d(현재 %d)"),
-			RejectReason, *GetNameSafe(Requester), StageSerial, StageLoadSerial);
-		return;
+		// 요청 검증: 지난 스테이지에서 늦게 도착한 요청 (준비 여부 판정이 아니다)
+		RejectReason = TEXT("지난 스테이지의 요청");
 	}
 
 	PS->SetReadyStageSerial(bReady ? StageSerial : 0);
@@ -801,8 +827,7 @@ bool URunProgressComponent::AreAllPlayersReady() const
 	// PlayerArray는 접속 중인 플레이어만 담는다 → 나간 사람은 자동 제외, 배치 중 들어온 사람은 자동 포함
 	for (const APlayerState* PS : GameState->PlayerArray)
 	{
-		const ASPPlayerState* SPPS = Cast<ASPPlayerState>(PS);
-		if (!SPPS || SPPS->GetReadyStageSerial() != StageLoadSerial)
+		if (!IsPlayerReady(Cast<ASPPlayerState>(PS)))
 		{
 			return false;
 		}

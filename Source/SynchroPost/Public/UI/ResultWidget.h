@@ -5,8 +5,6 @@
 #include "ResultWidget.generated.h"
 
 class UButton;
-class UPanelWidget;
-class UPlayerStatusRow;
 
 /**
  * 전투 결과 창. 지금은 확인 버튼 + 플레이어별 확인 상태.
@@ -28,12 +26,6 @@ protected:
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
 	TObjectPtr<UButton> ConfirmButton;
-
-	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
-	TObjectPtr<UPanelWidget> PlayerList;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Result")
-	TSubclassOf<UPlayerStatusRow> PlayerRowClass;
 
 private:
 

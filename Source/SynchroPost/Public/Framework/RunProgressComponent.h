@@ -102,6 +102,17 @@ public:
 	// 이 플레이어가 이번 스테이지 보상을 끝냈나 (서버, 클라 공통)
 	bool IsRewardDone(const ASPPlayerState* PS) const;
 
+	// 이 플레이어가 이번 스테이지 준비를 마쳤나 (서버, 클라 공통)
+	bool IsPlayerReady(const ASPPlayerState* PS) const;
+
+	// 이 플레이어가 어떤 행동을 하고 있는가. (이 기기 화면 기준)
+	EPlayerActivity GetPlayerActivity(const ASPPlayerState* PS) const;
+
+	// 이 기기에서 현재 RunPhase를 반환한다. (UI 전용)
+	ERunPhase GetDisplayPhase() const;
+
+	// ---- Debug ----
+
 	// 디버그용으로 현재 층의 노드 그래프를 출력한다.
 	UFUNCTION(BlueprintCallable, Category = "Run Progress|Debug")
 	void DebugPrintFloor() const;
