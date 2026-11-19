@@ -484,6 +484,15 @@ void URunProgressComponent::OnRep_StageLoadSerial()
 		return;
 	}
 
+	/*
+	* 늦은 참가 : 이 스테이지를 처음 본 순간 이미 전투가 끝난 단계라면 전투 종료 이벤트는 오지 않음.
+	* 보여줄 연출이 없다 -> 본 걸로 기록
+	*/
+	if (RunPhase == ERunPhase::NodeSelect || RunPhase == ERunPhase::RunEnd)
+	{
+		MarkCombatEndPresented(StageLoadSerial);
+	}
+
 	// 서버와 같은 이름(CombatStage_<번호>)으로 불러와야 레벨 속 액터가 복제로 짝지어진다
 	StreamInStageLevel(StageLevel, StageLoadSerial);
 	RefreshLocalDeployReady();
