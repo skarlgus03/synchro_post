@@ -6,6 +6,8 @@
 #include "PlayerStatusRow.generated.h"
 
 class UTextBlock;
+class UPlayerMarkerWidget;
+class ASPPlayerState;
 
 /**
  * 파티 패널의 플레이어 한 줄: 이름 + 지금 하는 일 + 핑. 받은 값을 보여주기만 한다 (구독 없음).
@@ -16,7 +18,7 @@ class SYNCHROPOST_API UPlayerStatusRow : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	void SetPlayer(const FString& PlayerName, EPlayerActivity Activity, float PingMs, bool bIsLocalPlayer);
+	void SetPlayer(const ASPPlayerState& PlayerState, EPlayerActivity Activity, bool bIsLocalPlayer);
 
 protected:
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
@@ -28,6 +30,10 @@ protected:
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> PingText;
 
+	// 플레이어 색 표시
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional))
+	TObjectPtr<UPlayerMarkerWidget> Marker;
+
 	// 색·아이콘. 값이 바뀔 때만 불린다
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player Status")
 	void OnActivitySet(EPlayerActivity Activity);
@@ -35,6 +41,7 @@ protected:
 	// 내 줄 강조. 값이 바뀔 때만 불린다
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player Status")
 	void OnLocalPlayerSet(bool bIsLocalPlayer);
+
 
 private:
 	// 줄은 순서대로 재사용되고 핑 때문에 매초 갱신된다 → 바뀐 것만 BP에 알리기 위한 직전 값

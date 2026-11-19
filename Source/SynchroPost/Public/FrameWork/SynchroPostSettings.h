@@ -63,5 +63,15 @@ public:
 
 	UPROPERTY(Config, EditAnywhere, Category = "UI")
 	TSubclassOf<UUnitHealthBarWidget> DefaultHealthBarWidgetClass;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Players")
+	TArray<FLinearColor> PlayerColors = {
+		FLinearColor(0.90f, 0.20f, 0.20f),	// 1P 빨강
+		FLinearColor(0.20f, 0.45f, 1.00f),	// 2P 파랑
+		FLinearColor(0.25f, 0.80f, 0.30f),	// 3P 초록
+		FLinearColor(1.00f, 0.80f, 0.15f),	// 4P 노랑
+		FLinearColor(0.65f, 0.30f, 0.90f),	// 5P 보라
+		FLinearColor(1.00f, 0.50f, 0.10f),	// 6P 주황
+	};
 };
 

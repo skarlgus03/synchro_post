@@ -35,6 +35,19 @@ public:
 	void SetNodeVote(int32 StageSerial, int32 NodeIndex);
 
 
+	/*
+	* 플레이어 순번, 색상 관련 함수들
+	*/
+
+	int32 GetPlayerNumber() const { return PlayerNumber; }
+
+	// PlayerNumber에 따라 색상을 돌려줌. 색상은 SynchroPostSettings 에 있음.
+	UFUNCTION(BlueprintPure, Category = "Player")
+	FLinearColor GetPlayerColor() const;
+
+	void SetPlayerNumber(int32 NewNumber); // 서버 전용
+
+
 	// 서버 전용
 	void SetReadyStageSerial(int32 NewSerial);
 
@@ -58,4 +71,16 @@ protected:
 
 	UFUNCTION()
 	void OnRep_NodeVote();
+
+	/*
+	* 플레이어가 몇 번째 플레이어인지 나타내는 번호.
+	* 0부터 시작함. 서버에 접속 시 비어있는 가장 작은 번호를 준다.
+	* 화면 표시는 +1
+	* 1P ... 2P... 3P .. 방식임
+	*/
+	UPROPERTY(ReplicatedUsing = OnRep_PlayerNumber)
+	int32 PlayerNumber = INDEX_NONE;
+
+	UFUNCTION()
+	void OnRep_PlayerNumber();
 };

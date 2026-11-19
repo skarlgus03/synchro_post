@@ -78,7 +78,7 @@ void UPartyStatusPanel::RefreshAll()
 		if (UPlayerStatusRow* Row = Cast<UPlayerStatusRow>(PlayerList->GetChildAt(Index)))
 		{
 			const ASPPlayerState* PS = Players[Index];
-			Row->SetPlayer(PS->GetPlayerName(), RunProgress->GetPlayerActivity(PS), PS->GetPingInMilliseconds(), PS == LocalPS);
+			Row->SetPlayer(*PS, RunProgress->GetPlayerActivity(PS), PS == LocalPS);
 		}
 	}
 }

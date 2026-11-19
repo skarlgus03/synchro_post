@@ -1,5 +1,7 @@
 ﻿#include "UI/PlayerStatusRow.h"
 #include "Components/TextBlock.h"
+#include "UI/PlayerMarkerWidget.h"
+#include "Framework/SPPlayerState.h"
 
 namespace
 {
@@ -18,15 +20,21 @@ namespace
 	}
 }
 
-void UPlayerStatusRow::SetPlayer(const FString& PlayerName, EPlayerActivity Activity, float PingMs, bool bIsLocalPlayer)
+
+void UPlayerStatusRow::SetPlayer(const ASPPlayerState& PlayerState, EPlayerActivity Activity, bool bIsLocalPlayer)
 {
 	if (NameText)
 	{
-		NameText->SetText(FText::FromString(PlayerName));
+		NameText->SetText(FText::FromString(PlayerState.GetPlayerName()));
 	}
 	if (PingText)
 	{
-		PingText->SetText(FText::Format(NSLOCTEXT("PlayerStatus", "Ping", "{0}ms"), FText::AsNumber(FMath::RoundToInt(PingMs))));
+		PingText->SetText(FText::Format(NSLOCTEXT("PlayerStatus", "Ping", "{0}ms"),
+			FText::AsNumber(FMath::RoundToInt(PlayerState.GetPingInMilliseconds()))));
+	}
+	if (Marker)
+	{
+		Marker->SetPlayer(&PlayerState);
 	}
 
 	if (!bHasShown || Activity != ShownActivity)

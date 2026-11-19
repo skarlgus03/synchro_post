@@ -6,6 +6,8 @@
 #include "Item/ItemDataAsset.h"
 #include "Types/SPGameplayTags.h"
 #include "Framework/RunProgressComponent.h"
+#include "Framework/SynchroPostSettings.h"
+
 
 
 ASPPlayerState::ASPPlayerState()
@@ -38,6 +40,7 @@ void ASPPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(ASPPlayerState, ReadyStageSerial);
 	DOREPLIFETIME(ASPPlayerState, RewardDoneSerial);
 	DOREPLIFETIME(ASPPlayerState, NodeVote);
+	DOREPLIFETIME(ASPPlayerState, PlayerNumber);
 }
 
 void ASPPlayerState::SetNodeVote(int32 StageSerial, int32 NodeIndex)
@@ -49,6 +52,26 @@ void ASPPlayerState::SetNodeVote(int32 StageSerial, int32 NodeIndex)
 	NodeVote.StageSerial = StageSerial;
 	NodeVote.NodeIndex = NodeIndex;
 	OnRep_NodeVote();
+}
+
+FLinearColor ASPPlayerState::GetPlayerColor() const
+{
+	const TArray<FLinearColor>& Palette = GetDefault<USynchroPostSettings>()->PlayerColors;
+	if (PlayerNumber == INDEX_NONE || Palette.Num() == 0)
+	{
+		return FLinearColor::Gray;	// 아직 번호를 못 받음
+	}
+	return Palette[PlayerNumber % Palette.Num()];
+}
+
+void ASPPlayerState::SetPlayerNumber(int32 NewNumber)
+{
+	if (!HasAuthority() || PlayerNumber == NewNumber)
+	{
+		return;
+	}
+	PlayerNumber = NewNumber;
+	OnRep_PlayerNumber();
 }
 
 void ASPPlayerState::SetReadyStageSerial(int32 NewSerial)
@@ -88,6 +111,14 @@ void ASPPlayerState::OnRep_RewardDoneSerial()
 }
 
 void ASPPlayerState::OnRep_NodeVote()
+{
+	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
+	{
+		RunProgress->NotifyPlayerProgressChanged();
+	}
+}
+
+void ASPPlayerState::OnRep_PlayerNumber()
 {
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
