@@ -18,8 +18,8 @@ class SYNCHROPOST_API USkillDataAsset : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 
+	// ======================================== PROPERTIES ========================================
 public:
-
 	// 이름, 비용, 타게팅, 효과 수치
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill|Data")
 	FSkillData SkillData;

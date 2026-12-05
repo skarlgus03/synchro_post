@@ -13,10 +13,17 @@ UCLASS(DisplayName = "이펙트 생성")
 class SYNCHROPOST_API UStep_SpawnEffect : public USkillStep
 {
 	GENERATED_BODY()
-	
 
+	// ========================================= FUNCTIONS ========================================
 public:
+	virtual void Start(const FSkillPresentationContext& InCtx) override;
+	virtual void Abort() override;
 
+private:
+	void HandleWaitFinished() { Finish(); }
+
+	// ======================================== PROPERTIES ========================================
+public:
 	UPROPERTY(EditAnywhere, Category = "Effect")
 	TSoftObjectPtr<UNiagaraSystem> Effect;
 
@@ -35,11 +42,6 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Effect", meta = (ClampMin = "0.0"))
 	float WaitSeconds = 0.0f;
 
-	virtual void Start(const FSkillPresentationContext& InCtx) override;
-	virtual void Abort() override;
-
 private:
-	void HandleWaitFinished() { Finish(); }
-
 	FTimerHandle WaitTimer;
 };

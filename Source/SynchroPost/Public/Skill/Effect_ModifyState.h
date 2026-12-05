@@ -21,9 +21,12 @@ class SYNCHROPOST_API UEffect_ModifyState : public USkillEffect
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 protected:
 	virtual void ApplyTo(FSkillEffectContext& Ctx, const FAffectedTarget& Target) const override;
 
+	// ======================================== PROPERTIES ========================================
+protected:
 	UPROPERTY(EditAnywhere, Category = "State")
 	EStateModifyMode Mode = EStateModifyMode::Apply;
 

@@ -12,6 +12,16 @@ class SYNCHROPOST_API UStep_LaunchProjectiles : public USkillStep
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
+public:
+	virtual void Start(const FSkillPresentationContext& InCtx) override;
+	virtual void Abort() override;
+
+private:
+	void LaunchOne(int32 Index);
+	void HandleArrival(const FCombatEventTarget& ArrivedResult);
+
+	// ======================================== PROPERTIES ========================================
 public:
 	UPROPERTY(EditAnywhere, Category = "Projectile")
 	TSubclassOf<AProjectileActor> ProjectileClass;
@@ -35,13 +45,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Projectile")
 	bool bWaitForAllArrivals = true;
 
-	virtual void Start(const FSkillPresentationContext& InCtx) override;
-	virtual void Abort() override;
-
 private:
-	void LaunchOne(int32 Index);
-	void HandleArrival(const FCombatEventTarget& ArrivedResult);
-
 	UPROPERTY()
 	TArray<FCombatEventTarget> MyTargets;
 

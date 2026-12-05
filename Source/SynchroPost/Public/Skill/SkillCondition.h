@@ -15,6 +15,7 @@ class SYNCHROPOST_API USkillCondition : public UObject
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
 	virtual bool Check(const FSkillEffectContext& Ctx, const AActor* Target) const;
 };

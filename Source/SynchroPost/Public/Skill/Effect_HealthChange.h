@@ -33,7 +33,8 @@ UCLASS(Abstract)
 class SYNCHROPOST_API UEffect_HealthChange : public USkillEffect
 {
 	GENERATED_BODY()
-	
+
+	// ========================================= FUNCTIONS ========================================
 protected:
 	virtual void ApplyTo(FSkillEffectContext& Ctx, const FAffectedTarget& Target) const	override;
 
@@ -50,9 +51,12 @@ class SYNCHROPOST_API UEffect_Damage : public UEffect_HealthChange
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 protected:
 	virtual FSPHealthActionData BuildHit(AUnit* Caster) const override final;
 
+	// ======================================== PROPERTIES ========================================
+protected:
 	// 한 타격 안의 피해 조각들. 조각마다 방어·저항을 따로 받고, 체력은 한 번에 깎인다
 	UPROPERTY(EditAnywhere, Category = "Damage")
 	TArray<FDamagePartSpec> Parts;
@@ -63,9 +67,12 @@ class SYNCHROPOST_API UEffect_Heal : public UEffect_HealthChange
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 protected:
 	virtual FSPHealthActionData BuildHit(AUnit* Caster) const override final;
 
+	// ======================================== PROPERTIES ========================================
+protected:
 	// 시전자 스탯 태그 → 계수(%). 합산한 값이 회복량
 	UPROPERTY(EditAnywhere, Category = "Amount", meta = (Categories = "Stat"))
 	TMap<FGameplayTag, int32> Coefficients;

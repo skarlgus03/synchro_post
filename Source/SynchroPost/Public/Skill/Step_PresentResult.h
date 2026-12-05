@@ -40,14 +40,8 @@ class SYNCHROPOST_API UStep_PresentResult : public USkillStep
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
-	UPROPERTY(EditAnywhere, Category = "Result")
-	TArray<FResultTrack> Tracks;
-
-	// 큐가 다 안 와도 이 시간 지나면 남은 토막을 몰아서 표시하고 끝낸다 최소 0.1초. 
-	UPROPERTY(EditAnywhere, Category = "Result", meta = (ClampMin = "0.1"))
-	float MaxWaitSeconds = 5.f;
-
 	virtual void Start(const FSkillPresentationContext& InCtx) override;
 	virtual void Abort() override;
 
@@ -105,6 +99,16 @@ private:
 	// 큐 구독을 해제하고 타이머를 지움
 	void Unbind();
 
+	// ======================================== PROPERTIES ========================================
+public:
+	UPROPERTY(EditAnywhere, Category = "Result")
+	TArray<FResultTrack> Tracks;
+
+	// 큐가 다 안 와도 이 시간 지나면 남은 토막을 몰아서 표시하고 끝낸다 최소 0.1초. 
+	UPROPERTY(EditAnywhere, Category = "Result", meta = (ClampMin = "0.1"))
+	float MaxWaitSeconds = 5.f;
+
+private:
 	TArray<FPiecePlay> Pieces;
 	TArray<FTrackPlay> TrackPlays;
 	TArray<int32> RawHealth;              // 대상별, 자르기 전 누적 체력

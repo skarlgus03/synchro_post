@@ -54,6 +54,7 @@ class SYNCHROPOST_API USkillEffect : public UObject
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
 	/** 실행기가 부르는 입구. 대상을 정하고, 대상마다 조건을 확인한 뒤 ApplyTo를 부른다 */
 	void Execute(FSkillEffectContext& Ctx) const;
@@ -68,6 +69,8 @@ protected:
 	/** 모든 조건을 만족하는가 (AND). 비어 있으면 통과 */
 	bool PassesConditions(const FSkillEffectContext& Ctx, const AActor* Target) const;
 
+	// ======================================== PROPERTIES ========================================
+protected:
 	UPROPERTY(EditAnywhere, Category = "Effect")
 	ESkillEffectTarget TargetType = ESkillEffectTarget::AffectedTargets;
 

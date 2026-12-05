@@ -29,7 +29,20 @@ UCLASS(DisplayName = "몽타주 재생")
 class SYNCHROPOST_API UStep_PlayMontage : public USkillStep
 {
 	GENERATED_BODY()
-	
+
+	// ========================================= FUNCTIONS ========================================
+public:
+	virtual void Start(const FSkillPresentationContext& InCtx) override;
+	virtual void Abort() override;
+
+private:
+	UFUNCTION()
+	void HandleMontageEnded(UAnimMontage* EndedMontage, bool bInterrupted);
+
+	void HandleSkillCue(FGameplayTag CueTag);
+	void UnbindAll();
+
+	// ======================================== PROPERTIES ========================================
 public:
 	UPROPERTY(EditAnywhere, Category = "Montage")
 	TObjectPtr<UAnimMontage> Montage;
@@ -49,19 +62,9 @@ public:
 			EditConditionHides, Categories = "Skill.Cue"))
 	FGameplayTag WaitCueTag;
 
-	virtual void Start(const FSkillPresentationContext& InCtx) override;
-	virtual void Abort() override;
-
 private:
-	UFUNCTION()
-	void HandleMontageEnded(UAnimMontage* EndedMontage, bool bInterrupted);
-
-	void HandleSkillCue(FGameplayTag CueTag);
-	void UnbindAll();
-
 	FDelegateHandle CueHandle;
 	TWeakObjectPtr<USkillComponent> BoundSkillComp;
 
 	TWeakObjectPtr<UAnimInstance> BoundAnimInstance;
-
 };

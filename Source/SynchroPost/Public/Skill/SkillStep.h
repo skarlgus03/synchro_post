@@ -44,10 +44,13 @@ class SYNCHROPOST_API USkillStep : public UObject
 {
 	GENERATED_BODY()
 
+	// ========================================== EVENTS ==========================================
 public:
 	DECLARE_DELEGATE(FOnStepFinished);
 	FOnStepFinished OnStepFinished;
 
+	// ========================================= FUNCTIONS ========================================
+public:
 	/**
 	 * 스텝 시작. 자식 클래스가 오버라이드한다.
 	 * 기본 구현이 '즉시 종료'인 이유 - 잘못 만든 스텝 하나가 연출 큐 전체를
@@ -65,9 +68,6 @@ protected:
 	/** Caster를 통해 월드를 얻는다. UObject라 GetWorld()를 믿을 수 없다. */
 	UWorld* GetContextWorld() const;
 
-	UPROPERTY()
-	FSkillPresentationContext Ctx;
-
 	bool IsFinished() const { return bFinished; }
 
 	void PresentTargetResult(const FCombatEventTarget& TargetData) const;
@@ -76,6 +76,12 @@ protected:
 	FVector ResolveTargetLocation(const FCombatEventTarget& TargetData,
 		FName InSocketName = NAME_None,
 		const FVector& InOffset = FVector::ZeroVector) const;
+
+	// ======================================== PROPERTIES ========================================
+protected:
+	UPROPERTY()
+	FSkillPresentationContext Ctx;
+
 private:
 	bool bFinished = false;
 };

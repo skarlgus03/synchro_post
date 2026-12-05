@@ -17,12 +17,13 @@ class SYNCHROPOST_API USkillPresentation : public UObject
 {
 	GENERATED_BODY()
 
+	// ========================================== EVENTS ==========================================
 public:
 	DECLARE_DELEGATE(FOnPresentationFinished);
 	FOnPresentationFinished OnFinished;
 
-	UPROPERTY(EditAnywhere, Instanced, Category = "연출")
-	TArray<TObjectPtr<USkillStep>> Steps;
+	// ========================================= FUNCTIONS ========================================
+public:
 	// 연출 시작. Ctx를 복사하고, Step 배열을 위에서부터 순차적으로 실행한다.
 	void Play(const FSkillPresentationContext& InCtx);
 	// 연출 중단(스킵 / 타임아웃) 시 정리. 현재 스텝의 Abort()를 호출한다.
@@ -32,6 +33,12 @@ private:
 	void Advance();
 	void FinishPresentation();
 
+	// ======================================== PROPERTIES ========================================
+public:
+	UPROPERTY(EditAnywhere, Instanced, Category = "연출")
+	TArray<TObjectPtr<USkillStep>> Steps;
+
+private:
 	UPROPERTY()
 	FSkillPresentationContext Ctx;
 

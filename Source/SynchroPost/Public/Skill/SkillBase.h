@@ -17,10 +17,9 @@ UCLASS(Abstract, BlueprintType, EditInlineNew, Blueprintable)
 class SYNCHROPOST_API USkillBase : public UObject
 {
 	GENERATED_BODY()
-	
-public:
 
-	
+	// ========================================= FUNCTIONS ========================================
+public:
 	// 스킬 데이터를 조회한다.
 	UFUNCTION(BlueprintCallable, Category = "Skill")
 	const FSkillData& GetSkillData() const;
@@ -28,8 +27,6 @@ public:
 	const FSkillTargetingRule& GetTargetingRule() const { return GetSkillData().TargetingRule; }
 
 	int32 GetCurrentCooldown() const { return CurrentCooldown; }
-
-
 
 	// 주인의 위치와, 타겟의 위치가 사거리 내인지 확인하는 함수
 	bool IsWithinCastRange(const FIntPoint& TargetCoord, const int32& CastRange, const FSkillExecutionContext& Context) const;
@@ -40,7 +37,6 @@ public:
 	void InitializeSkill(USkillDataAsset* InSkillDataAsset);
 
 	void SetOwnerComponent(USkillComponent* InOwnerComp) { OwnerComp = InOwnerComp; }
-
 
 	// === 이벤트 관련 ===
 
@@ -55,12 +51,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Skill")
 	void NotifySkillEffectPresentationFinished() const;
 
-
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Skill")
 	void ExecuteSkill(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context);
 
 	virtual void ExecuteSkill_Implementation(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context);
-
 
 	// === 외부에서 호출될 조건 검사 함수들 ===
 
@@ -92,13 +86,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Skill")
 	TArray<FIntPoint> GetValidTargetTiles(const FSkillExecutionContext& Context) const;
 
-
-
 	void DecreaseCooldown();
 
-
 	// ──────── BP에서 스킬 로직 짤때 사용할 헬퍼 함수들 ────────
-
 
 	UFUNCTION(BlueprintCallable, Category = "Skill|Helper")
 	AUnit* GetOwnerUnit() const;
@@ -112,9 +102,20 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Skill|Helper")
 	FCombatEventTarget ApplyToTarget(const FAffectedTarget& Target, const FSPHealthActionData& ActionData);
 
-
 protected:
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Skill")
+	void ApplyEffectToTargets(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context);
 
+	virtual void ApplyEffectToTargets_Implementation(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context);
+
+	// 이 칸이 마스크를 만족하는가. 빈 칸은 EmptyTile 비트로 판단
+	bool IsTileAllowed(const FIntPoint& Coord, int32 Mask, const FSkillExecutionContext& Context) const;
+
+private:
+	void HandlePresentationFinished();
+
+	// ======================================== PROPERTIES ========================================
+protected:
 	UPROPERTY(BlueprintReadOnly, Category = "Skill")
 	TObjectPtr<USkillDataAsset> SkillDataAsset;
 
@@ -126,17 +127,4 @@ protected:
 
 	UPROPERTY()
 	TObjectPtr<USkillPresentation> ActivePresentation;
-		
-protected:
-
-	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Skill")
-	void ApplyEffectToTargets(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context);
-
-	virtual void ApplyEffectToTargets_Implementation(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context);
-
-	// 이 칸이 마스크를 만족하는가. 빈 칸은 EmptyTile 비트로 판단
-	bool IsTileAllowed(const FIntPoint& Coord, int32 Mask, const FSkillExecutionContext& Context) const;
-	
-private:
-	void HandlePresentationFinished();
 };
