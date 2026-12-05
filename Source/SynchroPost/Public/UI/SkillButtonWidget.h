@@ -16,22 +16,24 @@ UCLASS()
 class SYNCHROPOST_API USkillButtonWidget : public UUserWidget
 {
 	GENERATED_BODY()
-	
 
+	// ========================================== EVENTS ==========================================
 public:
-
 	UPROPERTY(BlueprintAssignable)
 	FOnSkillButtonClicked OnSkillSelected;
 
+	// ========================================= FUNCTIONS ========================================
+public:
 	void SetSkillInfo(FGameplayTag InSkillSlotTag, UTexture2D* InSkillIcon);
 
 protected:
-
 	virtual void NativeOnInitialized() override;
 
 	UFUNCTION()
 	void HandleClicked();
 
+	// ======================================== PROPERTIES ========================================
+protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> Button;
 

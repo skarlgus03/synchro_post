@@ -17,20 +17,10 @@ class SYNCHROPOST_API UPartyStatusPanel : public UUserWidget
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 protected:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
-
-	// 줄을 담는 상자 (VerticalBox 등)
-	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UPanelWidget> PlayerList;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Party")
-	TSubclassOf<UPlayerStatusRow> PlayerRowClass;
-
-	// 핑 재계산 주기
-	UPROPERTY(EditDefaultsOnly, Category = "Party", meta = (ClampMin = "0.2"))
-	float PingRefreshInterval = 1.f;
 
 private:
 	// 모든 플레이어 줄을 다시 그린다. 델리게이트로 호출
@@ -44,6 +34,20 @@ private:
 	UFUNCTION()
 	void HandleRunPhaseChanged(ERunPhase NewPhase);
 
+	// ======================================== PROPERTIES ========================================
+protected:
+	// 줄을 담는 상자 (VerticalBox 등)
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UPanelWidget> PlayerList;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Party")
+	TSubclassOf<UPlayerStatusRow> PlayerRowClass;
+
+	// 핑 재계산 주기
+	UPROPERTY(EditDefaultsOnly, Category = "Party", meta = (ClampMin = "0.2"))
+	float PingRefreshInterval = 1.f;
+
+private:
 	// 핑은 알림이 없어서 타이머로 함
 	FTimerHandle PingTimerHandle;
 };

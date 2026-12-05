@@ -18,6 +18,7 @@ class SYNCHROPOST_API ASPHUD : public AHUD
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
 	// 상태에서 처음부터 다시 판단해 화면을 맞춘다. 어디서 몇 번 불러도 안전
 	void RefreshLayout();
@@ -25,12 +26,6 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-
-	UPROPERTY(EditDefaultsOnly, Category = "UI")
-	TSubclassOf<UHUDLayoutWidget> LayoutWidgetClass;
-
-	UPROPERTY()
-	TObjectPtr<UHUDLayoutWidget> LayoutWidget;
 
 private:
 	// GameState가 복제되어 와야 틀을 띄울 수 있다 (자식 창이 Construct 때 구독하므로). 없으면 다음 틱에 재시도
@@ -41,4 +36,12 @@ private:
 	UFUNCTION() void HandlePresentingChanged(bool bPresenting);
 	UFUNCTION() void HandleSlotOwnerChanged(UUnitSlot* Slot);
 	UFUNCTION() void HandleUnitTurnChanged(AUnit* Unit);	// 턴 시작·끝 둘 다
+
+	// ======================================== PROPERTIES ========================================
+protected:
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UHUDLayoutWidget> LayoutWidgetClass;
+
+	UPROPERTY()
+	TObjectPtr<UHUDLayoutWidget> LayoutWidget;
 };

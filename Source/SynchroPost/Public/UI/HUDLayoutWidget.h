@@ -19,6 +19,7 @@ class SYNCHROPOST_API UHUDLayoutWidget : public UUserWidget
 {
 	GENERATED_BODY()
 
+	// ======================================== PROPERTIES ========================================
 public:
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
 	TObjectPtr<UCombatActionWidget> CombatAction;

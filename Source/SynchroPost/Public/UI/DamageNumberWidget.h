@@ -13,7 +13,8 @@ UCLASS()
 class SYNCHROPOST_API UDamageNumberWidget : public UUserWidget
 {
 	GENERATED_BODY()
-	
+
+	// ========================================= FUNCTIONS ========================================
 public:
 	void SetupDamageNumber(int32 Amount, bool bIsCritical, const FGameplayTagContainer TypeTags);
 
@@ -23,6 +24,8 @@ protected:
 	UFUNCTION()
 	void HandleFadeAnimationFinished();
 
+	// ======================================== PROPERTIES ========================================
+protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> AmountText;
 

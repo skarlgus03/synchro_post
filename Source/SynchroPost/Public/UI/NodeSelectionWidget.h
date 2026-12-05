@@ -15,16 +15,38 @@ UCLASS()
 class SYNCHROPOST_API UNodeSelectionWidget : public UUserWidget
 {
 	GENERATED_BODY()
-	
+
+	// ========================================= FUNCTIONS ========================================
 public:
 	UFUNCTION(BlueprintCallable, Category = "Node Selection")
 	void RefreshNodeButtons();
 
 protected:
-
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 
+	UFUNCTION()
+	void HandleNodeSelected(int32 NodeIndex);
+
+private:
+	// 버튼은 그대로 두고 잠금 안내만 상태에 맞춤
+	void RefreshVoteState();
+
+	UFUNCTION()
+	void HandlePlayerProgressChanged();
+
+	void StartReveal();
+	void StopReveal();
+	void HandleRevealStep();
+	void ShowRevealResult();
+
+	// 결과의 표 순서대로 노드 밑 마커를 모은다
+	void CollectRevealMarkers();
+	void SetBallotHighlight(int32 BallotIndex, bool bHighlighted, bool bFinal);
+	FText GetBallotOwnerName(int32 BallotIndex) const;
+
+	// ======================================== PROPERTIES ========================================
+protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UHorizontalBox> NodeButtonContainer;
 
@@ -34,10 +56,6 @@ protected:
 	// (선택) 투표 상태 안내. BP에 없으면 무시됨
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<class UTextBlock> WaitingText;
-
-	UFUNCTION()
-	void HandleNodeSelected(int32 NodeIndex);
-
 
 	// (선택) 룰렛 중 "○○의 표", 끝나면 "○○의 선택!"
 	UPROPERTY(meta = (BindWidgetOptional))
@@ -56,23 +74,6 @@ protected:
 	float RevealIntervalGrowth = 1.15f;
 
 private:
-
-	// 버튼은 그대로 두고 잠금 안내만 상태에 맞춤
-	void RefreshVoteState();
-
-	UFUNCTION()
-	void HandlePlayerProgressChanged();
-
-	void StartReveal();
-	void StopReveal();
-	void HandleRevealStep();
-	void ShowRevealResult();
-
-	// 결과의 표 순서대로 노드 밑 마커를 모은다
-	void CollectRevealMarkers();
-	void SetBallotHighlight(int32 BallotIndex, bool bHighlighted, bool bFinal);
-	FText GetBallotOwnerName(int32 BallotIndex) const;
-
 	// 이 기기에서 룰렛을 시작했(거나 건너뛴) 추첨의 스테이지 번호
 	int32 RevealedSerial = 0;
 

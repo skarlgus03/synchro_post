@@ -15,6 +15,7 @@ class SYNCHROPOST_API UResultWidget : public UUserWidget
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
 	// 상태에서 처음부터 다시 계산해서 버튼과 줄을 맞춘다. HUD가 창을 열 때도 부른다
 	void RefreshAll();
@@ -24,14 +25,15 @@ protected:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 
-	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
-	TObjectPtr<UButton> ConfirmButton;
-
 private:
-
 	UFUNCTION()
 	void HandlePlayerProgressChanged();
 
 	UFUNCTION()
 	void HandleConfirmClicked();
+
+	// ======================================== PROPERTIES ========================================
+protected:
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
+	TObjectPtr<UButton> ConfirmButton;
 };

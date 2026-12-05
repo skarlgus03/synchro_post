@@ -17,9 +17,20 @@ class SYNCHROPOST_API UPlayerStatusRow : public UUserWidget
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
 	void SetPlayer(const ASPPlayerState& PlayerState, EPlayerActivity Activity, bool bIsLocalPlayer);
 
+protected:
+	// 색·아이콘. 값이 바뀔 때만 불린다
+	UFUNCTION(BlueprintImplementableEvent, Category = "Player Status")
+	void OnActivitySet(EPlayerActivity Activity);
+
+	// 내 줄 강조. 값이 바뀔 때만 불린다
+	UFUNCTION(BlueprintImplementableEvent, Category = "Player Status")
+	void OnLocalPlayerSet(bool bIsLocalPlayer);
+
+	// ======================================== PROPERTIES ========================================
 protected:
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
 	TObjectPtr<UTextBlock> NameText;
@@ -33,15 +44,6 @@ protected:
 	// 플레이어 색 표시
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional))
 	TObjectPtr<UPlayerMarkerWidget> Marker;
-
-	// 색·아이콘. 값이 바뀔 때만 불린다
-	UFUNCTION(BlueprintImplementableEvent, Category = "Player Status")
-	void OnActivitySet(EPlayerActivity Activity);
-
-	// 내 줄 강조. 값이 바뀔 때만 불린다
-	UFUNCTION(BlueprintImplementableEvent, Category = "Player Status")
-	void OnLocalPlayerSet(bool bIsLocalPlayer);
-
 
 private:
 	// 줄은 순서대로 재사용되고 핑 때문에 매초 갱신된다 → 바뀐 것만 BP에 알리기 위한 직전 값

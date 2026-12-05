@@ -17,8 +17,8 @@ class SYNCHROPOST_API UDeployWidget : public UUserWidget
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
-
 	// 상태에서 처음부터 다시 계산해서 버튼과 줄을 맞춘다. HUD가 창을 열 때도 부른다
 	void RefreshAll();
 
@@ -27,17 +27,7 @@ protected:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 
-	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UButton> ReadyButton;
-
-	// "준비" / "준비 취소" / "불러오는 중…"
-	UPROPERTY(meta = (BindWidgetOptional))
-	TObjectPtr<UTextBlock> ReadyButtonText;
-
-
 private:
-	
-
 	UFUNCTION()
 	void HandlePlayerProgressChanged();
 
@@ -49,4 +39,13 @@ private:
 
 	// 현재 로컬 플레이어가 준비 상태인지 확인한다
 	bool IsLocalPlayerReady() const;
+
+	// ======================================== PROPERTIES ========================================
+protected:
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UButton> ReadyButton;
+
+	// "준비" / "준비 취소" / "불러오는 중…"
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> ReadyButtonText;
 };

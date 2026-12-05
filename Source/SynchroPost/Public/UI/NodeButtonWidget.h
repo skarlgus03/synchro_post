@@ -16,12 +16,14 @@ UCLASS()
 class SYNCHROPOST_API UNodeButtonWidget : public UUserWidget
 {
 	GENERATED_BODY()
-	
-public:
 
+	// ========================================== EVENTS ==========================================
+public:
 	UPROPERTY(BlueprintAssignable)
 	FOnNodeButtonClicked OnNodeSelected;
 
+	// ========================================= FUNCTIONS ========================================
+public:
 	void SetNodeChoice(const FNodeChoice& InChoice);
 
 	int32 GetNodeIndex() const { return NodeChoice.NodeIndex; }
@@ -31,19 +33,24 @@ public:
 
 	// 이 노드 밑 Index번째 투표자 마커 (SetVoters에 넘긴 순서). 없으면 nullptr
 	UPlayerMarkerWidget* GetVoterMarker(int32 Index) const;
-protected:
 
+protected:
 	virtual void NativeOnInitialized() override;
 
 	// BP에서 버튼 글자/아이콘을 갱신함
 	UFUNCTION(BlueprintImplementableEvent, Category = "Node Selection")
 	void OnNodeChoiceSet(const FNodeChoice& Choice);
 
-	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UButton> Button;
-
 	UFUNCTION()
 	void HandleClicked();
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "Node Selection")
+	void OnVoteStateSet(int32 VoteCount, bool bIsMyVote);
+
+	// ======================================== PROPERTIES ========================================
+protected:
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UButton> Button;
 
 	// 노드 밑 투표자 마커를 담는 상자임.
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional))
@@ -52,13 +59,8 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Node Selection")
 	TSubclassOf<UPlayerMarkerWidget> VoterMarkerClass;
 
-	UFUNCTION(BlueprintImplementableEvent, Category = "Node Selection")
-	void OnVoteStateSet(int32 VoteCount, bool bIsMyVote);
-
 private:
-
 	FNodeChoice NodeChoice;
-
 
 	int32 ShownVoteCount = INDEX_NONE;
 	bool bShownIsMyVote = false;

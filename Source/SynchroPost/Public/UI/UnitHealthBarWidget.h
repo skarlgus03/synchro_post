@@ -14,7 +14,8 @@ UCLASS()
 class SYNCHROPOST_API UUnitHealthBarWidget : public UUserWidget
 {
 	GENERATED_BODY()
-	 
+
+	// ========================================= FUNCTIONS ========================================
 public:
 	void InitializeHealthBar(int32 InitialHealth, int32 InMaxHealth);
 	// 체력바를 새로운 체력으로 애니메이션
@@ -23,9 +24,12 @@ public:
 	void ShowDamageNumber(int32 Amount, bool bIsCritical, const FGameplayTagContainer& TypeTags);
 
 	bool IsAtFullHealth() const { return MaxHealth > 0 && TargetHealth >= MaxHealth; }
+
 protected:
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
+	// ======================================== PROPERTIES ========================================
+protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UProgressBar> HealthProgressBar;
 
