@@ -29,7 +29,10 @@ void AStageGameMode::AssembleCurrentStage()
 
 	const FStageNode& Node = RunProgress->ResolvedNodeGraph[RunProgress->CurrentNodeIndex];
 	UStageDataAsset* StageData = Node.StageData.LoadSynchronous();
-	if (StageData == nullptr) return;
+	if (StageData == nullptr)
+	{
+		return;
+	}
 
 	ULevel* StageLevel = RunProgress->GetCurrentStageLevel();
 
@@ -122,7 +125,10 @@ void AStageGameMode::AssembleCommon(const UStageDataAsset* StageData, ULevel* St
 void AStageGameMode::AssembleCombat(const FStageNode& Node, const UCombatStageDataAsset* CombatStageData, ULevel* StageLevel)
 {
 	UGridManager* GridManager = GetWorld()->GetSubsystem<UGridManager>();
-	if (GridManager == nullptr) return;
+	if (GridManager == nullptr)
+	{
+		return;
+	}
 
 	UE_LOG(LogTemp, Log, TEXT("LoadGrid: TileMap"));
 	GridManager->LoadGrid(CombatStageData->TileMap);
@@ -154,7 +160,10 @@ void AStageGameMode::SpawnProps(const UStageDataAsset* StageData, ULevel* StageL
 	for (const FPropSlotInfo& Slot : StageData->PropSlots)
 	{
 		UStaticMesh* Mesh = Slot.Mesh.LoadSynchronous();
-		if (Mesh == nullptr) continue;
+		if (Mesh == nullptr)
+		{
+			continue;
+		}
 
 		AStaticMeshActor* PropActor = GetWorld()->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Slot.Transform, SpawnParams);
 		if (PropActor)
@@ -174,7 +183,10 @@ void AStageGameMode::SpawnEntities(const UStageDataAsset* StageData, ULevel* Sta
 	for (const FEntitySlotInfo& Slot : StageData->EntitySlots)
 	{
 		UClass* EntityClass = Slot.ActorClass.LoadSynchronous();
-		if (EntityClass == nullptr) continue;
+		if (EntityClass == nullptr)
+		{
+			continue;
+		}
 
 		GetWorld()->SpawnActor<AActor>(EntityClass, Slot.Transform, SpawnParams);
 	}
@@ -188,7 +200,10 @@ void AStageGameMode::SpawnExits(const UStageDataAsset* StageData, ULevel* StageL
 	for (const FExitSlotInfo& Slot : StageData->ExitSlots)
 	{
 		UStaticMesh* Mesh = Slot.Mesh.LoadSynchronous();
-		if (Mesh == nullptr) continue;
+		if (Mesh == nullptr)
+		{
+			continue;
+		}
 
 		AStaticMeshActor* ExitActor = GetWorld()->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Slot.Transform, SpawnParams);
 		if (ExitActor)
@@ -258,7 +273,10 @@ void AStageGameMode::SpawnObstacles(UGridManager* GridManager, const TArray<FObs
 
 	for (const FObstacleSpawnInfo& Info : ObstacleInfos)
 	{
-		if (Info.ObstacleData == nullptr) continue;
+		if (Info.ObstacleData == nullptr)
+		{
+			continue;
+		}
 
 		TSubclassOf<AGridObstacle> ClassToSpawn = Info.ObstacleData->ObstacleClass;
 		if (ClassToSpawn == nullptr)
@@ -283,7 +301,10 @@ TArray<AUnit*> AStageGameMode::PlaceAllyUnits(UGridManager* GridManager)
 	Algo::RandomShuffle(SpawnCoords);
 
 	ASPGameState* SPGameState = GetGameState<ASPGameState>();
-	if (SPGameState == nullptr) return {};
+	if (SPGameState == nullptr)
+	{
+		return {};
+	}
 
 	// 모든 플레이어의 슬롯에서 유닛을 가져와서 아군 유닛 리스트를 생성
 	TArray<AUnit*> AllyUnits;
@@ -307,7 +328,10 @@ TArray<AUnit*> AStageGameMode::PlaceAllyUnits(UGridManager* GridManager)
 	int32 Index = 0;
 	for (AUnit* Ally : AllyUnits)
 	{
-		if (SpawnCoords.IsValidIndex(Index) == false) break;
+		if (SpawnCoords.IsValidIndex(Index) == false)
+		{
+			break;
+		}
 		Ally->PlaceForStage(StageSerial, SpawnCoords[Index]);
 		GridManager->SetUnitAt(SpawnCoords[Index], Ally);
 		++Index;

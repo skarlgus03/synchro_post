@@ -30,8 +30,14 @@ namespace GridOutlinePrivate
 	int32 TurnRank(const FIntPoint& D, const FIntPoint& C)
 	{
 		int32 Cross = D.X * C.Y - D.Y * C.X;
-		if (Cross > 0) return 0; // 왼쪽
-		if (Cross == 0) return 1; // 직진
+		if (Cross > 0)
+		{
+			return 0; // 왼쪽
+		}
+		if (Cross == 0)
+		{
+			return 1; // 직진
+		}
 		return 2; // 오른쪽
 	}
 }
@@ -46,7 +52,10 @@ TArray<TArray<FIntPoint>> GridOutline::BuildLoops(const TArray<FIntPoint>& Tiles
 	TArray<FIntPoint> Sorted = Set.Array();
 	// x좌표 우선, 그다음 y좌표 비교
 	Sorted.Sort([](const FIntPoint& A, const FIntPoint& B) {
-		if (A.X != B.X) return A.X < B.X;
+		if (A.X != B.X)
+		{
+			return A.X < B.X;
+		}
 		return A.Y < B.Y;
 		});
 
@@ -56,10 +65,22 @@ TArray<TArray<FIntPoint>> GridOutline::BuildLoops(const TArray<FIntPoint>& Tiles
 	{
 		const int32 X = T.X;
 		const int32 Y = T.Y;
-		if (Set.Contains(FIntPoint(X, Y - 1)) == false) { Edges.Add({ FIntPoint(X, Y),         FIntPoint(X + 1, Y) }); }      // 아래
-		if (Set.Contains(FIntPoint(X + 1, Y)) == false) { Edges.Add({ FIntPoint(X + 1, Y),     FIntPoint(X + 1, Y + 1) }); }  // 오른쪽
-		if (Set.Contains(FIntPoint(X, Y + 1)) == false) { Edges.Add({ FIntPoint(X + 1, Y + 1), FIntPoint(X, Y + 1) }); }      // 위
-		if (Set.Contains(FIntPoint(X - 1, Y)) == false) { Edges.Add({ FIntPoint(X, Y + 1),     FIntPoint(X, Y) }); }          // 왼쪽
+		if (Set.Contains(FIntPoint(X, Y - 1)) == false)
+		{
+			Edges.Add({ FIntPoint(X, Y),         FIntPoint(X + 1, Y) });
+		}      // 아래
+		if (Set.Contains(FIntPoint(X + 1, Y)) == false)
+		{
+			Edges.Add({ FIntPoint(X + 1, Y),     FIntPoint(X + 1, Y + 1) });
+		}  // 오른쪽
+		if (Set.Contains(FIntPoint(X, Y + 1)) == false)
+		{
+			Edges.Add({ FIntPoint(X + 1, Y + 1), FIntPoint(X, Y + 1) });
+		}      // 위
+		if (Set.Contains(FIntPoint(X - 1, Y)) == false)
+		{
+			Edges.Add({ FIntPoint(X, Y + 1),     FIntPoint(X, Y) });
+		}          // 왼쪽
 	}
 
 	// 2. 다음 변 = 끝 꼭짓점에서 나가는 변 중 왼쪽 > 직진 > 오른쪽.

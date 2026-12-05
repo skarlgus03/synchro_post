@@ -4,7 +4,10 @@
 
 void UUnitPresentationBase::PresentDeath_Implementation(AUnit* Owner)
 {
-	if (Owner == nullptr) { return; }
+	if (Owner == nullptr)
+	{
+		return;
+	}
 
 	Owner->SetActorHiddenInGame(true);
 	Owner->SetActorEnableCollision(false);
@@ -13,7 +16,10 @@ void UUnitPresentationBase::PresentDeath_Implementation(AUnit* Owner)
 
 void UUnitPresentationBase::PresentRevive_Implementation(AUnit* Owner)
 {
-	if (Owner == nullptr) { return; }
+	if (Owner == nullptr)
+	{
+		return;
+	}
 
 	Owner->SetActorHiddenInGame(false);
 	Owner->SetActorEnableCollision(true);

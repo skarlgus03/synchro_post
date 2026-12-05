@@ -33,7 +33,10 @@ void UUnitSlotComponent::BeginPlay()
 void UUnitSlotComponent::EnsureSlotsInitialized()
 {
 	// 이미 만들어져 있으면 통과
-	if (UnitSlots.Num() > 0) return;
+	if (UnitSlots.Num() > 0)
+	{
+		return;
+	}
 
 	if (GetOwner() && GetOwner()->HasAuthority())
 	{

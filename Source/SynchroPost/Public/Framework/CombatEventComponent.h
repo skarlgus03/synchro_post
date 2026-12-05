@@ -123,12 +123,18 @@ struct SYNCHROPOST_API FCombatActionScope
 	explicit FCombatActionScope(UCombatEventComponent* InComp)
 		: Comp(InComp)
 	{
-		if (Comp) { Comp->BeginAction(); }
+		if (Comp)
+		{
+			Comp->BeginAction();
+		}
 	}
 
 	~FCombatActionScope()
 	{
-		if (Comp) { Comp->EndAction(); }
+		if (Comp)
+		{
+			Comp->EndAction();
+		}
 	}
 
 	FCombatActionScope(const FCombatActionScope&) = delete;

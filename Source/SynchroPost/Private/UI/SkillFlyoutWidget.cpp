@@ -26,7 +26,10 @@ void USkillFlyoutWidget::RefreshSkillButtons(AUnit* Unit)
 	USkillComponent* SkillComponent = Unit->GetSkillComponent();
 	for (const FSkillEntry& Entry : SkillComponent->GetSkillEntries())
 	{
-		if (Entry.Skill == nullptr) continue;
+		if (Entry.Skill == nullptr)
+		{
+			continue;
+		}
 		USkillButtonWidget* SkillButton = CreateWidget<USkillButtonWidget>(this, SkillButtonClass);
 		if (SkillButton)
 		{

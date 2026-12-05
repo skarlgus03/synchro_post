@@ -159,7 +159,10 @@ void UTurnManager::HandleUnitDied(AUnit* Unit)
 void UTurnManager::BeginRound()
 {
 	UTurnStateComponent* TurnState = GetTurnStateComponent();
-	if (TurnState == nullptr) return;
+	if (TurnState == nullptr)
+	{
+		return;
+	}
 
 	TurnState->SetCurrentRound(TurnState->GetCurrentRound() + 1);
 

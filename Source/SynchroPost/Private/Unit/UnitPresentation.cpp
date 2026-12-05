@@ -20,18 +20,27 @@ static TAutoConsoleVariable<int32> CVarDebugMovePath(
 
 UAnimInstance* UUnitPresentation::PlayMontageOn(AUnit* Owner, UAnimMontage* Montage) const
 {
-	if (Owner == nullptr || Montage == nullptr) { return nullptr; }
+	if (Owner == nullptr || Montage == nullptr)
+	{
+		return nullptr;
+	}
 
 	USkeletalMeshComponent* MeshComp = Owner->GetMesh();
 	UAnimInstance* AnimInst = MeshComp ? MeshComp->GetAnimInstance() : nullptr;
-	if (AnimInst == nullptr) { return nullptr; }
+	if (AnimInst == nullptr)
+	{
+		return nullptr;
+	}
 
 	return (AnimInst->Montage_Play(Montage) > 0.f) ? AnimInst : nullptr;
 }
 
 void UUnitPresentation::PlayAndNotifyWhenDone(AUnit* Owner, UAnimMontage* Montage)
 {
-	if (Owner == nullptr) { return; }   // 통보할 대상 자체가 없음
+	if (Owner == nullptr)
+	{
+		return;
+	}   // 통보할 대상 자체가 없음
 
 	UAnimInstance* AnimInst = PlayMontageOn(Owner, Montage);
 
@@ -75,7 +84,10 @@ void UUnitPresentation::FinishDeath()
 {
 	AUnit* Owner = PendingOwner.Get();
 	PendingOwner.Reset();
-	if (Owner == nullptr) { return; }
+	if (Owner == nullptr)
+	{
+		return;
+	}
 
 
 	// 시체를 치움. 부활이 있으므로 객체를 파괴하지 않고, 숨기기만 함.
@@ -102,7 +114,10 @@ FVector UUnitPresentation::SamplePath(float Distance) const
 
 void UUnitPresentation::PresentDeath_Implementation(AUnit* Owner)
 {
-	if (Owner == nullptr) { return; }
+	if (Owner == nullptr)
+	{
+		return;
+	}
 
 	PendingOwner = Owner;
 

@@ -343,15 +343,24 @@ TArray<FAffectedTarget> USkillBase::GatherAffectedTargets(const FSkillTargetData
 	{
 		for (const FIntPoint& Coord : GetAffectedTiles(Selected, Context))
 		{
-			if (Visited.Contains(Coord)) { continue; }
+			if (Visited.Contains(Coord))
+			{
+				continue;
+			}
 			Visited.Add(Coord);
 
 			AActor* Occupant = GridManager->GetOccupantAt(Coord);
 			const ETargetRelation Relation = SkillTargetRules::GetRelation(Occupant, Caster, Context.CasterFaction);
 
 			// 빈 칸은 효과를 받을 대상이 없다 (TargetMask의 EmptyTile은 의미 없음)
-			if (Relation == ETargetRelation::None) { continue; }
-			if (SkillTargetRules::Allows(Rule.TargetMask, Relation) == false) { continue; }
+			if (Relation == ETargetRelation::None)
+			{
+				continue;
+			}
+			if (SkillTargetRules::Allows(Rule.TargetMask, Relation) == false)
+			{
+				continue;
+			}
 
 			FAffectedTarget& Target = Result.AddDefaulted_GetRef();
 			Target.Actor = Occupant;

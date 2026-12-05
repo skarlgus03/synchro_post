@@ -206,11 +206,23 @@ AUnit* ASPPlayerController::GetPanelUnit() const
 ECommandBlockReason ASPPlayerController::GetCommandBlockReason(const AUnit* Unit) const
 {
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
-	if (RunProgress == nullptr || RunProgress->GetRunPhase() != ERunPhase::Combat) return ECommandBlockReason::NotInCombat;
+	if (RunProgress == nullptr || RunProgress->GetRunPhase() != ERunPhase::Combat)
+	{
+		return ECommandBlockReason::NotInCombat;
+	}
 
-	if (Unit == nullptr) return ECommandBlockReason::NoUnit;
-	if (Unit->IsControlledBy(PlayerState) == false) return ECommandBlockReason::NotMyUnit;
-	if (GetActingUnit() != Unit) return ECommandBlockReason::NotThisUnitsTurn;
+	if (Unit == nullptr)
+	{
+		return ECommandBlockReason::NoUnit;
+	}
+	if (Unit->IsControlledBy(PlayerState) == false)
+	{
+		return ECommandBlockReason::NotMyUnit;
+	}
+	if (GetActingUnit() != Unit)
+	{
+		return ECommandBlockReason::NotThisUnitsTurn;
+	}
 	return ECommandBlockReason::None;
 }
 

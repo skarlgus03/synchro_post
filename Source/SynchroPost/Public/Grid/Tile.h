@@ -173,7 +173,10 @@ public:
 	bool SetOccupantAt(const FIntPoint& Coord, AActor* Occupant)
 	{
 		FTile* Tile = Find(Coord);
-		if (Tile == nullptr) return false;
+		if (Tile == nullptr)
+		{
+			return false;
+		}
 
 		Tile->OccupyingActor = Occupant;
 		MarkItemDirty(*Tile);
@@ -184,7 +187,10 @@ public:
 	bool ClearOccupantAt(const FIntPoint& Coord)
 	{
 		FTile* Tile = Find(Coord);
-		if (Tile == nullptr) return false;
+		if (Tile == nullptr)
+		{
+			return false;
+		}
 
 		Tile->OccupyingActor = nullptr;
 		MarkItemDirty(*Tile);
@@ -195,7 +201,10 @@ public:
 	bool SetTileType(const FIntPoint& Coord, ETileType NewType)
 	{
 		FTile* Tile = Find(Coord);
-		if (Tile == nullptr) return false;
+		if (Tile == nullptr)
+		{
+			return false;
+		}
 
 		Tile->TileType = NewType;
 		MarkItemDirty(*Tile);
@@ -206,7 +215,10 @@ public:
 	bool AddTileEffect(const FIntPoint& Coord, const FGameplayTag& EffectTag, int32 Duration = -1)
 	{
 		FTile* Tile = Find(Coord);
-		if (Tile == nullptr) return false;
+		if (Tile == nullptr)
+		{
+			return false;
+		}
 
 		if (Tile->HasEffectTag(EffectTag) == false)
 		{
@@ -219,7 +231,10 @@ public:
 	bool RemoveTileEffect(const FIntPoint& Coord, const FGameplayTag& EffectTag)
 	{
 		FTile* Tile = Find(Coord);
-		if (Tile == nullptr) return false;
+		if (Tile == nullptr)
+		{
+			return false;
+		}
 
 		const int32 RemovedCount = Tile->TileEffects.RemoveAll([&EffectTag](const FTileEffectEntry& Entry) {
 			return Entry.EffectTag == EffectTag;

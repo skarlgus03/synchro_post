@@ -6,11 +6,17 @@
 void UAnimNotify_SkillCue::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenceBase*,
 	const FAnimNotifyEventReference&)
 {
-	if (MeshComp == nullptr) { return; }
+	if (MeshComp == nullptr)
+	{
+		return;
+	}
 
 	// 에디터 프리뷰(Persona)에서는 Owner가 AUnit이 아니라 그냥 빠져나간다.
 	AUnit* Unit = Cast<AUnit>(MeshComp->GetOwner());
-	if (Unit == nullptr) { return; }
+	if (Unit == nullptr)
+	{
+		return;
+	}
 
 	if (USkillComponent* SkillComp = Unit->GetSkillComponent())
 	{

@@ -85,7 +85,10 @@ void UStep_PlayMontage::HandleMontageEnded(UAnimMontage* EndedMontage, bool bInt
 
 void UStep_PlayMontage::HandleSkillCue(FGameplayTag CueTag)
 {
-	if (CueTag.MatchesTag(WaitCueTag) == false) { return; }
+	if (CueTag.MatchesTag(WaitCueTag) == false)
+	{
+		return;
+	}
 
 	UE_LOG(LogSP, Verbose, TEXT("[SP] 큐 수신: %s"), *CueTag.ToString());
 	UnbindAll();

@@ -61,9 +61,15 @@ static FAutoConsoleCommandWithWorldAndArgs GTileEffectRemove(
 
 void UGridManager::LoadGrid(UTileMapDataAsset* StageData)
 {
-    if (StageData == nullptr) return;
+    if (StageData == nullptr)
+    {
+        return;
+    }
     UGridStateComponent* GridState = GetGridStateComponent();
-    if (GridState == nullptr) return;
+    if (GridState == nullptr)
+    {
+        return;
+    }
 
     // 치수 기록과 그리드 생성을 한 곳에서 한다
     GridState->InitializeGrid(StageData->GridWidth, StageData->GridHeight, StageData->TileSize, StageData->GridOrigin);
@@ -178,9 +184,15 @@ TMap<FGameplayTag, TArray<FIntPoint>> UGridManager::GetTileEffectTiles() const
 
 void UGridManager::MoveUnitAt(const FIntPoint& ToCoord, AUnit* Unit)
 {
-    if (Unit == nullptr) return;
+    if (Unit == nullptr)
+    {
+        return;
+    }
     FTileGrid* Grid = GetTileGrid();
-    if (Grid == nullptr) return;
+    if (Grid == nullptr)
+    {
+        return;
+    }
 
     const FIntPoint FromCoord = Unit->GetGridPosition();
 
@@ -318,7 +330,10 @@ TArray<FIntPoint> UGridManager::GetTilesOfType(ETileType Type) const
 {
     TArray<FIntPoint> Result;
     FTileGrid* Grid = GetTileGrid();
-    if (Grid == nullptr) return Result;
+    if (Grid == nullptr)
+    {
+        return Result;
+    }
 
     for (const FTile& Tile : Grid->Entries)
     {
@@ -488,15 +503,24 @@ FVector UGridManager::GetTileWorldLocation(const FIntPoint& Coord) const
 
 FTileGrid* UGridManager::GetTileGrid() const
 {
-    if (GetWorld() == nullptr) return nullptr;
+    if (GetWorld() == nullptr)
+    {
+        return nullptr;
+    }
     ASPGameState* GS = GetWorld()->GetGameState<ASPGameState>();
-    if (GS == nullptr || GS->GetGridStateComponent() == nullptr) return nullptr;
+    if (GS == nullptr || GS->GetGridStateComponent() == nullptr)
+    {
+        return nullptr;
+    }
     return &GS->GetGridStateComponent()->GetTileGridMutable();
 }
 
 UGridStateComponent* UGridManager::GetGridStateComponent() const
 {
-    if (GetWorld() == nullptr) return nullptr;
+    if (GetWorld() == nullptr)
+    {
+        return nullptr;
+    }
     ASPGameState* GS = GetWorld()->GetGameState<ASPGameState>();
     return GS ? GS->GetGridStateComponent() : nullptr;
 }

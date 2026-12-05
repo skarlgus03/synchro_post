@@ -80,7 +80,10 @@ void UStatComponent::InitializeStatsFromLevel(int32 Level)
 		return;
 	}
 
-	if (Level <= 1) return;
+	if (Level <= 1)
+	{
+		return;
+	}
 
 	for (const auto& Pair : CurrentStatData->StatIncrements)
 	{
@@ -137,7 +140,10 @@ void UStatComponent::InitializeStatsToGlobalBaseValue()
 void UStatComponent::InitializeGimmickStats(const UUnitDataAsset* UnitData)
 {
 	GimmickStatMap.Reset();
-	if (UnitData == nullptr) return;
+	if (UnitData == nullptr)
+	{
+		return;
+	}
 
 	for (const auto& Pair : UnitData->GimmickStats)
 	{

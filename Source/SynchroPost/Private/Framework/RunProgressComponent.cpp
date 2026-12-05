@@ -382,7 +382,10 @@ void URunProgressComponent::DebugPrintFloor() const
 		for (int32 i = 0; i < ResolvedNodeGraph.Num(); ++i)
 		{
 			const FStageNode& Node = ResolvedNodeGraph[i];
-			if (Node.Depth != Depth) continue;
+			if (Node.Depth != Depth)
+			{
+				continue;
+			}
 
 			FString EnemyList;
 			for (const FEnemySpawnInfo& Enemy : Node.ResolvedEnemyComposition)
@@ -650,7 +653,10 @@ void URunProgressComponent::ResolveEncounter(FStageNode& Node, UFloorDataAsset* 
 	const TArray<TObjectPtr<USpawnTableDataAsset>>& Pool =
 		(Node.StageType == EStageType::Elite) ? Floor->ElitePool : Floor->NormalPool;
 
-	if (Pool.Num() == 0 || Floor->CombatArenaPool.Num() == 0) return;
+	if (Pool.Num() == 0 || Floor->CombatArenaPool.Num() == 0)
+	{
+		return;
+	}
 
 	USpawnTableDataAsset* ChosenTable = Pool[FMath::RandRange(0, Pool.Num() - 1)];
 	Node.StageData = Floor->CombatArenaPool[FMath::RandRange(0, Floor->CombatArenaPool.Num() - 1)];
@@ -661,10 +667,16 @@ void URunProgressComponent::ResolveEncounter(FStageNode& Node, UFloorDataAsset* 
 
 void URunProgressComponent::ResolveBossEncounter(FStageNode& BossNode, UFloorDataAsset* Floor)
 {
-	if (Floor->BossPool.Num() == 0) return;
+	if (Floor->BossPool.Num() == 0)
+	{
+		return;
+	}
 
 	UBossSpawnTableDataAsset* ChosenBoss = Floor->BossPool[FMath::RandRange(0, Floor->BossPool.Num() - 1)];
-	if (ChosenBoss == nullptr) return;
+	if (ChosenBoss == nullptr)
+	{
+		return;
+	}
 
 	BossNode.StageData = ChosenBoss->StageTemplate;
 
