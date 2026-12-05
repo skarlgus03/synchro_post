@@ -35,7 +35,7 @@ void UNodeSelectionWidget::RefreshNodeButtons()
 			continue;
 		}
 		NodeButton->SetNodeChoice(Choice);
-		NodeButton->OnNodeSelected.AddDynamic(this, &UNodeSelectionWidget::HandleNodeSelected);
+		NodeButton->OnNodeSelectedEvent.AddDynamic(this, &UNodeSelectionWidget::HandleNodeSelected);
 		NodeButtonContainer->AddChild(NodeButton);
 	}
 
@@ -60,7 +60,7 @@ void UNodeSelectionWidget::NativeConstruct()
 	Super::NativeConstruct();
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
-		RunProgress->OnPlayerProgressChanged.AddUniqueDynamic(this, &UNodeSelectionWidget::HandlePlayerProgressChanged);
+		RunProgress->OnPlayerProgressChangedEvent.AddUniqueDynamic(this, &UNodeSelectionWidget::HandlePlayerProgressChanged);
 	}
 }
 
@@ -69,7 +69,7 @@ void UNodeSelectionWidget::NativeDestruct()
 	StopReveal();
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
-		RunProgress->OnPlayerProgressChanged.RemoveDynamic(this, &UNodeSelectionWidget::HandlePlayerProgressChanged);
+		RunProgress->OnPlayerProgressChangedEvent.RemoveDynamic(this, &UNodeSelectionWidget::HandlePlayerProgressChanged);
 	}
 	Super::NativeDestruct();
 }

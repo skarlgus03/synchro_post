@@ -24,11 +24,11 @@ ASPGameState::ASPGameState()
 void ASPGameState::AddPlayerState(APlayerState* PlayerState)
 {
 	Super::AddPlayerState(PlayerState);
-	OnPlayerListChanged.Broadcast();
+	OnPlayerListChangedEvent.Broadcast();
 }
 
 void ASPGameState::RemovePlayerState(APlayerState* PlayerState)
 {
 	Super::RemovePlayerState(PlayerState);
-	OnPlayerListChanged.Broadcast();
+	OnPlayerListChangedEvent.Broadcast();
 }

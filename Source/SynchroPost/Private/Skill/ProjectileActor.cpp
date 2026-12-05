@@ -46,7 +46,7 @@ void AProjectileActor::OnArrival()
 	}
 
 	// 데미지 표시는 Step이 한다. 투사체는 "도착했다"만 알린다.
-	OnArrived.Broadcast(CachedTargetData);
+	OnArrivedEvent.Broadcast(CachedTargetData);
 
 	Destroy();
 }

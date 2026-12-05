@@ -39,7 +39,7 @@ void UStep_PresentResult::Start(const FSkillPresentationContext& InCtx)
 	}
 
 	BoundSkillComp = SkillComp;
-	CueHandle = SkillComp->OnSkillCue.AddUObject(this, &UStep_PresentResult::HandleSkillCue);
+	CueHandle = SkillComp->OnSkillCueEvent.AddUObject(this, &UStep_PresentResult::HandleSkillCue);
 
 	if (UWorld* World = GetContextWorld())
 	{
@@ -218,7 +218,7 @@ void UStep_PresentResult::Unbind()
 {
 	if (USkillComponent* SkillComp = BoundSkillComp.Get())
 	{
-		SkillComp->OnSkillCue.Remove(CueHandle);
+		SkillComp->OnSkillCueEvent.Remove(CueHandle);
 	}
 	CueHandle.Reset();
 	BoundSkillComp.Reset();

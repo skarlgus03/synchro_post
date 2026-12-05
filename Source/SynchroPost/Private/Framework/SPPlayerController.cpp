@@ -54,15 +54,15 @@ void ASPPlayerController::BeginPlay()
 		{
 			if (UTurnStateComponent* TurnState = SPGameState->GetTurnStateComponent())
 			{
-				TurnState->OnUnitTurnEnd.AddDynamic(this, &ASPPlayerController::HandleUnitTurnEnd);
+				TurnState->OnUnitTurnEndEvent.AddDynamic(this, &ASPPlayerController::HandleUnitTurnEnd);
 			}
 			if (UGridStateComponent* GridState = SPGameState->GetGridStateComponent())
 			{
-				GridState->OnTileGridUpdated.AddUniqueDynamic(this, &ASPPlayerController::HandleTileGridUpdated);
+				GridState->OnTileGridUpdatedEvent.AddUniqueDynamic(this, &ASPPlayerController::HandleTileGridUpdated);
 			}
 			if (URunProgressComponent* RunProgress = SPGameState->GetRunProgressComponent())
 			{
-				RunProgress->OnLocalDeployReadyChanged.AddDynamic(this, &ASPPlayerController::HandleLocalDeployReadyChanged);
+				RunProgress->OnLocalDeployReadyChangedEvent.AddDynamic(this, &ASPPlayerController::HandleLocalDeployReadyChanged);
 			}
 		}
 		// 클라이언트가 스테이지 데이터를 받을 준비가 되었음을 서버에 알림
@@ -112,7 +112,7 @@ void ASPPlayerController::SelectTarget(AActor* NewSelected)
 		NewSelectable->SetSelected(true);
 	}
 
-	OnSelectionChanged.Broadcast(NewSelected);
+	OnSelectionChangedEvent.Broadcast(NewSelected);
 }
 
 AUnit* ASPPlayerController::GetSelectedUnit() const

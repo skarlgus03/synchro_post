@@ -17,7 +17,7 @@ class SYNCHROPOST_API UGridStateComponent : public UActorComponent
 	// ========================================== EVENTS ==========================================
 public:
 	UPROPERTY(BlueprintAssignable)
-	FOnTileGridUpdate OnTileGridUpdated;
+	FOnTileGridUpdate OnTileGridUpdatedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:

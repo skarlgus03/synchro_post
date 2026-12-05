@@ -216,7 +216,7 @@ void UStatComponent::UpdateCachedStatModifier()
 void UStatComponent::OnRep_CurrentHealth()
 {
 	UE_LOG(LogTemp, Warning, TEXT("[NET] OnRep_Health: %d"), CurrentHealth);
-	OnHealthChanged.Broadcast(CurrentHealth, FSPHealthActionData());
+	OnHealthChangedEvent.Broadcast(CurrentHealth, FSPHealthActionData());
 }
 
 void UStatComponent::RefreshAllStats()
@@ -259,9 +259,9 @@ FSPHealthActionData UStatComponent::ApplyDamage(FSPHealthActionData ActionData)
 
 	CurrentHealth = FMath::Clamp(CurrentHealth - Total, 0, GetStat(SPTags::Stat::Combat::Primary::MaxHealth));
 
-	if (OnHealthChanged.IsBound())
+	if (OnHealthChangedEvent.IsBound())
 	{
-		OnHealthChanged.Broadcast(CurrentHealth, ActionData);   // 타격당 한 번
+		OnHealthChangedEvent.Broadcast(CurrentHealth, ActionData);   // 타격당 한 번
 	}
 	return ActionData;
 }
@@ -273,9 +273,9 @@ FSPHealthActionData UStatComponent::ApplyHeal(FSPHealthActionData HealData)
 
 	CurrentHealth = FMath::Clamp(CurrentHealth + HealData.Amount, 0, GetStat(SPTags::Stat::Combat::Primary::MaxHealth));
 
-	if (OnHealthChanged.IsBound())
+	if (OnHealthChangedEvent.IsBound())
 	{
-		OnHealthChanged.Broadcast(CurrentHealth, HealData);
+		OnHealthChangedEvent.Broadcast(CurrentHealth, HealData);
 	}
 
 	return HealData;

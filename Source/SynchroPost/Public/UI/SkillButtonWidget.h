@@ -20,7 +20,7 @@ class SYNCHROPOST_API USkillButtonWidget : public UUserWidget
 	// ========================================== EVENTS ==========================================
 public:
 	UPROPERTY(BlueprintAssignable)
-	FOnSkillButtonClicked OnSkillSelected;
+	FOnSkillButtonClicked OnSkillSelectedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:

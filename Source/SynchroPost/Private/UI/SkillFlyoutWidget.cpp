@@ -35,7 +35,7 @@ void USkillFlyoutWidget::RefreshSkillButtons(AUnit* Unit)
 		{
 			const FSkillData SkillData = SkillComponent->GetSkillData(Entry.SkillSlotTag);
 			SkillButton->SetSkillInfo(Entry.SkillSlotTag, SkillData.SkillIcon);
-			SkillButton->OnSkillSelected.AddDynamic(this, &USkillFlyoutWidget::HandleSkillSelected);
+			SkillButton->OnSkillSelectedEvent.AddDynamic(this, &USkillFlyoutWidget::HandleSkillSelected);
 
 			SkillButtonContainer->AddChild(SkillButton);
 		}

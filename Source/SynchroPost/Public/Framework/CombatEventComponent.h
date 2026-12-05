@@ -18,10 +18,10 @@ class SYNCHROPOST_API UCombatEventComponent : public UActorComponent
 public:
 	// 재생 중, 유휴 상태가 서로 바뀔 때만 호출되는 델리게이트.
 	UPROPERTY(BlueprintAssignable, Category = "Combat Event")
-	FOnPresentingChanged OnPresentingChanged;
+	FOnPresentingChanged OnPresentingChangedEvent;
 
 	// 서버: 가장 바깥 행동이 끝나고 보류된 여파까지 전부 보낸 직후
-	FOnCombatActionFinished OnActionFinished;
+	FOnCombatActionFinished OnActionFinishedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:

@@ -166,7 +166,7 @@ void UCombatEventComponent::EndAction()
 	FlushPendingReactions();
 
 	// 이 행동의 이벤트가 전부 나갔다. 결과를 보고 판단할 쪽(승리 판정 등)에 알린다
-	OnActionFinished.Broadcast();
+	OnActionFinishedEvent.Broadcast();
 }
 
 
@@ -248,7 +248,7 @@ void UCombatEventComponent::SetProcessing(bool bNewProcessing)
 	if (bIsProcessing != bNewProcessing)
 	{
 		bIsProcessing = bNewProcessing;
-		OnPresentingChanged.Broadcast(bIsProcessing);
+		OnPresentingChangedEvent.Broadcast(bIsProcessing);
 	}
 }
 

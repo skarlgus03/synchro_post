@@ -14,7 +14,7 @@ void UTurnManager::StartCombat(const TArray<AUnit*>& InParticipants)
 	{
 		if (UCombatEventComponent* EventComp = GetCombatEventComponent())
 		{
-			ActionFinishedHandle = EventComp->OnActionFinished.AddUObject(this, &UTurnManager::HandleActionFinished);
+			ActionFinishedHandle = EventComp->OnActionFinishedEvent.AddUObject(this, &UTurnManager::HandleActionFinished);
 		}
 	}
 
@@ -24,8 +24,8 @@ void UTurnManager::StartCombat(const TArray<AUnit*>& InParticipants)
 		if (Unit)
 		{
 			Participants.Add(Unit);
-			Unit->OnUnitRevived.AddUniqueDynamic(this, &UTurnManager::HandleUnitRevived);
-			Unit->OnUnitDied.AddUniqueDynamic(this, &UTurnManager::HandleUnitDied);
+			Unit->OnUnitRevivedEvent.AddUniqueDynamic(this, &UTurnManager::HandleUnitRevived);
+			Unit->OnUnitDiedEvent.AddUniqueDynamic(this, &UTurnManager::HandleUnitDied);
 			UE_LOG(LogTemp, Log, TEXT("StartCombat: 참가자 등록 - %s"), *Unit->GetName());
 		}
 	}
@@ -61,7 +61,7 @@ void UTurnManager::EndCombat(ECombatResult Result)
 		TurnState->SetCurrentUnit(nullptr);
 	}
 
-	OnCombatEnd.Broadcast(Result);
+	OnCombatEndEvent.Broadcast(Result);
 }
 
 void UTurnManager::StartUnitTurn(AUnit* Unit)
@@ -193,7 +193,7 @@ void UTurnManager::BeginRound()
 	
 	ActedThisRound.Reset();
 	TurnState->SetPendingQueue(NewQueue);
-	OnRoundStart.Broadcast(GetCurrentRound());
+	OnRoundStartEvent.Broadcast(GetCurrentRound());
 
 	AdvanceToNextUnit();
 }
@@ -202,7 +202,7 @@ void UTurnManager::EndRound()
 {
 	if (UTurnStateComponent* TurnState = GetTurnStateComponent())
 	{
-		OnRoundEnd.Broadcast(TurnState->GetCurrentRound());
+		OnRoundEndEvent.Broadcast(TurnState->GetCurrentRound());
 	}
 	if (bCombatActive)
 	{

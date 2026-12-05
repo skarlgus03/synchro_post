@@ -33,7 +33,7 @@ void USkillPresentation::Advance()
 		// 직전 스텝의 바인딩을 해제
 		if (Steps.IsValidIndex(CurrentIndex) && Steps[CurrentIndex])
 		{
-			Steps[CurrentIndex]->OnStepFinished.Unbind();
+			Steps[CurrentIndex]->OnStepFinishedEvent.Unbind();
 		}
 
 		// 인덱스를 1더하고 다음 유효 스텝 찾기 (에디터에서 비워둔 슬롯은 건너뜀)
@@ -51,7 +51,7 @@ void USkillPresentation::Advance()
 		}
 
 		USkillStep* Step = Steps[CurrentIndex];
-		Step->OnStepFinished.BindUObject(this, &USkillPresentation::Advance);
+		Step->OnStepFinishedEvent.BindUObject(this, &USkillPresentation::Advance);
 
 		UE_LOG(LogSP, Verbose, TEXT("[SP] 3. Step[%d] 시작: %s"), CurrentIndex, *GetNameSafe(Step));
 		Step->Start(Ctx);
@@ -65,7 +65,7 @@ void USkillPresentation::Abort()
 	// 현재 스탭이 있으면 Abort()를 호출하고 바인딩 해제
 	if (Steps.IsValidIndex(CurrentIndex) && Steps[CurrentIndex])
 	{
-		Steps[CurrentIndex]->OnStepFinished.Unbind();
+		Steps[CurrentIndex]->OnStepFinishedEvent.Unbind();
 		Steps[CurrentIndex]->Abort();
 	}
 	// 연출을 종료함. CurrentIndex를 Steps.Num()으로 설정하면 Advance()가 더 이상 진행되지 않는다.
@@ -82,5 +82,5 @@ void USkillPresentation::FinishPresentation()
 	UE_LOG(LogSP, Verbose, TEXT("[SP] 4. Presentation 종료"));
 
 	bFinished = true;
-	OnFinished.ExecuteIfBound();
+	OnFinishedEvent.ExecuteIfBound();
 }

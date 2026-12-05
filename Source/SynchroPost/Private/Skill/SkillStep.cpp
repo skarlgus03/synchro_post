@@ -19,7 +19,7 @@ void USkillStep::Finish()
 		return;
 	}
 	bFinished = true;
-	OnStepFinished.ExecuteIfBound();
+	OnStepFinishedEvent.ExecuteIfBound();
 }
 
 UWorld* USkillStep::GetContextWorld() const

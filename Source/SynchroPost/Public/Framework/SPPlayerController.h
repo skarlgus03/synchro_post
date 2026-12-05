@@ -21,7 +21,7 @@ class SYNCHROPOST_API ASPPlayerController : public APlayerController
 public:
 	// 선택이 바뀔 때 알린다.
 	UPROPERTY(BlueprintAssignable, Category = "Selection")
-	FOnSelectionChanged OnSelectionChanged;
+	FOnSelectionChanged OnSelectionChangedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:

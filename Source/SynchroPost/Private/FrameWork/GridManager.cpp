@@ -87,7 +87,7 @@ void UGridManager::LoadGrid(UTileMapDataAsset* StageData)
     }
 
     // 서버(호스트)에서는 OnRep이 안 불리니까 직접 알려줌
-    GridState->OnTileGridUpdated.Broadcast();
+    GridState->OnTileGridUpdatedEvent.Broadcast();
 }
 
 AUnit* UGridManager::GetUnitAt(const FIntPoint& Coord) const
@@ -109,9 +109,9 @@ void UGridManager::SetUnitAt(const FIntPoint& Coord, AUnit* Unit)
     {
         Unit->SetGridPosition(Coord);
 
-        if (Unit->OnUnitDied.IsAlreadyBound(this, &UGridManager::HandleUnitDied) == false)
+        if (Unit->OnUnitDiedEvent.IsAlreadyBound(this, &UGridManager::HandleUnitDied) == false)
         {
-            Unit->OnUnitDied.AddDynamic(this, &UGridManager::HandleUnitDied);
+            Unit->OnUnitDiedEvent.AddDynamic(this, &UGridManager::HandleUnitDied);
 		}
     }
 }

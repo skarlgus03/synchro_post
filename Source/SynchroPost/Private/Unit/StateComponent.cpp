@@ -72,7 +72,7 @@ bool UStateComponent::RemoveFirstEffectByTag(const FGameplayTag& Tag)
 	if (FStateTagEntry* Entry = StateTagList.FindFirst(Tag))
 	{
 		RemoveStatusEffect(*Entry);
-		OnStateTagRefreshed.Broadcast();
+		OnStateTagRefreshedEvent.Broadcast();
 		return true;
 	}
 	return false;
@@ -116,7 +116,7 @@ bool UStateComponent::ApplyStatusEffect(const UStatusEffectDataAsset* Effect, in
 		{
 			StateTagList.IncrementStack(*Existing, Duration, Effect->MaxStackCount);
 		}
-		OnStateTagRefreshed.Broadcast();
+		OnStateTagRefreshedEvent.Broadcast();
 		return true;
 	}
 
@@ -126,7 +126,7 @@ bool UStateComponent::ApplyStatusEffect(const UStatusEffectDataAsset* Effect, in
 	FStateTagEntry NewEntry(Effect, Duration, NewInstance);
 	StateTagList.Add(NewEntry);
 	NewInstance->OnApply(NewEntry);
-	OnStateTagRefreshed.Broadcast();
+	OnStateTagRefreshedEvent.Broadcast();
 
 	
 	return true;
@@ -170,7 +170,7 @@ void UStateComponent::ReduceDurationByOneTurn()
 
 void UStateComponent::OnRep_StateTags()
 {
-	OnStateTagRefreshed.Broadcast();
+	OnStateTagRefreshedEvent.Broadcast();
 }
 
 void UStateComponent::HandleUnitTurnStart(AUnit* Unit)
@@ -209,5 +209,5 @@ void UStateComponent::HandleUnitTurnEnd(AUnit* Unit)
 	}
 
 	ReduceDurationByOneTurn();
-	OnStateTagRefreshed.Broadcast();
+	OnStateTagRefreshedEvent.Broadcast();
 }

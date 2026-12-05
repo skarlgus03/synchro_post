@@ -12,8 +12,8 @@ void UPartyStatusPanel::NativeConstruct()
 
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
-		RunProgress->OnPlayerProgressChanged.AddUniqueDynamic(this, &UPartyStatusPanel::HandlePlayerProgressChanged);
-		RunProgress->OnRunPhaseChanged.AddUniqueDynamic(this, &UPartyStatusPanel::HandleRunPhaseChanged);
+		RunProgress->OnPlayerProgressChangedEvent.AddUniqueDynamic(this, &UPartyStatusPanel::HandlePlayerProgressChanged);
+		RunProgress->OnRunPhaseChangedEvent.AddUniqueDynamic(this, &UPartyStatusPanel::HandleRunPhaseChanged);
 	}
 	if (UWorld* World = GetWorld())
 	{
@@ -32,8 +32,8 @@ void UPartyStatusPanel::NativeDestruct()
 	}
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
-		RunProgress->OnPlayerProgressChanged.RemoveDynamic(this, &UPartyStatusPanel::HandlePlayerProgressChanged);
-		RunProgress->OnRunPhaseChanged.RemoveDynamic(this, &UPartyStatusPanel::HandleRunPhaseChanged);
+		RunProgress->OnPlayerProgressChangedEvent.RemoveDynamic(this, &UPartyStatusPanel::HandlePlayerProgressChanged);
+		RunProgress->OnRunPhaseChangedEvent.RemoveDynamic(this, &UPartyStatusPanel::HandleRunPhaseChanged);
 	}
 	Super::NativeDestruct();
 }

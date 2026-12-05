@@ -22,16 +22,16 @@ class SYNCHROPOST_API UTurnStateComponent : public UActorComponent
 	// ========================================== EVENTS ==========================================
 public:
 	UPROPERTY(BlueprintAssignable)
-	FOnUnitTurnStart OnUnitTurnStart;
+	FOnUnitTurnStart OnUnitTurnStartEvent;
 
 	UPROPERTY(BlueprintAssignable)
-	FOnUnitTurnEnd OnUnitTurnEnd;
+	FOnUnitTurnEnd OnUnitTurnEndEvent;
 
 	UPROPERTY(BlueprintAssignable)
-	FOnRoundChanged OnRoundChanged;
+	FOnRoundChanged OnRoundChangedEvent;
 
 	UPROPERTY(BlueprintAssignable)
-	FOnPendingQueueChanged OnPendingQueueChanged;
+	FOnPendingQueueChanged OnPendingQueueChangedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:

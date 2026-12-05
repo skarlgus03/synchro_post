@@ -80,21 +80,21 @@ void ASPHUD::TryInitialize()
 	SPHUDPrivate::SetWindowShown(LayoutWidget->ResultWindow, false);
 	SPHUDPrivate::SetWindowShown(LayoutWidget->NodeWindow, false);
 
-	RunProgress->OnRunPhaseChanged.AddDynamic(this, &ASPHUD::HandleRunPhaseChanged);
-	RunProgress->OnPlayerProgressChanged.AddDynamic(this, &ASPHUD::HandlePlayerProgressChanged);
+	RunProgress->OnRunPhaseChangedEvent.AddDynamic(this, &ASPHUD::HandleRunPhaseChanged);
+	RunProgress->OnPlayerProgressChangedEvent.AddDynamic(this, &ASPHUD::HandlePlayerProgressChanged);
 
 	if (UTurnStateComponent* TurnState = SPGameState->GetTurnStateComponent())
 	{
-		TurnState->OnUnitTurnStart.AddDynamic(this, &ASPHUD::HandleUnitTurnChanged);
-		TurnState->OnUnitTurnEnd.AddDynamic(this, &ASPHUD::HandleUnitTurnChanged);
+		TurnState->OnUnitTurnStartEvent.AddDynamic(this, &ASPHUD::HandleUnitTurnChanged);
+		TurnState->OnUnitTurnEndEvent.AddDynamic(this, &ASPHUD::HandleUnitTurnChanged);
 	}
 	if (UCombatEventComponent* CombatEvent = SPGameState->GetCombatEventComponent())
 	{
-		CombatEvent->OnPresentingChanged.AddDynamic(this, &ASPHUD::HandlePresentingChanged);
+		CombatEvent->OnPresentingChangedEvent.AddDynamic(this, &ASPHUD::HandlePresentingChanged);
 	}
 	if (UUnitSlotComponent* UnitSlot = SPGameState->GetUnitSlotComponent())
 	{
-		UnitSlot->OnSlotOwnerChanged.AddDynamic(this, &ASPHUD::HandleSlotOwnerChanged);
+		UnitSlot->OnSlotOwnerChangedEvent.AddDynamic(this, &ASPHUD::HandleSlotOwnerChanged);
 	}
 
 	// 늦게 들어왔을 수 있다: "바뀌었을 때"가 아니라 "지금 상태"로 시작

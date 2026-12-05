@@ -22,7 +22,7 @@ class SYNCHROPOST_API ASPGameState : public AGameState
 	// ========================================== EVENTS ==========================================
 public:
 	UPROPERTY(BlueprintAssignable, Category = "Player")
-	FOnPlayerListChanged OnPlayerListChanged;
+	FOnPlayerListChanged OnPlayerListChangedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:

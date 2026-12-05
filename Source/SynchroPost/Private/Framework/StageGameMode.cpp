@@ -144,7 +144,7 @@ void AStageGameMode::AssembleCombat(const FStageNode& Node, const UCombatStageDa
 
 	if (UTurnManager* TurnManager = GetWorld()->GetSubsystem<UTurnManager>())
 	{
-		TurnManager->OnCombatEnd.AddUniqueDynamic(this, &AStageGameMode::HandleCombatEnd);
+		TurnManager->OnCombatEndEvent.AddUniqueDynamic(this, &AStageGameMode::HandleCombatEnd);
 	}
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{

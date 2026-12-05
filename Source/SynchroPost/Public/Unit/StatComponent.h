@@ -21,7 +21,7 @@ class SYNCHROPOST_API UStatComponent : public UActorComponent
 	// ========================================== EVENTS ==========================================
 public:
 	UPROPERTY(BlueprintAssignable, Category = "Unit Stat")
-	FOnHealthChanged OnHealthChanged;
+	FOnHealthChanged OnHealthChangedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:

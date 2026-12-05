@@ -47,7 +47,7 @@ class SYNCHROPOST_API USkillStep : public UObject
 	// ========================================== EVENTS ==========================================
 public:
 	DECLARE_DELEGATE(FOnStepFinished);
-	FOnStepFinished OnStepFinished;
+	FOnStepFinished OnStepFinishedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:

@@ -20,7 +20,7 @@ class SYNCHROPOST_API USkillPresentation : public UObject
 	// ========================================== EVENTS ==========================================
 public:
 	DECLARE_DELEGATE(FOnPresentationFinished);
-	FOnPresentationFinished OnFinished;
+	FOnPresentationFinished OnFinishedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:

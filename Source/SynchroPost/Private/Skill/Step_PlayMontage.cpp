@@ -59,7 +59,7 @@ void UStep_PlayMontage::Start(const FSkillPresentationContext& InCtx)
 			return;   // 백스톱(몽타주 종료)에 맡긴다
 		}
 		BoundSkillComp = SkillComp;
-		CueHandle = SkillComp->OnSkillCue.AddUObject(this, &UStep_PlayMontage::HandleSkillCue);
+		CueHandle = SkillComp->OnSkillCueEvent.AddUObject(this, &UStep_PlayMontage::HandleSkillCue);
 	}
 }
 
@@ -112,7 +112,7 @@ void UStep_PlayMontage::UnbindAll()
 {
 	if (USkillComponent* SkillComp = BoundSkillComp.Get())
 	{
-		SkillComp->OnSkillCue.Remove(CueHandle);
+		SkillComp->OnSkillCueEvent.Remove(CueHandle);
 	}
 	CueHandle.Reset();
 	BoundSkillComp.Reset();

@@ -23,13 +23,13 @@ class SYNCHROPOST_API UTurnManager : public UWorldSubsystem
 	// ========================================== EVENTS ==========================================
 public:
 	UPROPERTY(BlueprintAssignable, Category = "Turn")
-	FOnRoundStart OnRoundStart;
+	FOnRoundStart OnRoundStartEvent;
 
 	UPROPERTY(BlueprintAssignable, Category = "Turn")
-	FOnRoundEnd OnRoundEnd;
+	FOnRoundEnd OnRoundEndEvent;
 
 	UPROPERTY(BlueprintAssignable, Category = "Turn")
-	FOnCombatEnd OnCombatEnd;
+	FOnCombatEnd OnCombatEndEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:

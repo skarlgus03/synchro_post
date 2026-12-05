@@ -20,7 +20,7 @@ class SYNCHROPOST_API UNodeButtonWidget : public UUserWidget
 	// ========================================== EVENTS ==========================================
 public:
 	UPROPERTY(BlueprintAssignable)
-	FOnNodeButtonClicked OnNodeSelected;
+	FOnNodeButtonClicked OnNodeSelectedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:

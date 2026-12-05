@@ -28,7 +28,7 @@ void UGridStateComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 
 void UGridStateComponent::OnRep_TileGrid()
 {
-	OnTileGridUpdated.Broadcast();
+	OnTileGridUpdatedEvent.Broadcast();
 }
 
 void UGridStateComponent::InitializeGrid(int32 Width, int32 Height, float TileSize, const FVector& Origin)
@@ -65,5 +65,5 @@ void UGridStateComponent::TryBroadcastGridUpdated()
 	}
 
 
-	OnTileGridUpdated.Broadcast();
+	OnTileGridUpdatedEvent.Broadcast();
 }

@@ -21,7 +21,7 @@ void UNodeButtonWidget::NativeOnInitialized()
 
 void UNodeButtonWidget::HandleClicked()
 {
-	OnNodeSelected.Broadcast(NodeChoice.NodeIndex);
+	OnNodeSelectedEvent.Broadcast(NodeChoice.NodeIndex);
 }
 
 void UNodeButtonWidget::SetVoters(const TArray<const ASPPlayerState*>& Voters, bool bIsMyVote)

@@ -23,5 +23,5 @@ void USkillButtonWidget::NativeOnInitialized()
 
 void USkillButtonWidget::HandleClicked()
 {
-	OnSkillSelected.Broadcast(SkillSlotTag);
+	OnSkillSelectedEvent.Broadcast(SkillSlotTag);
 }

@@ -19,7 +19,7 @@ void UResultWidget::NativeConstruct()
 	Super::NativeConstruct();
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
-		RunProgress->OnPlayerProgressChanged.AddUniqueDynamic(this, &UResultWidget::HandlePlayerProgressChanged);
+		RunProgress->OnPlayerProgressChangedEvent.AddUniqueDynamic(this, &UResultWidget::HandlePlayerProgressChanged);
 	}
 	RefreshAll();
 }
@@ -28,7 +28,7 @@ void UResultWidget::NativeDestruct()
 {
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
-		RunProgress->OnPlayerProgressChanged.RemoveDynamic(this, &UResultWidget::HandlePlayerProgressChanged);
+		RunProgress->OnPlayerProgressChangedEvent.RemoveDynamic(this, &UResultWidget::HandlePlayerProgressChanged);
 	}
 	Super::NativeDestruct();
 }

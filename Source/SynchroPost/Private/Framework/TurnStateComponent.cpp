@@ -32,46 +32,46 @@ void UTurnStateComponent::SetCurrentUnit(AUnit* NewCurrentUnit)
 
 	if (OldUnit)
 	{
-		OnUnitTurnEnd.Broadcast(OldUnit);
+		OnUnitTurnEndEvent.Broadcast(OldUnit);
 	}
 	if (CurrentUnit)
 	{
-		OnUnitTurnStart.Broadcast(CurrentUnit);
+		OnUnitTurnStartEvent.Broadcast(CurrentUnit);
 	}
 }
 
 void UTurnStateComponent::SetCurrentRound(int32 NewRound)
 {
 	CurrentRound = NewRound;
-	OnRoundChanged.Broadcast(CurrentRound);
+	OnRoundChangedEvent.Broadcast(CurrentRound);
 }
 
 void UTurnStateComponent::SetPendingQueue(const TArray<TObjectPtr<AUnit>> NewQueue)
 {
 	PendingQueue = NewQueue;
-	OnPendingQueueChanged.Broadcast();
+	OnPendingQueueChangedEvent.Broadcast();
 }
 
 void UTurnStateComponent::OnRep_CurrentUnit(AUnit* OldCurrentUnit)
 {
 	if (OldCurrentUnit)
 	{
-		OnUnitTurnEnd.Broadcast(OldCurrentUnit);
+		OnUnitTurnEndEvent.Broadcast(OldCurrentUnit);
 	}
 	if (CurrentUnit)
 	{
-		OnUnitTurnStart.Broadcast(CurrentUnit);
+		OnUnitTurnStartEvent.Broadcast(CurrentUnit);
 	}
 }
 
 void UTurnStateComponent::OnRep_CurrentRound()
 {
-	OnRoundChanged.Broadcast(CurrentRound);
+	OnRoundChangedEvent.Broadcast(CurrentRound);
 }
 
 void UTurnStateComponent::OnRep_PendingQueue()
 {
-	OnPendingQueueChanged.Broadcast();
+	OnPendingQueueChangedEvent.Broadcast();
 }
 
 

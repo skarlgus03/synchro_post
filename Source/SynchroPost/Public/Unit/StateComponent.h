@@ -21,7 +21,7 @@ class SYNCHROPOST_API UStateComponent : public UActorComponent
 	// ========================================== EVENTS ==========================================
 public:
 	UPROPERTY(BlueprintAssignable, Category = "State")
-	FOnStateTagRefreshed OnStateTagRefreshed;
+	FOnStateTagRefreshed OnStateTagRefreshedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:

@@ -20,7 +20,7 @@ class SYNCHROPOST_API AProjectileActor : public AActor
 	// ========================================== EVENTS ==========================================
 public:
 	// 도착시 발생. Step이 구독해서 결과를 표시 + 도착 카운트를 한다.
-	FOnProjectileArrived OnArrived;
+	FOnProjectileArrived OnArrivedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:

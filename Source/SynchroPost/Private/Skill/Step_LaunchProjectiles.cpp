@@ -102,7 +102,7 @@ void UStep_LaunchProjectiles::LaunchOne(int32 Index)
 	}
 
 	// 구독을 먼저, Initialize(타이머 시작)를 나중에.
-	Projectile->OnArrived.AddUObject(this, &UStep_LaunchProjectiles::HandleArrival);
+	Projectile->OnArrivedEvent.AddUObject(this, &UStep_LaunchProjectiles::HandleArrival);
 	Projectile->Initialize(MyTargets[Index], Destination, ImpactEffect, Caster, ProjectileSpeed);
 }
 

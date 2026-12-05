@@ -26,14 +26,14 @@ class SYNCHROPOST_API URunProgressComponent : public UActorComponent
 public:
 	// 단계가 바뀔 때 (서버: SetRunPhase, 클라: OnRep). 모든 기기에서 한 번씩 불린다
 	UPROPERTY(BlueprintAssignable)
-	FOnRunPhaseChanged OnRunPhaseChanged;
+	FOnRunPhaseChanged OnRunPhaseChangedEvent;
 
 	UPROPERTY(BlueprintAssignable)
-	FOnLocalDeployReadyChanged OnLocalDeployReadyChanged;
+	FOnLocalDeployReadyChanged OnLocalDeployReadyChangedEvent;
 
 	// 플레이어별 진행상태가 바뀔 때 (준비 변경, 입장/퇴장, 새 스테이지)
 	UPROPERTY(BlueprintAssignable)
-	FOnPlayerProgressChanged OnPlayerProgressChanged;
+	FOnPlayerProgressChanged OnPlayerProgressChangedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:

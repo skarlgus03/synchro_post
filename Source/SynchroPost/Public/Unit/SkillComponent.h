@@ -24,7 +24,7 @@ class SYNCHROPOST_API USkillComponent : public UActorComponent
 
 	// ========================================== EVENTS ==========================================
 public:
-	FOnSkillCue OnSkillCue;
+	FOnSkillCue OnSkillCueEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:
@@ -94,7 +94,7 @@ public:
 	void ReduceCooldownsByOneTurn();
 
 	// SkillCue 를 브로드캐스트하는 함수. (AnimNotify_SkillCue에서 호출)
-	void BroadcastSkillCue(FGameplayTag CueTag) { OnSkillCue.Broadcast(CueTag); }
+	void BroadcastSkillCue(FGameplayTag CueTag) { OnSkillCueEvent.Broadcast(CueTag); }
 
 	// Getter
 

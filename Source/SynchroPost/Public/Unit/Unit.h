@@ -50,12 +50,12 @@ class SYNCHROPOST_API AUnit : public ACharacter, public IDamageable, public ISel
 
 	// ========================================== EVENTS ==========================================
 public:
-	FOnUnitDied OnUnitDied;
+	FOnUnitDied OnUnitDiedEvent;
 
-	FOnUnitRevived OnUnitRevived;
+	FOnUnitRevived OnUnitRevivedEvent;
 
 	UPROPERTY(BlueprintAssignable, Category = "Unit")
-	FOnFactionChanged OnFactionChanged;
+	FOnFactionChanged OnFactionChangedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:

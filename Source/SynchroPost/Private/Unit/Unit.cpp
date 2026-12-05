@@ -80,14 +80,14 @@ void AUnit::BeginPlay()
 		return;
 	}
 
-	StatComponent->OnHealthChanged.AddDynamic(this, &AUnit::HandleHealthChanged);
+	StatComponent->OnHealthChangedEvent.AddDynamic(this, &AUnit::HandleHealthChanged);
 
 	if (ASPGameState* SPGameState = GetWorld()->GetGameState<ASPGameState>())
 	{
 		if (UTurnStateComponent* TurnState = SPGameState->GetTurnStateComponent())
 		{
-			TurnState->OnUnitTurnStart.AddDynamic(this, &AUnit::HandleTurnStart);
-			TurnState->OnUnitTurnEnd.AddDynamic(this, &AUnit::HandleTurnEnd);
+			TurnState->OnUnitTurnStartEvent.AddDynamic(this, &AUnit::HandleTurnStart);
+			TurnState->OnUnitTurnEndEvent.AddDynamic(this, &AUnit::HandleTurnEnd);
 		}
 	}
 }
@@ -310,7 +310,7 @@ void AUnit::HandleHealthChanged(int32 NewHealth, const FSPHealthActionData& Acti
 
 			EventComp->PushDeathReaction(Entry);
 		}
-		OnUnitDied.Broadcast(this);
+		OnUnitDiedEvent.Broadcast(this);
 	}
 	else if (bIsDead == false && bWasDead)
 	{
@@ -331,7 +331,7 @@ void AUnit::HandleHealthChanged(int32 NewHealth, const FSPHealthActionData& Acti
 
 			EventComp->PushReactionEvent(Event);
 		}
-		OnUnitRevived.Broadcast(this);
+		OnUnitRevivedEvent.Broadcast(this);
 	}
 }
 
@@ -430,7 +430,7 @@ void AUnit::OnRep_UnitData()
 
 void AUnit::OnRep_Faction()
 {
-	OnFactionChanged.Broadcast(this);
+	OnFactionChangedEvent.Broadcast(this);
 }
 
 void AUnit::PresentDeath()
@@ -511,7 +511,7 @@ void AUnit::SetFaction(EFaction NewFaction)
 	if (Faction != NewFaction)
 	{
 		Faction = NewFaction;
-		OnFactionChanged.Broadcast(this);
+		OnFactionChangedEvent.Broadcast(this);
 	}
 }
 

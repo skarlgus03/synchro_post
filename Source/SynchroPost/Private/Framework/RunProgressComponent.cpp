@@ -450,7 +450,7 @@ void URunProgressComponent::BeginPlay()
 
 	if (ASPGameState* SPGameState = Cast<ASPGameState>(GetOwner()))
 	{
-		SPGameState->OnPlayerListChanged.AddDynamic(this, &URunProgressComponent::HandlePlayerListChanged);
+		SPGameState->OnPlayerListChangedEvent.AddDynamic(this, &URunProgressComponent::HandlePlayerListChanged);
 	}
 }
 
@@ -470,7 +470,7 @@ void URunProgressComponent::NotifyPlayerProgressChanged()
 {
 	UE_LOG(LogSP, Verbose, TEXT("[RunProgress] PlayerProgressChanged (%s)"),
 		GetOwner() && GetOwner()->HasAuthority() ? TEXT("Server") : TEXT("Client"));
-	OnPlayerProgressChanged.Broadcast();
+	OnPlayerProgressChangedEvent.Broadcast();
 }
 
 void URunProgressComponent::OnRep_RunPhase()
@@ -480,7 +480,7 @@ void URunProgressComponent::OnRep_RunPhase()
 		GetOwner() && GetOwner()->HasAuthority() ? TEXT("Server") : TEXT("Client"),
 		ReachableNodes.Num());
 
-	OnRunPhaseChanged.Broadcast(RunPhase);
+	OnRunPhaseChangedEvent.Broadcast(RunPhase);
 
 	RefreshLocalDeployReady();
 }
@@ -546,7 +546,7 @@ void URunProgressComponent::RefreshLocalDeployReady()
 		GetOwner() && GetOwner()->HasAuthority() ? TEXT("Server") : TEXT("Client"),
 		StageLoadSerial);
 
-	OnLocalDeployReadyChanged.Broadcast(bLocalCanReady);
+	OnLocalDeployReadyChangedEvent.Broadcast(bLocalCanReady);
 }
 
 TArray<FStageNode> URunProgressComponent::GenerateTopology(const FFloorGenerationConfig& Config)

@@ -25,8 +25,8 @@ void UDeployWidget::NativeConstruct()
 	// HUD틀이 살아 있는 동안 듣는다. (숨겨져도)
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
-		RunProgress->OnPlayerProgressChanged.AddUniqueDynamic(this, &UDeployWidget::HandlePlayerProgressChanged);
-		RunProgress->OnLocalDeployReadyChanged.AddUniqueDynamic(this, &UDeployWidget::HandleLocalDeployReadyChanged);
+		RunProgress->OnPlayerProgressChangedEvent.AddUniqueDynamic(this, &UDeployWidget::HandlePlayerProgressChanged);
+		RunProgress->OnLocalDeployReadyChangedEvent.AddUniqueDynamic(this, &UDeployWidget::HandleLocalDeployReadyChanged);
 	}
 	RefreshAll();	// 열리는 순간 항상 정확하게 시작
 }
@@ -35,8 +35,8 @@ void UDeployWidget::NativeDestruct()
 {
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
-		RunProgress->OnPlayerProgressChanged.RemoveDynamic(this, &UDeployWidget::HandlePlayerProgressChanged);
-		RunProgress->OnLocalDeployReadyChanged.RemoveDynamic(this, &UDeployWidget::HandleLocalDeployReadyChanged);
+		RunProgress->OnPlayerProgressChangedEvent.RemoveDynamic(this, &UDeployWidget::HandlePlayerProgressChanged);
+		RunProgress->OnLocalDeployReadyChangedEvent.RemoveDynamic(this, &UDeployWidget::HandleLocalDeployReadyChanged);
 	}
 	Super::NativeDestruct();
 }

@@ -94,7 +94,7 @@ void USkillBase::PresentSkillEffect_Implementation(const FCombatEvent& Event)
 	// 이전 연출이 남아있으면 정리
 	if (ActivePresentation)
 	{
-		ActivePresentation->OnFinished.Unbind();
+		ActivePresentation->OnFinishedEvent.Unbind();
 		ActivePresentation->Abort();
 		ActivePresentation = nullptr;
 	}
@@ -134,7 +134,7 @@ void USkillBase::PresentSkillEffect_Implementation(const FCombatEvent& Event)
 	PresentCtx.OwnerComp = OwnerComp;
 	PresentCtx.Payload = *SkillPayload;
 
-	ActivePresentation->OnFinished.BindUObject(this, &USkillBase::HandlePresentationFinished);
+	ActivePresentation->OnFinishedEvent.BindUObject(this, &USkillBase::HandlePresentationFinished);
 	ActivePresentation->Play(PresentCtx);
 }
 
