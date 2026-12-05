@@ -77,4 +77,15 @@ Content/*
 
 !Content/SynchroPost/
 
-Claude outputs/
+# World Partition / One File Per Actor: track actor files of our own levels only
+!Content/__ExternalActors__/
+Content/__ExternalActors__/*
+!Content/__ExternalActors__/SynchroPost/
+!Content/__ExternalObjects__/
+Content/__ExternalObjects__/*
+!Content/__ExternalObjects__/SynchroPost/
+
+# Local only (backed up to Google Drive)
+Docs/
+AIOutputs/
+SourceArt/
