@@ -6,7 +6,7 @@
 void UNodeButtonWidget::SetNodeChoice(const FNodeChoice& InChoice)
 {
 	NodeChoice = InChoice;
-	OnNodeChoiceSet(NodeChoice);
+	BP_OnNodeChoiceSet(NodeChoice);
 }
 
 void UNodeButtonWidget::NativeOnInitialized()
@@ -49,7 +49,7 @@ void UNodeButtonWidget::SetVoters(const TArray<const ASPPlayerState*>& Voters, b
 	{
 		ShownVoteCount = Voters.Num();
 		bShownIsMyVote = bIsMyVote;
-		OnVoteStateSet(ShownVoteCount, bShownIsMyVote);
+		BP_OnVoteStateSet(ShownVoteCount, bShownIsMyVote);
 	}
 }
 

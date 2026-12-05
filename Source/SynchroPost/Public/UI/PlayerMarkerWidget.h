@@ -31,11 +31,11 @@ public:
 protected:
 	// 추가 꾸밈용. 값이 바뀔 때만 불린다
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player Marker")
-	void OnPlayerSet(FLinearColor Color, int32 DisplayNumber);
+	void BP_OnPlayerSet(FLinearColor Color, int32 DisplayNumber);
 
 	// BP에서 Render Transform Scale 애니메이션으로 키우고 줄인다
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player Marker")
-	void OnRevealHighlight(bool bHighlighted, bool bFinal);
+	void BP_OnRevealHighlight(bool bHighlighted, bool bFinal);
 
 	// ======================================== PROPERTIES ========================================
 protected:

@@ -39,13 +39,13 @@ protected:
 
 	// BP에서 버튼 글자/아이콘을 갱신함
 	UFUNCTION(BlueprintImplementableEvent, Category = "Node Selection")
-	void OnNodeChoiceSet(const FNodeChoice& Choice);
+	void BP_OnNodeChoiceSet(const FNodeChoice& Choice);
 
 	UFUNCTION()
 	void HandleClicked();
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "Node Selection")
-	void OnVoteStateSet(int32 VoteCount, bool bIsMyVote);
+	void BP_OnVoteStateSet(int32 VoteCount, bool bIsMyVote);
 
 	// ======================================== PROPERTIES ========================================
 protected:

@@ -24,11 +24,11 @@ public:
 protected:
 	// 색·아이콘. 값이 바뀔 때만 불린다
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player Status")
-	void OnActivitySet(EPlayerActivity Activity);
+	void BP_OnActivitySet(EPlayerActivity Activity);
 
 	// 내 줄 강조. 값이 바뀔 때만 불린다
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player Status")
-	void OnLocalPlayerSet(bool bIsLocalPlayer);
+	void BP_OnLocalPlayerSet(bool bIsLocalPlayer);
 
 	// ======================================== PROPERTIES ========================================
 protected:

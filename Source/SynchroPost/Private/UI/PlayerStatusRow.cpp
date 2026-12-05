@@ -45,12 +45,12 @@ void UPlayerStatusRow::SetPlayer(const ASPPlayerState& PlayerState, EPlayerActiv
 			StatusText->SetText(PlayerStatusRowPrivate::GetActivityText(Activity));
 			StatusText->SetVisibility(Activity == EPlayerActivity::None ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 		}
-		OnActivitySet(Activity);
+		BP_OnActivitySet(Activity);
 	}
 	if (bHasShown == false || bIsLocalPlayer != bShownIsLocal)
 	{
 		bShownIsLocal = bIsLocalPlayer;
-		OnLocalPlayerSet(bIsLocalPlayer);
+		BP_OnLocalPlayerSet(bIsLocalPlayer);
 	}
 	bHasShown = true;
 }

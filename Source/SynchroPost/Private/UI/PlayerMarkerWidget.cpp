@@ -28,10 +28,10 @@ void UPlayerMarkerWidget::SetPlayer(const ASPPlayerState* PlayerState)
 	}
 	SetToolTipText(PlayerState ? FText::FromString(PlayerState->GetPlayerName()) : FText::GetEmpty());
 
-	OnPlayerSet(Color, DisplayNumber);
+	BP_OnPlayerSet(Color, DisplayNumber);
 }
 
 void UPlayerMarkerWidget::SetRevealHighlight(bool bHighlighted, bool bFinal)
 {
-	OnRevealHighlight(bHighlighted, bFinal);
+	BP_OnRevealHighlight(bHighlighted, bFinal);
 }
