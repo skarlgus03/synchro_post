@@ -14,7 +14,7 @@
 #include "TimerManager.h"
 #include "SynchroPost.h"
 
-namespace
+namespace SPHUDPrivate
 {
 	// 표시 상태를 맞추고, "방금 열렸으면" true를 돌려준다 (열릴 때 한 번 새로 고치기 위해)
 	bool SetWindowShown(UWidget* Window, bool bShow)
@@ -76,9 +76,9 @@ void ASPHUD::TryInitialize()
 	LayoutWidget->AddToViewport();	// 이 순간 자식 창들의 NativeConstruct가 돌며 RunProgress를 구독한다
 
 	// 디자이너에서 뭘로 두었든 닫힌 상태에서 시작 → 첫 RefreshLayout이 "열림"을 정확히 감지
-	SetWindowShown(LayoutWidget->DeployWindow, false);
-	SetWindowShown(LayoutWidget->ResultWindow, false);
-	SetWindowShown(LayoutWidget->NodeWindow, false);
+	SPHUDPrivate::SetWindowShown(LayoutWidget->DeployWindow, false);
+	SPHUDPrivate::SetWindowShown(LayoutWidget->ResultWindow, false);
+	SPHUDPrivate::SetWindowShown(LayoutWidget->NodeWindow, false);
 
 	RunProgress->OnRunPhaseChanged.AddDynamic(this, &ASPHUD::HandleRunPhaseChanged);
 	RunProgress->OnPlayerProgressChanged.AddDynamic(this, &ASPHUD::HandlePlayerProgressChanged);
@@ -121,15 +121,15 @@ void ASPHUD::RefreshLayout()
 	const bool bPostCombat = Phase == ERunPhase::NodeSelect;
 	const bool bMyRewardDone = bPostCombat && RunProgress->IsRewardDone(PC->GetPlayerState<ASPPlayerState>());
 
-	if (SetWindowShown(LayoutWidget->DeployWindow, Phase == ERunPhase::Deploy))
+	if (SPHUDPrivate::SetWindowShown(LayoutWidget->DeployWindow, Phase == ERunPhase::Deploy))
 	{
 		LayoutWidget->DeployWindow->RefreshAll();
 	}
-	if (SetWindowShown(LayoutWidget->ResultWindow, bPostCombat && !bMyRewardDone))
+	if (SPHUDPrivate::SetWindowShown(LayoutWidget->ResultWindow, bPostCombat && !bMyRewardDone))
 	{
 		LayoutWidget->ResultWindow->RefreshAll();
 	}
-	if (SetWindowShown(LayoutWidget->NodeWindow, bPostCombat && bMyRewardDone))
+	if (SPHUDPrivate::SetWindowShown(LayoutWidget->NodeWindow, bPostCombat && bMyRewardDone))
 	{
 		LayoutWidget->NodeWindow->RefreshNodeButtons();
 		UE_LOG(LogSP, Log, TEXT("[NodeSelect] 창 표시 (버튼 %d개)"), RunProgress->GetReachableNodes().Num());

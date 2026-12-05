@@ -6,7 +6,7 @@
 #include "TimerManager.h"
 #include "SynchroPost.h"
 
-namespace
+namespace Step_PresentResultPrivate
 {
 	// Total을 Count 토막으로 나눈 Index번째. 나머지는 마지막 토막에 → 합이 정확히 Total
 	int32 SplitPiece(int32 Total, int32 Count, int32 Index)
@@ -134,7 +134,7 @@ void UStep_PresentResult::HandleSkillCue(FGameplayTag CueTag)
 		for (const int32 PieceIndex : TrackPlay.PieceIndices)
 		{
 			FPiecePlay& Piece = Pieces[PieceIndex];
-			ShowAmount(Piece, SplitPiece(Piece.Signed, Track.CueCount, TrackPlay.Received));
+			ShowAmount(Piece, Step_PresentResultPrivate::SplitPiece(Piece.Signed, Track.CueCount, TrackPlay.Received));
 		}
 		++TrackPlay.Received;
 	}
