@@ -18,7 +18,13 @@ class SYNCHROPOST_API UStatComponent : public UActorComponent
 {
 	GENERATED_BODY()
 
-public:	
+	// ========================================== EVENTS ==========================================
+public:
+	UPROPERTY(BlueprintAssignable, Category = "Unit Stat")
+	FOnHealthChanged OnHealthChanged;
+
+	// ========================================= FUNCTIONS ========================================
+public:
 	// Sets default values for this component's properties
 	UStatComponent();
 
@@ -27,31 +33,17 @@ public:
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
-protected:
-	// Called when the game starts
-	virtual void BeginPlay() override;
-
-public:
-
-	UPROPERTY(BlueprintAssignable, Category = "Unit Stat")
-	FOnHealthChanged OnHealthChanged;
-
-public:
-
 	// 스탯 초기화
 	void InitializeStats(const UUnitStatDataAsset* StatData, int32 Level);
 
 	// 기믹 스탯을 유닛 데이터로 초기화하는 헬퍼 함수
 	void InitializeGimmickStats(const UUnitDataAsset* UnitData);
 
-
 	// 모든 스탯 업데이트
 	void RefreshAllStats();
 
 	// 체력 변화 적용
 	FSPHealthActionData ApplyHealthChange(const FSPHealthActionData& ActionData);
-
-
 
 	// 장비 모디파이어를 받아 저장합니다.
 	UFUNCTION(BlueprintCallable, Category = "Stat")
@@ -68,7 +60,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Gimmick Stat")
 	void ModifyGimmickStat(FGameplayTag StatTag, int32 Delta);
 
-
 	UFUNCTION(BlueprintCallable, Category = "Unit Stat")
 	int32 GetStat(FGameplayTag StatTag) const;
 
@@ -81,8 +72,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Gimmick Stat")
 	int32 GetGimmickStat(FGameplayTag StatTag) const;
 
-
 protected:
+	// Called when the game starts
+	virtual void BeginPlay() override;
+
+	UFUNCTION()
+	void OnRep_CurrentHealth();
 
 	// 유닛 스탯 데이터로 초기화하는 헬퍼 함수
 	void InitializeStatsFromUnitStatData(const UUnitStatDataAsset* StatData);
@@ -95,25 +90,20 @@ protected:
 	// 기본 값으로 초기화하는 헬퍼 함수
 	void InitializeStatsToGlobalBaseValue();
 
-
 	// 방어력 배율 (1 = 감소 없음). 물리/마법 피해가 아니면 1
 	float GetDefenseMultiplier(const FGameplayTagContainer& Tags, const FPenetrationData& Penetration) const;
 
 	// 저항 배율. 태그마다 (1 - 저항)을 곱한다. 태그 하나당 0 밑으로 안 내려감 (0 = 면역)
 	float GetResistanceMultiplier(const FGameplayTagContainer& Tags) const;
 
-
 	void UpdateCachedStatModifier();
-
-
 
 	FSPHealthActionData ApplyDamage(FSPHealthActionData ActionData);
 
 	FSPHealthActionData ApplyHeal(FSPHealthActionData HealData);
 
+	// ======================================== PROPERTIES ========================================
 protected:
-
-
 	// 스탯 맵
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit Stat")
 	TMap<FGameplayTag, FUnitStat> StatMap;
@@ -136,17 +126,12 @@ protected:
 	UPROPERTY()
 	TArray<FStatModifierEntry> StatusEffectModifiers;
 
-
 	UPROPERTY(ReplicatedUsing = OnRep_CurrentHealth, BlueprintReadOnly, Category = "Unit Stat")
 	int32 CurrentHealth = 0;
-
-	UFUNCTION()
-	void OnRep_CurrentHealth();
 
 	// 현재 적용중인 스탯 데이터 에셋
 	UPROPERTY(BlueprintReadOnly, Category = "Unit Stat")
 	TObjectPtr<const UUnitStatDataAsset> CurrentStatData;
 
 	TObjectPtr<class AUnit> OwnerUnit;
-
 };

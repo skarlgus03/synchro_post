@@ -18,16 +18,14 @@ class SYNCHROPOST_API UStateComponent : public UActorComponent
 {
 	GENERATED_BODY()
 
-public:	
-	
-	UStateComponent();
-	
-protected:
-	
-	virtual void BeginPlay() override;
-	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	// ========================================== EVENTS ==========================================
+public:
+	UPROPERTY(BlueprintAssignable, Category = "State")
+	FOnStateTagRefreshed OnStateTagRefreshed;
 
-public:	
+	// ========================================= FUNCTIONS ========================================
+public:
+	UStateComponent();
 
 	// 외부에서 조회할 때 사용
 	UFUNCTION(BlueprintPure, Category = "State")
@@ -41,8 +39,6 @@ public:
 	UFUNCTION(BlueprintPure, Category = "State")
 	int32 GetStatusEffectCount(const FGameplayTag& Tag) const;
 
-	
-
 	// 상태 추가/제거
 
 	// 태그로 상태를 제거한다. Independent 정책은 여러 개 있을 수 있으므로 첫 번째 것만 제거한다.
@@ -52,24 +48,15 @@ public:
 	// 상태이상 추가하는 함수. 새로 걸렸거나 갱신되었으면 true를 반환함. 
 	bool ApplyStatusEffect(const UStatusEffectDataAsset* Effect, int32 Duration, AActor* Source);
 
-
-	
-
 	UFUNCTION()
 	void HandleUnitTurnStart(AUnit* Unit);
 
 	UFUNCTION()
 	void HandleUnitTurnEnd(AUnit* Unit);
 
-
-	UPROPERTY(BlueprintAssignable, Category = "State")
-	FOnStateTagRefreshed OnStateTagRefreshed;
-
-	
 protected:
-
-	UPROPERTY(ReplicatedUsing = OnRep_StateTags)
-	FStateTagList StateTagList;
+	virtual void BeginPlay() override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	UFUNCTION()
 	void OnRep_StateTags();
@@ -78,14 +65,18 @@ protected:
 	void RemoveStatusEffect(FStateTagEntry Entry);
 
 private:
+	// 턴 이벤트로 호출
+	void ReduceDurationByOneTurn();
 
+	// ======================================== PROPERTIES ========================================
+protected:
+	UPROPERTY(ReplicatedUsing = OnRep_StateTags)
+	FStateTagList StateTagList;
+
+private:
 	UPROPERTY()
 	TObjectPtr<UTurnManager> CachedTurnManager;
 
 	UPROPERTY()
 	TObjectPtr<AUnit> OwnerUnit;
-
-
-	// 턴 이벤트로 호출
-	void ReduceDurationByOneTurn();
 };

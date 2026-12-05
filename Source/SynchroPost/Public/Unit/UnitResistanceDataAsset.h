@@ -11,8 +11,8 @@ UCLASS()
 class SYNCHROPOST_API UUnitResistanceDataAsset : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
-	
 
+	// ======================================== PROPERTIES ========================================
 public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
 	TMap<FGameplayTag, int32> ResistanceMap;

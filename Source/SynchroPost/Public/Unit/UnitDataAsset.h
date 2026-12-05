@@ -20,9 +20,21 @@ UCLASS()
 class SYNCHROPOST_API UUnitDataAsset : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
-	
-public:
 
+	// ========================================= FUNCTIONS ========================================
+public:
+	FHealthBarSettings GetHealthBarSettings() const
+	{
+		FHealthBarSettings Settings;
+		Settings.WidgetClass = HealthBarWidgetClass;
+		Settings.Socket = HealthBarSocket;
+		Settings.ZOffset = HealthBarZOffset;
+		Settings.Display = HealthBarDisplay;
+		return Settings;
+	}
+
+	// ======================================== PROPERTIES ========================================
+public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity")
 	FText UnitName;
 
@@ -47,7 +59,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Presentation")
 	TSubclassOf<UUnitPresentationBase> PresentationClass;
 
-
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	TSubclassOf<UUnitHealthBarWidget> HealthBarWidgetClass;
 
@@ -61,16 +72,6 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	EHealthBarDisplay HealthBarDisplay = EHealthBarDisplay::WhenDamaged;
-
-	FHealthBarSettings GetHealthBarSettings() const
-	{
-		FHealthBarSettings Settings;
-		Settings.WidgetClass = HealthBarWidgetClass;
-		Settings.Socket = HealthBarSocket;
-		Settings.ZOffset = HealthBarZOffset;
-		Settings.Display = HealthBarDisplay;
-		return Settings;
-	}
 
 	// 캐릭터 부착물
 	UPROPERTY(EditAnywhere, Instanced, BlueprintReadOnly, Category = "Attachments")

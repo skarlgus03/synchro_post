@@ -15,7 +15,8 @@ UCLASS()
 class SYNCHROPOST_API UUnitAnimSetDataAsset : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
-	
+
+	// ======================================== PROPERTIES ========================================
 public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anim")
 	TSoftClassPtr<UAnimInstance> AnimClass;
@@ -28,5 +29,4 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Montage")
 	TObjectPtr<UAnimMontage> ReviveMontage;
-
 };

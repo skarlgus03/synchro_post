@@ -13,15 +13,16 @@ UCLASS(Abstract, EditInlineNew, DefaultToInstanced, BlueprintType)
 class SYNCHROPOST_API UUnitAttachment : public UObject
 {
 	GENERATED_BODY()
-	
 
-public: 
-
+	// ========================================= FUNCTIONS ========================================
+public:
 	UMeshComponent* CreateAttachedComponent(AUnit* Owner) const;
-protected:
 
+protected:
 	virtual UMeshComponent* NewMeshComponent(AUnit* Owner) const;
 
+	// ======================================== PROPERTIES ========================================
+protected:
 	UPROPERTY(EditAnywhere)
 	FName AttachSocketName;
 
@@ -34,12 +35,14 @@ class SYNCHROPOST_API USkeletalMeshAttachment : public UUnitAttachment
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 protected:
+	virtual UMeshComponent* NewMeshComponent(AUnit* Owner) const override;
 
+	// ======================================== PROPERTIES ========================================
+protected:
 	UPROPERTY(EditAnywhere)
 	TSoftObjectPtr<USkeletalMesh> SkeletalMesh;
-	
-	virtual UMeshComponent* NewMeshComponent(AUnit* Owner) const override;
 };
 
 UCLASS(BlueprintType, EditInlineNew, DefaultToInstanced)
@@ -47,10 +50,12 @@ class SYNCHROPOST_API UStaticMeshAttachment : public UUnitAttachment
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 protected:
+	virtual UMeshComponent* NewMeshComponent(AUnit* Owner) const override;
 
+	// ======================================== PROPERTIES ========================================
+protected:
 	UPROPERTY(EditAnywhere)
 	TSoftObjectPtr<UStaticMesh> StaticMesh;
-
-	virtual UMeshComponent* NewMeshComponent(AUnit* Owner) const override;
 };

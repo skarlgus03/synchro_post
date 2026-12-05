@@ -34,11 +34,12 @@ ENUM_CLASS_FLAGS(EHealthBarReason)
  *
  * 보스처럼 다른 규칙이 필요하면 UpdateVisibility / CalculateHeight를 오버라이드한다.
  */
-	UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
-	class SYNCHROPOST_API UUnitHealthBarComponent : public UWidgetComponent
+UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
+class SYNCHROPOST_API UUnitHealthBarComponent : public UWidgetComponent
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
 	UUnitHealthBarComponent();
 
@@ -55,7 +56,6 @@ public:
 	void SetSelected(bool bSelected);
 
 protected:
-
 	virtual void BeginPlay() override;
 
 	/** 정책 + 연출 체력 + 사건 이유를 종합해 표시 여부를 결정한다. */
@@ -72,10 +72,11 @@ protected:
 private:
 	void ClearRecentHit();
 
+	// ======================================== PROPERTIES ========================================
+private:
 	EHealthBarReason Reasons = EHealthBarReason::None;
 
 	FTimerHandle RecentHitTimerHandle;
-
 
 	FHealthBarSettings Settings;
 	bool bHasSettings = false;

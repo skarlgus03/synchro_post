@@ -22,10 +22,18 @@ class SYNCHROPOST_API USkillComponent : public UActorComponent
 {
 	GENERATED_BODY()
 
-public:	
+	// ========================================== EVENTS ==========================================
+public:
+	FOnSkillCue OnSkillCue;
+
+	// ========================================= FUNCTIONS ========================================
+public:
 	// Sets default values for this component's properties
 	USkillComponent();
-		
+
+	// Replication
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
 	// Initialize the skill component with the provided unit data asset
 	void InitializeSkillComponent(const UUnitDataAsset* UnitDataAsset);
 
@@ -33,7 +41,6 @@ public:
 	USkillBase* FindSkillByTag(const FGameplayTag& SkillSlotTag) const;
 
 	const TArray<FSkillEntry>& GetSkillEntries() const { return SkillList.Entries; }
-
 
 	// Check if the skill can be executed.
 	bool CanExecuteSkill(const FGameplayTag& SkillSlotTag) const;
@@ -59,7 +66,6 @@ public:
 	* 슬롯 기본 스킬, 덮어쓰기 스킬, 연출이 받은 스킬 모두 이 입구를 거친다.
 	*/
 	USkillBase* GetOrCreateInstance(USkillDataAsset* SkillAsset);
-
 
 	FORCEINLINE const FSkillResource* FindResource(const FGameplayTag& ResourceTag) const
 	{
@@ -90,23 +96,38 @@ public:
 	// SkillCue 를 브로드캐스트하는 함수. (AnimNotify_SkillCue에서 호출)
 	void BroadcastSkillCue(FGameplayTag CueTag) { OnSkillCue.Broadcast(CueTag); }
 
-
-	// Replication
-	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
-
-
-
 	// Getter
 
 	UFUNCTION(BlueprintCallable, Category = "Skill")
 	FSkillData GetSkillData(const FGameplayTag& SkillSlotTag) const;
 
-public:
-
-	FOnSkillCue OnSkillCue;
-
 protected:
+	// Called when the game starts
+	virtual void BeginPlay() override;
 
+	UFUNCTION()
+	void OnRep_CurrentResources();
+
+	bool HasEnoughResource(const FGameplayTag& ResourceTag, int32 RequireValue) const;
+
+	bool CheckCommonState() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Skill")
+	FGameplayTagContainer GetSiblingStateTag() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Skill")
+	FSkillExecutionContext BuildExecutionContext() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Skill")
+	void ConsumeResource(const FGameplayTag& ResourceTag, int32 Amount);
+
+	/*자원을 스탯 최대치로 채움*/
+	void RefillResource();
+
+	void RebuildMaxResources();
+
+	// ======================================== PROPERTIES ========================================
+protected:
 	UPROPERTY()
 	FSkillList SkillList;
 
@@ -128,32 +149,6 @@ protected:
 
 	UPROPERTY()
 	TArray<FSkillResource> MaxResources;
-
-	UFUNCTION()
-	void OnRep_CurrentResources();
-
-protected:
-
-	// Called when the game starts
-	virtual void BeginPlay() override;
-
-	bool HasEnoughResource(const FGameplayTag& ResourceTag, int32 RequireValue) const;
-
-	bool CheckCommonState() const;
-
-	UFUNCTION(BlueprintCallable, Category = "Skill")
-	FGameplayTagContainer GetSiblingStateTag() const;
-
-	UFUNCTION(BlueprintCallable, Category = "Skill")
-	FSkillExecutionContext BuildExecutionContext() const;
-
-	UFUNCTION(BlueprintCallable, Category = "Skill")
-	void ConsumeResource(const FGameplayTag& ResourceTag, int32 Amount);
-
-	/*자원을 스탯 최대치로 채움*/
-	void RefillResource();
-
-	void RebuildMaxResources();
 
 	UPROPERTY()
 	TObjectPtr<UUnitStatDataAsset> CachedUnitStatData;

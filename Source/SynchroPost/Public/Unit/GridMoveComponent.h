@@ -15,13 +15,9 @@ class SYNCHROPOST_API UGridMoveComponent : public UActorComponent
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
 	UGridMoveComponent();
-
-protected:
-	virtual void BeginPlay() override;
-	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
-public:
 
 	UFUNCTION(BlueprintCallable, Category = "Movement")
 	bool RequestMove(const FIntPoint& Destination);
@@ -40,16 +36,20 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Movement")
 	void SetMovementPenaltyOverride(const FGameplayTag& Tag, float NewPenalty);
 
-
 	UFUNCTION(BlueprintCallable, Category = "Movement")
 	int32 GetAvailableMovePoint() const;
 
 	int32 GetCurrentMovePoint() const { return CurrentMovePoint; }
 
-
 protected:
+	virtual void BeginPlay() override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
+	UFUNCTION()
+	void OnRep_MovePoint();
 
+	// ======================================== PROPERTIES ========================================
+protected:
 	// 대부분 비어있다.특수 유닛만 채워진다. (전역 규칙판 보다 우선된다.)
 	UPROPERTY()
 	TMap<FGameplayTag, int32> PenaltyOverrides;
@@ -60,14 +60,9 @@ protected:
 	UPROPERTY(ReplicatedUsing = OnRep_MovePoint)
 	int32 CurrentMovePoint = 0;
 
-	UFUNCTION()
-	void OnRep_MovePoint();
-
-
 	UPROPERTY()
 	TObjectPtr<AUnit> OwnerUnit;
 
 	UPROPERTY()
 	TObjectPtr<UGridManager> CachedGridManager;
-
 };

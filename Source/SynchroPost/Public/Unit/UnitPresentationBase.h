@@ -10,7 +10,8 @@ UCLASS()
 class SYNCHROPOST_API UUnitPresentationBase : public UObject
 {
 	GENERATED_BODY()
-	
+
+	// ========================================= FUNCTIONS ========================================
 public:
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Presentation")
 	void PresentDeath(AUnit* Owner);
@@ -39,5 +40,4 @@ public:
 
 	/*From->Toward 를 4방향 Yaw로 바꿈. 같은칸이면 false*/
 	static bool CalcFacingRotation(const FIntPoint& From, const FIntPoint& Toward, FRotator& OutRotation);
-
 };

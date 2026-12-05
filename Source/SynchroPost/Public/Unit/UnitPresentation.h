@@ -15,7 +15,8 @@ UCLASS()
 class SYNCHROPOST_API UUnitPresentation : public UUnitPresentationBase
 {
 	GENERATED_BODY()
-	
+
+	// ========================================= FUNCTIONS ========================================
 public:
 	virtual void PresentDeath_Implementation(AUnit* Owner) override;
 	virtual void PresentRevive_Implementation(AUnit* Owner) override;
@@ -32,6 +33,7 @@ public:
 			? MoveCumulativeDist.Last() / MoveDuration
 			: 0.f;
 	}
+
 private:
 	/** 몽타주를 재생하고, 성공하면 AnimInstance를 반환. 실패/없음이면 nullptr */
 	UAnimInstance* PlayMontageOn(AUnit* Owner, UAnimMontage* Montage) const;
@@ -42,23 +44,19 @@ private:
 	UFUNCTION()
 	void HandleMontageEnded(UAnimMontage* Montage, bool bInterrupted);
 
-	
 	void TickFace(AUnit* Owner, float DeltaTime);
 
 	// 사망 연출이 끝났음을 알린다.Notify함.
 	void FinishDeath();
 
-	
 	FVector SamplePath(float Distance) const;
 
 	// 디버깅용 이동경로 그리기
 	void DrawDebugMovePath(const AUnit* Owner, const TArray<FIntPoint>& Waypoints,
 		const TArray<FIntPoint>& Corners, float TileSize) const;
 
-	/*
-	* 변수들
-	*/
-
+	// ======================================== PROPERTIES ========================================
+private:
 	TWeakObjectPtr<AUnit> PendingOwner;
 
 	TArray<FVector> MovePoints; // 따라갈 꺾은 선 (월드 좌표)

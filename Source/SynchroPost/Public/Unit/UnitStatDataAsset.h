@@ -11,9 +11,9 @@ UCLASS()
 class SYNCHROPOST_API UUnitStatDataAsset : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
-	
-public:
 
+	// ======================================== PROPERTIES ========================================
+public:
 	// Base Stats for the unit that scale with 1 level 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats", meta = (Categories = "Stat.Combat"))
 	TMap<FGameplayTag, int32> BaseStats;

@@ -48,6 +48,16 @@ class SYNCHROPOST_API AUnit : public ACharacter, public IDamageable, public ISel
 {
 	GENERATED_BODY()
 
+	// ========================================== EVENTS ==========================================
+public:
+	FOnUnitDied OnUnitDied;
+
+	FOnUnitRevived OnUnitRevived;
+
+	UPROPERTY(BlueprintAssignable, Category = "Unit")
+	FOnFactionChanged OnFactionChanged;
+
+	// ========================================= FUNCTIONS ========================================
 public:
 	// Sets default values for this character's properties
 	AUnit();
@@ -65,79 +75,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Unit|Presentation")
 	bool IsPresentingMove() const;
-	
+
 	UFUNCTION(BlueprintPure, Category = "Unit|Presentation")
 	float GetPresentationMoveSpeed() const;
-protected:
-	// Called when the game starts or when spawned
-	virtual void BeginPlay() override;
-
-
-protected:
-
-	// 에디터에서 기본적으로 사용할 DA를 지정할 수 있는 프로퍼티
-	UPROPERTY(EditAnywhere, Category = "Unit Data")
-	TObjectPtr<UUnitDataAsset> DefaultUnitData;
-
-	UPROPERTY(BlueprintReadOnly)
-	TObjectPtr<UUnitSlot> CurrentSlot;
-
-	// == 컴포넌트들 ==
-
-	UPROPERTY(BlueprintReadOnly)
-	TObjectPtr<USkillComponent> SkillComponent;
-
-	UPROPERTY(BlueprintReadOnly)
-	TObjectPtr<UStatComponent> StatComponent;
-
-	UPROPERTY(BlueprintReadOnly)
-	TObjectPtr<UStateComponent> StateComponent;
-
-	UPROPERTY(BlueprintReadOnly)
-	TObjectPtr<UGridMoveComponent> GridMoveComponent;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UI")
-	TObjectPtr<UUnitHealthBarComponent> HealthBarWidgetComponent;
-
-
-
-	UPROPERTY(ReplicatedUsing = OnRep_Faction, EditAnywhere, BlueprintReadOnly, Category = "Unit")
-	EFaction Faction = EFaction::Neutral;
-
-	UPROPERTY(BlueprintReadOnly, Category = "Unit")
-	bool bIsDead = false;
-
-	// Current grid position of the unit on the map
-	UPROPERTY(ReplicatedUsing = OnRep_GridPosition, EditAnywhere, Category = "Unit State|Grid")
-	FIntPoint GridPosition;
-
-	UPROPERTY(ReplicatedUsing = OnRep_UnitData)
-	TSoftObjectPtr<UUnitDataAsset> ReplicatedUnitData;
-
-	UPROPERTY()
-	TObjectPtr<UUnitPresentationBase> PresentationBehavior;
-
-	UPROPERTY()
-	TObjectPtr<UUnitAIBrain> AIBrain;
-
-	UPROPERTY()
-	TArray<TObjectPtr<UMeshComponent>> AttachmentComponents;
-
-public:
-
-	// 게임 도중에 실시간으로 바뀔 수 있는 DA 프로퍼티
-	UPROPERTY(BlueprintReadOnly, Category = "Unit Data")
-	TObjectPtr<const UUnitDataAsset> CurrentUnitData;
-	
-	
-	FOnUnitDied OnUnitDied;
-
-	FOnUnitRevived OnUnitRevived;
-
-	UPROPERTY(BlueprintAssignable, Category = "Unit")
-	FOnFactionChanged OnFactionChanged;
-
-public:
 
 	bool IsDead() const { return bIsDead; }
 
@@ -162,7 +102,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Unit")
 	bool IsControlledBy(const APlayerState* InPlayerState) const; 
 
-
 	bool FindSocketLocation(FName SocketName, FVector& OutLocation) const;
 
 	// 소켓을 가진 컴포넌트를 찾음. (부착물 먼저, 없으면 스켈레탈 메시에 있는 소켓) 없으면 nullptr
@@ -170,8 +109,6 @@ public:
 
 	// 서버 전용. 스테이지 시작 시 배치: 화면 위치를 복제 상태로 (논리 위치는 GridManager::SetUnitAt()이 따로)
 	void PlaceForStage(int32 StageSerial, const FIntPoint& Coord);
-
-
 
 	// == Handle Functions ==
 
@@ -183,21 +120,6 @@ public:
 
 	UFUNCTION()
 	void HandleTurnEnd(AUnit* Unit);
-
-
-
-	// Damageable 인터페이스 구현
-
-	// 유닛의 체력 변화를 적용한다. 체력 변화량을 반환한다. (음수면 피해, 양수면 회복)
-	FSPHealthActionData ApplyHealthChange_Implementation(const FSPHealthActionData& ActionData) override;
-
-	// 유닛의 체력 변화를 시각적으로 표현한다. (UI, 이펙트 등)
-	void ApplyVisualDamage_Implementation(int32 DisplayAmount, int32 NewTargetHealth, bool bIsCritical, const FGameplayTagContainer& TypeTags) override;
-
-	// 유닛의 현재 체력을 반환한다.
-	int32 GetCurrentHealth_Implementation() const override;
-
-
 
 	UFUNCTION()
 	void OnRep_GridPosition(FIntPoint OldGridPosition);
@@ -228,16 +150,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Unit")
 	void NotifyMyPresentationFinished();
 
-
-
-
-
 	// == Getter / Setter ==
 
 	void SetCurrentSlot(UUnitSlot* NewSlot) { CurrentSlot = NewSlot; }
 	void SetGridPosition(const FIntPoint& NewPosition);
 	void SetFaction(EFaction NewFaction);
-	
+
 	UUnitSlot* GetCurrentSlot() const { return CurrentSlot; }
 	EFaction GetFaction() const { return Faction; }
 	FIntPoint GetGridPosition() const { return GridPosition; }
@@ -252,35 +170,101 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Unit")
 	UCombatEventComponent* GetCombatEventComponent() const;
 
-
-	// ISelectable — 마우스 호버 / 선택 상태 (컨트롤러가 호출)
-
-	virtual void SetHovered(bool bHovered) override;
-	virtual void SetSelected(bool bSelected) override;
-
 	UFUNCTION(BlueprintCallable, Category = "Unit|UI")
 	bool IsHovered() const { return bIsHovered; }
 
 	UFUNCTION(BlueprintCallable, Category = "Unit|UI")
 	bool IsSelected() const { return bIsSelected; }
 
-
-
+protected:
+	// Called when the game starts or when spawned
+	virtual void BeginPlay() override;
 
 private:
-	
-	bool bIsHovered = false;
-	bool bIsSelected = false;
-
 	// 부착물 컴포넌트들을 재구성한다. (DA 변경 시 호출)
 	void RebuildAttachments();
 
 	// 체력바를 갱신한다. (DA 변경 시 호출)
 	void RefreshHealthBar();
 
-	UPROPERTY(ReplicatedUsing = OnRep_Placement)
-	FUnitPlacementState Placement;
-
 	UFUNCTION()
 	void OnRep_Placement();
+
+	// ========================================= INTERFACE ========================================
+public:
+	// Damageable 인터페이스 구현
+
+	// 유닛의 체력 변화를 적용한다. 체력 변화량을 반환한다. (음수면 피해, 양수면 회복)
+	FSPHealthActionData ApplyHealthChange_Implementation(const FSPHealthActionData& ActionData) override;
+
+	// 유닛의 체력 변화를 시각적으로 표현한다. (UI, 이펙트 등)
+	void ApplyVisualDamage_Implementation(int32 DisplayAmount, int32 NewTargetHealth, bool bIsCritical, const FGameplayTagContainer& TypeTags) override;
+
+	// 유닛의 현재 체력을 반환한다.
+	int32 GetCurrentHealth_Implementation() const override;
+
+	// ISelectable — 마우스 호버 / 선택 상태 (컨트롤러가 호출)
+
+	virtual void SetHovered(bool bHovered) override;
+	virtual void SetSelected(bool bSelected) override;
+
+	// ======================================== PROPERTIES ========================================
+public:
+	// 게임 도중에 실시간으로 바뀔 수 있는 DA 프로퍼티
+	UPROPERTY(BlueprintReadOnly, Category = "Unit Data")
+	TObjectPtr<const UUnitDataAsset> CurrentUnitData;
+
+protected:
+	// 에디터에서 기본적으로 사용할 DA를 지정할 수 있는 프로퍼티
+	UPROPERTY(EditAnywhere, Category = "Unit Data")
+	TObjectPtr<UUnitDataAsset> DefaultUnitData;
+
+	UPROPERTY(BlueprintReadOnly)
+	TObjectPtr<UUnitSlot> CurrentSlot;
+
+	// == 컴포넌트들 ==
+
+	UPROPERTY(BlueprintReadOnly)
+	TObjectPtr<USkillComponent> SkillComponent;
+
+	UPROPERTY(BlueprintReadOnly)
+	TObjectPtr<UStatComponent> StatComponent;
+
+	UPROPERTY(BlueprintReadOnly)
+	TObjectPtr<UStateComponent> StateComponent;
+
+	UPROPERTY(BlueprintReadOnly)
+	TObjectPtr<UGridMoveComponent> GridMoveComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UI")
+	TObjectPtr<UUnitHealthBarComponent> HealthBarWidgetComponent;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Faction, EditAnywhere, BlueprintReadOnly, Category = "Unit")
+	EFaction Faction = EFaction::Neutral;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Unit")
+	bool bIsDead = false;
+
+	// Current grid position of the unit on the map
+	UPROPERTY(ReplicatedUsing = OnRep_GridPosition, EditAnywhere, Category = "Unit State|Grid")
+	FIntPoint GridPosition;
+
+	UPROPERTY(ReplicatedUsing = OnRep_UnitData)
+	TSoftObjectPtr<UUnitDataAsset> ReplicatedUnitData;
+
+	UPROPERTY()
+	TObjectPtr<UUnitPresentationBase> PresentationBehavior;
+
+	UPROPERTY()
+	TObjectPtr<UUnitAIBrain> AIBrain;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UMeshComponent>> AttachmentComponents;
+
+private:
+	bool bIsHovered = false;
+	bool bIsSelected = false;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Placement)
+	FUnitPlacementState Placement;
 };
