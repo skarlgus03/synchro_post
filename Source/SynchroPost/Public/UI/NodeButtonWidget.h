@@ -6,6 +6,9 @@
 #include "NodeButtonWidget.generated.h"
 
 class UButton;
+class ASPPlayerState;
+class UPanelWidget;
+class UPlayerMarkerWidget;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnNodeButtonClicked, int32, NodeIndex);
 
@@ -21,6 +24,13 @@ public:
 
 	void SetNodeChoice(const FNodeChoice& InChoice);
 
+	int32 GetNodeIndex() const { return NodeChoice.NodeIndex; }
+
+	// 이 노드에 투표한 사람들. 밑의 마커를 그 수만큼 맞춤.
+	void SetVoters(const TArray<const ASPPlayerState*>& Voters, bool bIsMyVote);
+
+	// 이 노드 밑 Index번째 투표자 마커 (SetVoters에 넘긴 순서). 없으면 nullptr
+	UPlayerMarkerWidget* GetVoterMarker(int32 Index) const;
 protected:
 
 	virtual void NativeOnInitialized() override;
@@ -35,7 +45,21 @@ protected:
 	UFUNCTION()
 	void HandleClicked();
 
+	// 노드 밑 투표자 마커를 담는 상자임.
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional))
+	TObjectPtr<UPanelWidget> VoterList;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Node Selection")
+	TSubclassOf<UPlayerMarkerWidget> VoterMarkerClass;
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "Node Selection")
+	void OnVoteStateSet(int32 VoteCount, bool bIsMyVote);
+
 private:
 
 	FNodeChoice NodeChoice;
+
+
+	int32 ShownVoteCount = INDEX_NONE;
+	bool bShownIsMyVote = false;
 };

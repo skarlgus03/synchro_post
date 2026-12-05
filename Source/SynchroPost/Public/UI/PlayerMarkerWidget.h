@@ -25,6 +25,8 @@ public:
 
 	const ASPPlayerState* GetPlayer() const { return Player.Get();}
 
+	// 발표 룰렛: 강조(커짐) / 확정
+	void SetRevealHighlight(bool bHighlighted, bool bFinal);
 protected:
 	// 플레이어 색으로 칠할 이미지 (동그라미)
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional))
@@ -38,6 +40,10 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player Marker")
 	void OnPlayerSet(FLinearColor Color, int32 DisplayNumber);
 
+	// BP에서 Render Transform Scale 애니메이션으로 키우고 줄인다
+	UFUNCTION(BlueprintImplementableEvent, Category = "Player Marker")
+	void OnRevealHighlight(bool bHighlighted, bool bFinal);
+	
 private:
 	TWeakObjectPtr<const ASPPlayerState> Player;
 	int32 ShowNumber = INDEX_NONE;

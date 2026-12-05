@@ -30,3 +30,8 @@ void UPlayerMarkerWidget::SetPlayer(const ASPPlayerState* PlayerState)
 
 	OnPlayerSet(Color, DisplayNumber);
 }
+
+void UPlayerMarkerWidget::SetRevealHighlight(bool bHighlighted, bool bFinal)
+{
+	OnRevealHighlight(bHighlighted, bFinal);
+}

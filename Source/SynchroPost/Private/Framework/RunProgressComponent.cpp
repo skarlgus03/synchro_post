@@ -332,17 +332,31 @@ void URunProgressComponent::TryResolveVote()
 		return;
 	}
 
-	// 추첨권: 1인 1표 중 하나를 무작위로 → 표 수에 비례한 확률. 뽑기는 서버만
-	const TArray<TObjectPtr<APlayerState>>& Ballots = GetWorld()->GetGameState()->PlayerArray;
-	ASPPlayerState* WinnerPS = Cast<ASPPlayerState>(Ballots[FMath::RandRange(0, Ballots.Num() - 1)]);
+	// 추첨 당시의 표를 그대로 결과에 담는다
+	FNodeVoteResult NewResult;
+	NewResult.StageSerial = StageLoadSerial;
+	for (APlayerState* PS : GetWorld()->GetGameState()->PlayerArray)
+	{
+		ASPPlayerState* SPPS = Cast<ASPPlayerState>(PS);
+		FNodeBallot& Ballot = NewResult.Ballots.AddDefaulted_GetRef();
+		Ballot.Voter = SPPS;
+		Ballot.NodeIndex = GetVotedNode(SPPS);
+	}
+	NewResult.Ballots.Sort([](const FNodeBallot& A, const FNodeBallot& B)
+		{
+			return A.Voter->GetPlayerNumber() < B.Voter->GetPlayerNumber();	// AreAllPlayersVoted 통과 = 전원 ASPPlayerState
+		});
 
-	VoteResult.StageSerial = StageLoadSerial;
-	VoteResult.NodeIndex = GetVotedNode(WinnerPS);
-	VoteResult.Winner = WinnerPS;
+	// 추첨권: 1인 1표 중 하나를 무작위로 → 표 수에 비례한 확률. 뽑기는 서버만
+	NewResult.WinnerBallotIndex = FMath::RandRange(0, NewResult.Ballots.Num() - 1);
+	NewResult.NodeIndex = NewResult.Ballots[NewResult.WinnerBallotIndex].NodeIndex;
+
+	VoteResult = MoveTemp(NewResult);
 	OnRep_VoteResult();
 
-	UE_LOG(LogSP, Log, TEXT("[RunProgress] 추첨 → Node %d (%s의 표, 전체 %d표)"),
-		VoteResult.NodeIndex, *GetNameSafe(WinnerPS), Ballots.Num());
+	UE_LOG(LogSP, Log, TEXT("[RunProgress] 추첨 → Node %d (%s의 표, 전체 %d표)"), VoteResult.NodeIndex,
+		*GetNameSafe(VoteResult.Ballots[VoteResult.WinnerBallotIndex].Voter), VoteResult.Ballots.Num());
+
 
 	// SetTimer는 0초면 타이머를 지우므로 최소값을 둔다
 	const float RevealDuration = FMath::Max(GetDefault<USynchroPostSettings>()->VoteRevealDuration, 0.01f);

@@ -7,7 +7,7 @@
 
 class UStageDataAsset;
 class UUnitDataAsset;
-class APlayerState;
+class ASPPlayerState;
 
 
 UENUM(BlueprintType)
@@ -220,6 +220,21 @@ struct FNodeVote
 	int32 NodeIndex = INDEX_NONE;
 };
 
+// 추첨 당시 표 한장
+USTRUCT(BlueprintType)
+struct FNodeBallot
+{
+	GENERATED_BODY()
+
+	// 표의 주인
+	UPROPERTY(BlueprintReadOnly, Category = "Run Progress")
+	TObjectPtr<ASPPlayerState> Voter;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Run Progress")
+	int32 NodeIndex = INDEX_NONE;
+};
+
+
 // 이번 스테이지 추첨 결과. StageSerial이 현재 번호와 같으면 결정된 것
 USTRUCT(BlueprintType)
 struct FNodeVoteResult
@@ -232,9 +247,12 @@ struct FNodeVoteResult
 	UPROPERTY(BlueprintReadOnly, Category = "Run Progress")
 	int32 NodeIndex = INDEX_NONE;
 
-	// 뽑힌 표의 주인 (발표용). 발표 중에 나가면 null일 수 있다
+	// PlayerNumber 순. 투표 표 배열
 	UPROPERTY(BlueprintReadOnly, Category = "Run Progress")
-	TObjectPtr<APlayerState> Winner;
+	TArray<FNodeBallot> Ballots;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Run Progress")
+	int32 WinnerBallotIndex = INDEX_NONE;
 };
 
 UENUM(BlueprintType)
