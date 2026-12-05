@@ -43,13 +43,14 @@ class SYNCHROPOST_API AGridVisualizer : public AActor
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
 	AGridVisualizer();
 
 	// 그리드 전체를 BaseGridMesh에 채워 넣는다
 	UFUNCTION(BlueprintCallable, Category = "Grid Visualizer")
 	void PopulateFromGrid();
-		
+
 	// 미리보기를 통째로 교체한다. 이전 미리보기는 여기서 지운다.
 	void ApplyPreview(const FGridPreview& Preview);
 	void ClearPreview();
@@ -57,8 +58,11 @@ public:
 	// 격자를 드러내거나 숨긴다. (RevealFadeDuration 동안 서서히 Fade)
 	void SetGridRevealed(bool bRevealed);
 
+protected:
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaTime) override;
+
 private:
-	
 	void ApplyReveal(float Value);
 
 	// 실제로 미리보기 메시를 지움.
@@ -69,22 +73,8 @@ private:
 		return (TargetReveal > CurrentReveal) ? RevealFadeInDuration : RevealFadeOutDuration;
 	}
 
-	float CurrentReveal = 0.f;
-	float TargetReveal = 0.f;
-	
-	// 격자가 다 사라지면 메시를 지운다. (FadeOut 중에 메시가 보이면 안 됨)
-	bool bClearWhenHidden = false;
-
-	FGridPreview CurrentPreview;
-	TArray<FIntPoint> PathTiles;		// 이동 경로 (시작 칸 포함)
-
+	// ======================================== PROPERTIES ========================================
 protected:
-
-	virtual void BeginPlay() override;
-	virtual void Tick(float DeltaTime) override;
-
-
-
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Grid Visualizer")
 	TObjectPtr<UInstancedStaticMeshComponent> GridMesh;
 
@@ -111,7 +101,7 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Grid Visualizer")
 	float TileScale = 0.9f;
-	
+
 	// 격자가 나타나는 시간
 	UPROPERTY(EditAnywhere, Category = "Grid Visualizer", meta = (ClampMin = "0.0"))
 	float RevealFadeInDuration = 0.15f;
@@ -119,4 +109,14 @@ protected:
 	// 격자가 사라지는 시간
 	UPROPERTY(EditAnywhere, Category = "Grid Visualizer", meta = (ClampMin = "0.0"))
 	float RevealFadeOutDuration = 0.15f;
+
+private:
+	float CurrentReveal = 0.f;
+	float TargetReveal = 0.f;
+
+	// 격자가 다 사라지면 메시를 지운다. (FadeOut 중에 메시가 보이면 안 됨)
+	bool bClearWhenHidden = false;
+
+	FGridPreview CurrentPreview;
+	TArray<FIntPoint> PathTiles;		// 이동 경로 (시작 칸 포함)
 };

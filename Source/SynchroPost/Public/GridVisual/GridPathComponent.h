@@ -19,7 +19,8 @@ UCLASS()
 class SYNCHROPOST_API UGridPathComponent : public UProceduralMeshComponent
 {
 	GENERATED_BODY()
-	
+
+	// ========================================= FUNCTIONS ========================================
 public:
 	UGridPathComponent(const FObjectInitializer& ObjectInitializer);
 
@@ -27,8 +28,8 @@ public:
 	void SetPath(const TArray<FVector>& WorldPoints);
 	void ClearPath();
 
+	// ======================================== PROPERTIES ========================================
 protected:
-
 	// Unlit, Translucent, Two Sided. 파라미터 Color / Intensity
 	// UV: U = 출발점부터 거리 / UVScale, V = 0 왼쪽 → 1 오른쪽
 	UPROPERTY(EditAnywhere, Category = "Path")
@@ -57,5 +58,4 @@ protected:
 	// U 1당 거리 (cm). 타일 크기와 같게 두면 U가 칸 단위
 	UPROPERTY(EditAnywhere, Category = "Path", meta = (ClampMin = "1"))
 	float UVScale = 100.0f;
-
 };

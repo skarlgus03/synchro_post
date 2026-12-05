@@ -46,6 +46,7 @@ class SYNCHROPOST_API UGridTileOverlayComponent : public USceneComponent
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
 	UGridTileOverlayComponent();
 
@@ -57,15 +58,17 @@ public:
 	// 이 태그를 그릴 스타일이 있는가
 	bool HasStyle(const FGameplayTag& Tag) const { return Styles.Contains(Tag); }
 
+private:
+	// 그 태그의 ISM. 없으면 스타일을 보고 만든다. 스타일이나 메시가 없으면 nullptr
+	UInstancedStaticMeshComponent* GetOrCreateLayer(const FGameplayTag& Tag);
+
+	// ======================================== PROPERTIES ========================================
 protected:
 	// 태그마다 메시와 머티리얼을 지정한다. 없으면 표시 못 한다
 	UPROPERTY(EditAnywhere, Category = "Overlay")
 	TMap<FGameplayTag, FTileOverlayStyle> Styles;
 
 private:
-	// 그 태그의 ISM. 없으면 스타일을 보고 만든다. 스타일이나 메시가 없으면 nullptr
-	UInstancedStaticMeshComponent* GetOrCreateLayer(const FGameplayTag& Tag);
-
 	UPROPERTY(Transient)
 	TMap<FGameplayTag, TObjectPtr<UInstancedStaticMeshComponent>> Layers;
 };

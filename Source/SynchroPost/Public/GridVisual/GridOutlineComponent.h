@@ -49,7 +49,8 @@ UCLASS()
 class SYNCHROPOST_API UGridOutlineComponent : public UProceduralMeshComponent
 {
 	GENERATED_BODY()
-	
+
+	// ========================================= FUNCTIONS ========================================
 public:
 	UGridOutlineComponent(const FObjectInitializer& ObjectInitializer);
 
@@ -58,8 +59,14 @@ public:
 	void ClearLayer(EGridOutlineLayer Layer);
 	void ClearAllLayers();
 
-protected:
+private:
+	const FGridOutlineStyle& GetStyle(EGridOutlineLayer Layer) const;
 
+	// 층마다 머티리얼 인스턴스 하나 (처음 쓸 때 만든다)
+	UMaterialInstanceDynamic* GetLayerMaterial(EGridOutlineLayer Layer);
+
+	// ======================================== PROPERTIES ========================================
+protected:
 	// 층 공용 머티리얼 (Unlit, Translucent, Two Sided, 파라미터 Color / Intensity)
 	UPROPERTY(EditAnywhere, Category = "Outline")
 	TObjectPtr<UMaterialInterface> OutlineMaterial;
@@ -68,11 +75,6 @@ protected:
 	TMap<EGridOutlineLayer, FGridOutlineStyle> Styles;
 
 private:
-	const FGridOutlineStyle& GetStyle(EGridOutlineLayer Layer) const;
-
-	// 층마다 머티리얼 인스턴스 하나 (처음 쓸 때 만든다)
-	UMaterialInstanceDynamic* GetLayerMaterial(EGridOutlineLayer Layer);
-
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> LayerMaterials;
 };

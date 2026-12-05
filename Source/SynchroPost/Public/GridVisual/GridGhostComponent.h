@@ -17,6 +17,7 @@ class SYNCHROPOST_API UGridGhostComponent : public USkeletalMeshComponent
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
 	UGridGhostComponent(const FObjectInitializer& ObjectInitializer);
 
@@ -24,6 +25,7 @@ public:
 	void ShowGhost(AUnit* Unit, const FIntPoint& Coord, const FIntPoint& FacingFrom);
 	void HideGhost();
 
+	// ======================================== PROPERTIES ========================================
 protected:
 	// 모든 머티리얼 슬롯을 이걸로 덮는다. GridReveal(MPC)을 곱해야 격자와 함께 페이드된다
 	UPROPERTY(EditAnywhere, Category = "Ghost")
