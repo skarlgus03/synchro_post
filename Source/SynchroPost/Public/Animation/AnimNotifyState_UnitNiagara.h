@@ -14,6 +14,7 @@ class SYNCHROPOST_API UAnimNotifyState_UnitNiagara : public UAnimNotifyState_Tim
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
 	virtual void NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation,
 		const FAnimNotifyEventReference& EventReference) override;

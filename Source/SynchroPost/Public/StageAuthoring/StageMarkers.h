@@ -26,14 +26,18 @@ UCLASS(Abstract, HideCategories = (Physics, Collision, Input, LOD, Cooking, Repl
 class SYNCHROPOST_API AStageMarker : public AActor
 {
 	GENERATED_BODY()
-	
-public:	
+
+	// ========================================= FUNCTIONS ========================================
+public:
 	AStageMarker();
 
 protected:
+	void SetPreviewMesh(UStaticMesh* Mesh);
+
+	// ======================================== PROPERTIES ========================================
+protected:
 	UPROPERTY(VisibleAnywhere, Category = "Marker")
 	TObjectPtr<UStaticMeshComponent> PreviewMesh;
-
 
 #if WITH_EDITORONLY_DATA
 	// 앞 방향 확인용 
@@ -44,8 +48,6 @@ protected:
 	// 마커용 기본 메시 (없으면 Arrow만 표시됨)
 	UPROPERTY()
 	TObjectPtr<UStaticMesh> FallbackMesh;
-
-	void SetPreviewMesh(UStaticMesh* Mesh);
 };
 
 
@@ -56,9 +58,12 @@ class SYNCHROPOST_API AStagePropMarker : public AStageMarker
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
 	virtual void OnConstruction(const FTransform& Transform) override;
 
+	// ======================================== PROPERTIES ========================================
+public:
 	UPROPERTY(EditAnywhere, Category = "Marker")
 	FGameplayTag SlotType;
 
@@ -71,9 +76,12 @@ class SYNCHROPOST_API AStageEntityMarker : public AStageMarker
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
 	virtual void OnConstruction(const FTransform& Tranform) override;
 
+	// ======================================== PROPERTIES ========================================
+public:
 	UPROPERTY(EditAnywhere, Category = "Marker")
 	FGameplayTag SlotType;
 
@@ -87,15 +95,19 @@ class SYNCHROPOST_API AStageExitMarker : public AStageMarker
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
 	virtual void OnConstruction(const FTransform& Transform) override;
 
+	// ======================================== PROPERTIES ========================================
+public:
 	UPROPERTY(EditAnywhere, Category = "Marker")
 	FGameplayTag Position;
 
 	UPROPERTY(EditAnywhere, Category = "Marker")
 	TSoftObjectPtr<UStaticMesh> Mesh;
-};	
+};
+	
 
 // ---------- 그리드 마커: 위치는 칸, 회전·스케일은 외형 ----------
 
@@ -104,6 +116,7 @@ class SYNCHROPOST_API AGridObstacleMarker : public AStageMarker
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
 	virtual void OnConstruction(const FTransform& Transform) override;
 
@@ -112,6 +125,8 @@ public:
 	virtual void PostEditMove(bool bFinished) override;
 #endif
 
+	// ======================================== PROPERTIES ========================================
+public:
 	UPROPERTY(EditAnywhere, Category = "Marker")
 	TObjectPtr<UObstacleDataAsset> ObstacleData;
 };
@@ -125,6 +140,7 @@ class SYNCHROPOST_API AGridSpawnVolume : public AStageMarker
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
 	AGridSpawnVolume();
 
@@ -136,13 +152,15 @@ public:
 	/** 칸 하나를 덮는 크기로 맞춘다 (Load가 1칸 볼륨을 만들 때) */
 	void FitToSingleTile(float TileSize);
 
+private:
+	void RefreshBakerPreview() const;
+
+	// ======================================== PROPERTIES ========================================
+public:
 	UPROPERTY(EditAnywhere, Category = "Marker")
 	ESpawnVolumeTeam Team = ESpawnVolumeTeam::Ally;
 
 protected:
 	UPROPERTY(VisibleAnywhere, Category = "Marker")
 	TObjectPtr<UBoxComponent> Box;
-
-private:
-	void RefreshBakerPreview() const;
 };

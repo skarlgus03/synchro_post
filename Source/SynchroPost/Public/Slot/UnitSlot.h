@@ -15,12 +15,16 @@ UCLASS()
 class SYNCHROPOST_API UUnitSlot : public UObject
 {
 	GENERATED_BODY()
-	
-public:
 
+	// ========================================= FUNCTIONS ========================================
+public:
 	UUnitSlot();
-	
-	
+
+	// Replication
+	void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	virtual bool IsSupportedForNetworking() const override { return true; }
+
 	// Item Fucntions
 
 	UFUNCTION(BlueprintCallable, Category = "Slot")
@@ -29,31 +33,20 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Slot")
 	void EquipItemDirect(UItemBase* ItemBase);
 
-
 	UFUNCTION(BlueprintCallable, Category = "Slot")
 	void UnequipItemToInventory(FGameplayTag SlotTag, int32 SlotIndex = 0);
 
 	UFUNCTION(BlueprintCallable, Category = "Slot")
 	void AddItemToInventory(UItemBase* NewItem);
 
-
-	
 	UFUNCTION(BlueprintCallable, Category = "Slot")
 	void SetUnit(AUnit* NewUnit);
-
 
 	// 장착아이템 리스트를 훑어 스탯 모디파이어를 재계산한다.
 	void RefreshEquipmentStatModifiers();
 
 	// 장착 아이템 스탯모디파이어를 스탯 컴포넌트에게 전달한다.
 	void PushStatModifiersToStatComponent();
-
-	// Replication
-	void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
-
-	virtual bool IsSupportedForNetworking() const override { return true; }
-
-
 
 	void SetOwnerPlayerState(APlayerState* NewOwner);
 
@@ -72,22 +65,29 @@ public:
 	FORCEINLINE AUnit* GetCurrentUnit() const { return CurrentUnit; }
 	FORCEINLINE APlayerState* GetOwnerPlayerState() const { return OwnerPlayerState; }
 
-	
 protected:
+	UFUNCTION()
+	void OnRep_EquippedItem();
 
+	UFUNCTION()
+	void OnRep_OwnerPlayerState();
+
+private:
+	bool HasAuthorityFromOuter() const;
+
+	void BroadcastOwnerChanged();
+
+	// ======================================== PROPERTIES ========================================
+protected:
 	// The current unit occupying this slot
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Slot|Unit")
 	TObjectPtr<AUnit> CurrentUnit;
-
-	
 
 	UPROPERTY()
 	TArray<FStatModifierEntry> EquipmentStatModifiers;
 
 	UPROPERTY()
 	TArray<FStatModifierEntry> SlotBonusStatModifiers;
-
-
 
 	// Slot Growth Datas
 	UPROPERTY(Replicated, VisibleAnywhere, BlueprintReadOnly, Category = "Slot|Growth")
@@ -97,7 +97,6 @@ protected:
 	UPROPERTY(Replicated, VisibleAnywhere, BlueprintReadOnly, Category = "Slot|Economy")
 	FSlotEconomyData SlotEconomyData;
 
-
 	// The inventory of items in this slot
 	UPROPERTY(Replicated)
 	FInventoryList SlotInventory;
@@ -105,22 +104,7 @@ protected:
 	UPROPERTY(Replicated, ReplicatedUsing=OnRep_EquippedItem)
 	FEquippedItemList EquippedItem;
 
-
 	// 이 슬롯의 유닛을 조종하는 플레이어
 	UPROPERTY(ReplicatedUsing = OnRep_OwnerPlayerState, BlueprintReadOnly, Category = "Slot|OwnerShip")
 	TObjectPtr<APlayerState> OwnerPlayerState;
-
-protected:
-
-	UFUNCTION()
-	void OnRep_EquippedItem();
-
-	UFUNCTION()
-	void OnRep_OwnerPlayerState();
-
-private:
-
-	bool HasAuthorityFromOuter() const;
-
-	void BroadcastOwnerChanged();
 };

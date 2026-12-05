@@ -11,7 +11,8 @@ UCLASS()
 class SYNCHROPOST_API USpawnTableDataAsset : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
-	
+
+	// ======================================== PROPERTIES ========================================
 public:
 	// 스폰 테이블에 등록된 유닛과, 각 유닛의 코스트를 저장하는 맵
 	UPROPERTY(EditAnywhere)
@@ -22,9 +23,9 @@ UCLASS()
 class SYNCHROPOST_API UBossSpawnTableDataAsset : public USpawnTableDataAsset
 {
 	GENERATED_BODY()
-	
-public:
 
+	// ======================================== PROPERTIES ========================================
+public:
 	// 무조건 등장하는 보스 유닛
 	UPROPERTY(EditAnywhere,	Category = "Boss")
 	TObjectPtr<UUnitDataAsset> Boss;

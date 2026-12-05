@@ -12,9 +12,8 @@ class SYNCHROPOST_API UItemDataAsset : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 
+	// ======================================== PROPERTIES ========================================
 public:
-
-
 	// Item Display Properties
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item|Display")
 	FText ItemName;

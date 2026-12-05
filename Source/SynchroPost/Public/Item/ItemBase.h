@@ -12,15 +12,13 @@ UCLASS()
 class SYNCHROPOST_API UItemBase : public UObject
 {
 	GENERATED_BODY()
-	
-public:
 
+	// ========================================= FUNCTIONS ========================================
+public:
 	// Replication
 	virtual bool IsSupportedForNetworking() const override { return true; }
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
-
-
 
 	void InitializeItem(UItemDataAsset* NewItemData);
 
@@ -33,9 +31,8 @@ public:
 
 	UFUNCTION(BlueprintNativeEvent, Category = "Item")
 	void OnUnequipped();
-	
+
 	virtual void OnUnequipped_Implementation();
-		
 
 	// Getter
 
@@ -48,15 +45,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Item")
 	TArray<FStatModifier> GetItemStatModifiers() const { return ItemData ? ItemData->ItemStatModifiers : TArray<FStatModifier>(); }
 
-	
-public:
-
 	// 스탯을 패키징해서 반환한다.
 	UFUNCTION(BlueprintCallable, Category = "Item")
 	TArray<FStatModifierEntry> GetStatModifierEntries() const;
 
+	// ======================================== PROPERTIES ========================================
 protected:
-
 	UPROPERTY(EditAnywhere, BlueprintReadOnly , Category = "Item")
 	TObjectPtr<UItemDataAsset> ItemData;
 
@@ -69,9 +63,4 @@ protected:
 	// Item Upgrade Level
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Item")
 	int32 UpgradeLevel = 0;
-	
-
-private:
-
-
 };

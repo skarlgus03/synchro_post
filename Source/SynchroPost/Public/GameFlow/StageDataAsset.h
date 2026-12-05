@@ -11,9 +11,9 @@ UCLASS(Abstract)
 class SYNCHROPOST_API UStageDataAsset : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
-	
+
+	// ======================================== PROPERTIES ========================================
 public:
-	
 	UPROPERTY(EditAnywhere, Category = "Stage")
 	TSoftObjectPtr<UWorld> Level;
 
@@ -33,6 +33,7 @@ class SYNCHROPOST_API UCombatStageDataAsset : public UStageDataAsset
 {
 	GENERATED_BODY()
 
+	// ======================================== PROPERTIES ========================================
 public:
 	UPROPERTY(EditAnywhere, Category = "Combat")
 	TObjectPtr<UTileMapDataAsset> TileMap;

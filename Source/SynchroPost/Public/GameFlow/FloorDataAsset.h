@@ -19,10 +19,9 @@ UCLASS()
 class SYNCHROPOST_API UFloorDataAsset : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
-	
+
+	// ======================================== PROPERTIES ========================================
 public:
-	
-	
 	// 노드 그래프 생성 규칙
 	UPROPERTY(EditAnywhere, Category = "Generation")
 	FFloorGenerationConfig GenerationConfig;

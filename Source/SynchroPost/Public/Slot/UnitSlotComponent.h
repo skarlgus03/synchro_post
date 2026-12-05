@@ -14,25 +14,24 @@ class SYNCHROPOST_API UUnitSlotComponent : public UActorComponent
 {
 	GENERATED_BODY()
 
-public:	
-	UUnitSlotComponent();
-	
-	static UUnitSlotComponent* Get(const UObject* WorldContext);
+	// ========================================== EVENTS ==========================================
+public:
+	// 슬롯 담당 플레이어가 바뀌었을때
+	UPROPERTY(BlueprintAssignable, Category = "UnitSlot")
+	FOnSlotOwnerChanged OnSlotOwnerChanged;
 
-protected:
-	// Called when the game starts
-	virtual void BeginPlay() override;
-			
-public:	
-	
+	// ========================================= FUNCTIONS ========================================
+public:
+	UUnitSlotComponent();
+
 	// Replication
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
-	
+
+	static UUnitSlotComponent* Get(const UObject* WorldContext);
 
 	// 슬롯이 초기화되어 있는지 확인하고, 초기화되지 않았다면 슬롯을 생성합니다.
 	UFUNCTION(BlueprintCallable, Category = "UnitSlot")
 	void EnsureSlotsInitialized();
-
 
 	/* 이 유닛이 배정된 슬롯을 찾는다. 서버 클라 양쪽에서 동작함
 	*/
@@ -48,24 +47,22 @@ public:
 	// 서버 전용. 현재 접속한 플레이어들에게 슬롯을 분배함.
 	void DistributeSlotsEvenly(const TArray<APlayerState*>& PlaeryStates);
 
-
-	// 슬롯 담당 플레이어가 바뀌었을때
-	UPROPERTY(BlueprintAssignable, Category = "UnitSlot")
-	FOnSlotOwnerChanged OnSlotOwnerChanged;
-
 	void NotifySlotOwnerChanged(UUnitSlot* Slot) {OnSlotOwnerChanged.Broadcast(Slot); }
 
 	TArray<UUnitSlot*>& GetUnitSlots()  { return UnitSlots; }
 	UUnitSlot* GetUnitSlotByIndex(int32 Index) ;
 
 protected:
-
-	UPROPERTY(Replicated, ReplicatedUsing = OnRep_UnitSlots, VisibleAnywhere, BlueprintReadOnly, Category = "UnitSlot")
-	TArray<UUnitSlot*> UnitSlots;
+	// Called when the game starts
+	virtual void BeginPlay() override;
 
 	UFUNCTION()
 	void OnRep_UnitSlots();
 
+	// ======================================== PROPERTIES ========================================
+protected:
+	UPROPERTY(Replicated, ReplicatedUsing = OnRep_UnitSlots, VisibleAnywhere, BlueprintReadOnly, Category = "UnitSlot")
+	TArray<UUnitSlot*> UnitSlots;
 
 	// 유닛 슬롯의 최대 슬롯수를 설정합니다. 기본값 6
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UnitSlot")

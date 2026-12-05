@@ -20,6 +20,7 @@ class SYNCHROPOST_API AStageBaker : public AActor
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
 	AStageBaker();
 
@@ -32,7 +33,6 @@ public:
 	// 지형(벽 메시 등)을 옮긴 뒤 미리보기 갱신. 베이커 자신이 바뀔 땐 OnConstruction이 알아서 다시 그림
 	UFUNCTION(CallInEditor, Category = "Stage Baker")
 	void RefreshPreview();
-
 
 	// Target의 내용으로 마커를 다시 만든다 (기존 마커는 확인 후 제거)
 	UFUNCTION(CallInEditor, Category = "Stage Baker")
@@ -49,8 +49,40 @@ public:
 
 	static AStageBaker* FindInLevel(const ULevel* Level);
 
+private:
+	// FTileGrid::CoordToWorld와 같은 공식. 원점 = 액터 위치
+	FVector CoordToWorld(const FIntPoint& Coord) const;
 
+	// 칸 중심에서 위→아래 트레이스. 걸을 수 있는 바닥이면 true. OutSurface = 맞은 지점(구멍이면 칸 중심)
+	bool ProbeTile(const FIntPoint& Coord, FVector& OutSurface) const;
 
+	void RebuildPreview();
+
+#if WITH_EDITOR
+	UWorld* GetOwningLevelWorld() const;
+
+	template<typename T>
+	TArray<T*> GatherMarkers() const;
+
+	template<typename T>
+	T* SpawnMarker(const FTransform& Transform);
+
+	// 마커가 있으면 확인창. 진행해도 되면 true
+	bool ConfirmDiscardMarkers(const FString& Action) const;
+	int32 DestroyAllMarkers();
+
+	void BakeSlots(UStageDataAsset* Stage) const;
+	void BakeObstacles(UTileMapDataAsset* TileMap) const;
+	void LoadSlots(const UStageDataAsset* Stage);
+	void LoadObstacles(const UTileMapDataAsset* TileMap);
+
+	// 스폰 볼륨이 덮는 칸 → 스폰 타입. 칸 중심이 볼륨 안이면 포함. 아군/적이 겹친 칸은 제외
+	TMap<FIntPoint, ETileType> CollectSpawnTiles(bool bLogWarnings) const;
+	void BakeSpawns(UTileMapDataAsset* TileMap) const;
+	void LoadSpawns(const UTileMapDataAsset* TileMap);
+#endif
+
+	// ======================================== PROPERTIES ========================================
 protected:
 	// 굽기 대상 StageDA. CombatStageDA면 그리드 옵션 표시
 	UPROPERTY(EditAnywhere, Category = "Stage Baker")
@@ -59,7 +91,6 @@ protected:
 	// 지금 레벨의 마커가 어느 DA에서 왔는지. Load가 채우고 Clear가 비움
 	UPROPERTY(VisibleAnywhere, Category = "Stage Baker")
 	TObjectPtr<UStageDataAsset> LoadedStage;
-
 
 	// Target의 클래스로 계산. 아래 그리드 옵션의 표시 조건. CombatStageDA면 true
 	UPROPERTY(Transient)
@@ -123,38 +154,6 @@ private:
 #if WITH_EDITORONLY_DATA
 	UPROPERTY()
 	TObjectPtr<UBillboardComponent> Sprite;
-#endif
-
-	// FTileGrid::CoordToWorld와 같은 공식. 원점 = 액터 위치
-	FVector CoordToWorld(const FIntPoint& Coord) const;
-
-	// 칸 중심에서 위→아래 트레이스. 걸을 수 있는 바닥이면 true. OutSurface = 맞은 지점(구멍이면 칸 중심)
-	bool ProbeTile(const FIntPoint& Coord, FVector& OutSurface) const;
-
-	void RebuildPreview();
-
-#if WITH_EDITOR
-	UWorld* GetOwningLevelWorld() const;
-
-	template<typename T>
-	TArray<T*> GatherMarkers() const;
-
-	template<typename T>
-	T* SpawnMarker(const FTransform& Transform);
-
-	// 마커가 있으면 확인창. 진행해도 되면 true
-	bool ConfirmDiscardMarkers(const FString& Action) const;
-	int32 DestroyAllMarkers();
-
-	void BakeSlots(UStageDataAsset* Stage) const;
-	void BakeObstacles(UTileMapDataAsset* TileMap) const;
-	void LoadSlots(const UStageDataAsset* Stage);
-	void LoadObstacles(const UTileMapDataAsset* TileMap);
-
-	// 스폰 볼륨이 덮는 칸 → 스폰 타입. 칸 중심이 볼륨 안이면 포함. 아군/적이 겹친 칸은 제외
-	TMap<FIntPoint, ETileType> CollectSpawnTiles(bool bLogWarnings) const;
-	void BakeSpawns(UTileMapDataAsset* TileMap) const;
-	void LoadSpawns(const UTileMapDataAsset* TileMap);
 #endif
 };
 

@@ -14,13 +14,10 @@ UCLASS(EditInlineNew, BlueprintType)
 class SYNCHROPOST_API UDummyAIBrain : public UUnitAIBrain
 {
 	GENERATED_BODY()
-	
+
+	// ========================================= FUNCTIONS ========================================
 protected:
 	virtual void ExecuteTurn_Implementation() override;
-
-	/*한 턴 최대 행동 수. 비용 0 스킬로 인한 무한 루프 방지*/
-	UPROPERTY(EditAnywhere, Category = "AI", meta = (ClampMin = 1))
-	int32 MaxActionsPerTurn = 10;
 
 private:
 	bool TryUseBestSkill(AUnit* Self);
@@ -32,4 +29,10 @@ private:
 	{
 		return FMath::Abs(A.X - B.X) + FMath::Abs(A.Y - B.Y);
 	}
+
+	// ======================================== PROPERTIES ========================================
+protected:
+	/*한 턴 최대 행동 수. 비용 0 스킬로 인한 무한 루프 방지*/
+	UPROPERTY(EditAnywhere, Category = "AI", meta = (ClampMin = 1))
+	int32 MaxActionsPerTurn = 10;
 };

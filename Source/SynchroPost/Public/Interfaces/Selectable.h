@@ -22,9 +22,8 @@ class SYNCHROPOST_API ISelectable
 {
 	GENERATED_BODY()
 
-	
+	// ========================================= FUNCTIONS ========================================
 public:
-	
 	virtual void SetHovered(bool bHovered) = 0;
 	virtual void SetSelected(bool bSelected) = 0;
 };

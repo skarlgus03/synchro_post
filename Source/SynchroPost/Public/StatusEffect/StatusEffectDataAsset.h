@@ -13,10 +13,9 @@ UCLASS()
 class SYNCHROPOST_API UStatusEffectDataAsset : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
-	
-public:
 
-	
+	// ======================================== PROPERTIES ========================================
+public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "StatusEffect", meta = (Categories = "StatusEffect"))
 	FGameplayTag StatusEffectTag;
 

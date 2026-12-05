@@ -14,16 +14,10 @@ UCLASS(Abstract, EditInlineNew, BlueprintType, Blueprintable)
 class SYNCHROPOST_API UStatusEffectBase : public UObject
 {
 	GENERATED_BODY()
-	
 
-public: 
-
+	// ========================================= FUNCTIONS ========================================
+public:
 	void SetOwnerComponent(UStateComponent* StateComponent) { OwnerComp = StateComponent; }
-
-
-	// 상태이상 적용 시, 이 인스턴스를 생성한 소스를 기록한다. (장애물, 유닛 등)
-	UPROPERTY(BlueprintReadOnly, Category = "Status Effect")
-	TWeakObjectPtr<AActor> Source;
 
 	// 기본적인 4가지 훅
 
@@ -42,7 +36,7 @@ public:
 	UFUNCTION(BlueprintNativeEvent, Category = "Status Effect")
 	void OnTurnEnd(const FStateTagEntry& Entry);
 	virtual void OnTurnEnd_Implementation(const FStateTagEntry& Entry) {}
-	
+
 	// 확장 훅 2가지
 
 	UFUNCTION(BlueprintNativeEvent, Category = "Status Effect")
@@ -53,11 +47,13 @@ public:
 	void OnTakeDamage(AActor* InSource, int32 Amount);
 	virtual void OnTakeDamage_Implementation(AActor* InSource, int32 Amount) {}
 
-
-
+	// ======================================== PROPERTIES ========================================
+public:
+	// 상태이상 적용 시, 이 인스턴스를 생성한 소스를 기록한다. (장애물, 유닛 등)
+	UPROPERTY(BlueprintReadOnly, Category = "Status Effect")
+	TWeakObjectPtr<AActor> Source;
 
 protected:
-
 	UPROPERTY()
 	TObjectPtr<UStateComponent> OwnerComp;
 };
