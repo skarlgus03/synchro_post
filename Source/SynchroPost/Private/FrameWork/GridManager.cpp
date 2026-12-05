@@ -238,7 +238,7 @@ TArray<FMoveStep> UGridManager::MoveUnitAlongPath(AUnit* Unit, const TArray<FInt
 
         // 트리거 체크
         bool bAnyTriggered = false;
-        if (FTileTriggerList* Found = TileTriggers.Find(Coord))
+        if (FTileTriggerList* Found = TriggerListByCoord.Find(Coord))
         {
             TArray<TScriptInterface<ITileTrigger>> TriggersHere = Found->Triggers;
 
@@ -289,17 +289,17 @@ TArray<FMoveStep> UGridManager::MoveUnitAlongPath(AUnit* Unit, const TArray<FInt
 
 void UGridManager::AddTileTrigger(const FIntPoint& Coord, TScriptInterface<ITileTrigger> Trigger)
 {
-    TileTriggers.FindOrAdd(Coord).Triggers.Add(Trigger);
+    TriggerListByCoord.FindOrAdd(Coord).Triggers.Add(Trigger);
 }
 
 void UGridManager::RemoveTileTrigger(const FIntPoint& Coord, TScriptInterface<ITileTrigger> Trigger)
 {
-    if (FTileTriggerList* Found = TileTriggers.Find(Coord))
+    if (FTileTriggerList* Found = TriggerListByCoord.Find(Coord))
     {
         Found->Triggers.Remove(Trigger);
         if (Found->Triggers.Num() == 0)
         {
-            TileTriggers.Remove(Coord);
+            TriggerListByCoord.Remove(Coord);
         }
     }
 }

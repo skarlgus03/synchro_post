@@ -52,7 +52,7 @@ void AGridObstacle::InitializeObstacle(const FObstacleSpawnInfo& Info)
 	if (HasAuthority())
 	{
 		CurrentHealth = Info.ObstacleData->MaxHealth;
-		Resistances = Info.ObstacleData->Resistances;
+		ResistanceByTag = Info.ObstacleData->Resistances;
 	}
 	
 	ApplyVisuals();
@@ -81,7 +81,7 @@ FSPHealthActionData  AGridObstacle::ApplyHealthChange_Implementation(const FSPHe
 			[this](const FGameplayTagContainer& PartTags)
 			{
 				float Multiplier = 1.f;
-				for (const TPair<FGameplayTag, int32>& Pair : Resistances)
+				for (const TPair<FGameplayTag, int32>& Pair : ResistanceByTag)
 				{
 					if (PartTags.HasTag(Pair.Key))
 					{

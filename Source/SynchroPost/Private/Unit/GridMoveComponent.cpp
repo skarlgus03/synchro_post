@@ -127,7 +127,7 @@ float UGridMoveComponent::GetMovementPenaltyMultiplier() const
 
 	for (const FGameplayTag& Tag : CurrentTags)
 	{
-		if (const int32* Override = PenaltyOverrides.Find(Tag))
+		if (const int32* Override = PenaltyOverrideByTag.Find(Tag))
 		{
 			WorstRemainingPercent = FMath::Min(WorstRemainingPercent, *Override);
 		}
@@ -153,7 +153,7 @@ void UGridMoveComponent::RefillMovePoint()
 
 void UGridMoveComponent::SetMovementPenaltyOverride(const FGameplayTag& Tag, float NewPenalty)
 {
-	PenaltyOverrides.Add(Tag, NewPenalty);
+	PenaltyOverrideByTag.Add(Tag, NewPenalty);
 }
 
 int32 UGridMoveComponent::GetAvailableMovePoint() const

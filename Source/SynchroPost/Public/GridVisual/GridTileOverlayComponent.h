@@ -70,5 +70,5 @@ protected:
 
 private:
 	UPROPERTY(Transient)
-	TMap<FGameplayTag, TObjectPtr<UInstancedStaticMeshComponent>> Layers;
+	TMap<FGameplayTag, TObjectPtr<UInstancedStaticMeshComponent>> LayerByTag;
 };

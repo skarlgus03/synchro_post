@@ -132,7 +132,7 @@ protected:
 	FSkillList SkillList;
 
 	UPROPERTY()
-	TMap<TObjectPtr<USkillDataAsset>, TObjectPtr<USkillBase>> SkillInstances;
+	TMap<TObjectPtr<USkillDataAsset>, TObjectPtr<USkillBase>> SkillInstanceByAsset;
 
 	UPROPERTY()
 	TObjectPtr<AUnit> OwnerUnit;

@@ -52,7 +52,7 @@ protected:
 protected:
 	// 대부분 비어있다.특수 유닛만 채워진다. (전역 규칙판 보다 우선된다.)
 	UPROPERTY()
-	TMap<FGameplayTag, int32> PenaltyOverrides;
+	TMap<FGameplayTag, int32> PenaltyOverrideByTag;
 
 	UPROPERTY(ReplicatedUsing = OnRep_MovePoint)
 	int32 BaseMovePoint = 0;

@@ -77,7 +77,7 @@ protected:
 
 	// 서버 전용
 	UPROPERTY(BlueprintReadOnly, Category = "Obstacle")
-	TMap<FGameplayTag, int32> Resistances;
+	TMap<FGameplayTag, int32> ResistanceByTag;
 
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Obstacle")
 	bool bIsDestroyed = false;

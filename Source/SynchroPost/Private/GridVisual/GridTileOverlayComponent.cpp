@@ -58,7 +58,7 @@ void UGridTileOverlayComponent::SetLayer(const FGameplayTag& Tag, const TArray<F
 
 void UGridTileOverlayComponent::ClearLayer(const FGameplayTag& Tag)
 {
-	if (TObjectPtr<UInstancedStaticMeshComponent>* Found = Layers.Find(Tag))
+	if (TObjectPtr<UInstancedStaticMeshComponent>* Found = LayerByTag.Find(Tag))
 	{
 		(*Found)->ClearInstances();
 	}
@@ -66,7 +66,7 @@ void UGridTileOverlayComponent::ClearLayer(const FGameplayTag& Tag)
 
 void UGridTileOverlayComponent::ClearAllLayers()
 {
-	for (TPair<FGameplayTag, TObjectPtr<UInstancedStaticMeshComponent>>& Pair : Layers)
+	for (TPair<FGameplayTag, TObjectPtr<UInstancedStaticMeshComponent>>& Pair : LayerByTag)
 	{
 		Pair.Value->ClearInstances();
 	}
@@ -74,7 +74,7 @@ void UGridTileOverlayComponent::ClearAllLayers()
 
 UInstancedStaticMeshComponent* UGridTileOverlayComponent::GetOrCreateLayer(const FGameplayTag& Tag)
 {
-	if (TObjectPtr<UInstancedStaticMeshComponent>* Found = Layers.Find(Tag))
+	if (TObjectPtr<UInstancedStaticMeshComponent>* Found = LayerByTag.Find(Tag))
 	{
 		return *Found;
 	}
@@ -100,6 +100,6 @@ UInstancedStaticMeshComponent* UGridTileOverlayComponent::GetOrCreateLayer(const
 	Layer->SetupAttachment(this);
 	Layer->RegisterComponent();
 
-	Layers.Add(Tag, Layer);
+	LayerByTag.Add(Tag, Layer);
 	return Layer;
 }

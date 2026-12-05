@@ -138,5 +138,5 @@ private:
 	// ======================================== PROPERTIES ========================================
 protected:
 	UPROPERTY()
-	TMap<FIntPoint, FTileTriggerList> TileTriggers;
+	TMap<FIntPoint, FTileTriggerList> TriggerListByCoord;
 };

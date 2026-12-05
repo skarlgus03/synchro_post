@@ -41,7 +41,7 @@ void USkillComponent::InitializeSkillComponent(const UUnitDataAsset* UnitDataAss
 
 	SkillList.Entries.Empty();
 	CurrentResources.Empty();
-	SkillInstances.Empty();
+	SkillInstanceByAsset.Empty();
 
 	for (const auto& Pair : UnitDataAsset->SkillDataAssetMap)
 	{
@@ -218,7 +218,7 @@ USkillBase* USkillComponent::GetOrCreateInstance(USkillDataAsset* SkillAsset)
 		return nullptr;
 	}
 
-	if (TObjectPtr<USkillBase>* Found = SkillInstances.Find(SkillAsset))
+	if (TObjectPtr<USkillBase>* Found = SkillInstanceByAsset.Find(SkillAsset))
 	{
 		return *Found;
 	}
@@ -226,7 +226,7 @@ USkillBase* USkillComponent::GetOrCreateInstance(USkillDataAsset* SkillAsset)
 	USkillBase* Instance = NewObject<USkillBase>(this, SkillAsset->SkillLogicClass);
 	Instance->InitializeSkill(SkillAsset);
 	Instance->SetOwnerComponent(this);
-	SkillInstances.Add(SkillAsset, Instance);
+	SkillInstanceByAsset.Add(SkillAsset, Instance);
 	return Instance;
 }
 
@@ -252,7 +252,7 @@ void USkillComponent::ReduceCooldownsByOneTurn()
 	{
 		return;
 	}
-	for (const TPair<TObjectPtr<USkillDataAsset>, TObjectPtr<USkillBase>>& Pair : SkillInstances)
+	for (const TPair<TObjectPtr<USkillDataAsset>, TObjectPtr<USkillBase>>& Pair : SkillInstanceByAsset)
 	{
 		if (Pair.Value)
 		{
