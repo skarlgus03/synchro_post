@@ -65,8 +65,8 @@ void AStageGameMode::StartTestRun()
 
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
-		RunProgress->GenerateFloor(TestFloorDataAsset);
-		RunProgress->EnterNode(0);
+		RunProgress->S_GenerateFloor(TestFloorDataAsset);
+		RunProgress->S_EnterNode(0);
 	}
 }
 
@@ -148,7 +148,7 @@ void AStageGameMode::AssembleCombat(const FStageNode& Node, const UCombatStageDa
 	}
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
-		RunProgress->SetStageParticipants(AllParticipants);
+		RunProgress->S_SetStageParticipants(AllParticipants);
 	}
 }
 
@@ -332,7 +332,7 @@ TArray<AUnit*> AStageGameMode::PlaceAllyUnits(UGridManager* GridManager)
 		{
 			break;
 		}
-		Ally->PlaceForStage(StageSerial, SpawnCoords[Index]);
+		Ally->S_PlaceForStage(StageSerial, SpawnCoords[Index]);
 		GridManager->SetUnitAt(SpawnCoords[Index], Ally);
 		++Index;
 	}
@@ -358,6 +358,6 @@ void AStageGameMode::HandleCombatEnd(ECombatResult Result)
 
 	if (RunProgress)
 	{
-		RunProgress->SetRunPhase(Result == ECombatResult::Victory ? ERunPhase::NodeSelect : ERunPhase::RunEnd);
+		RunProgress->S_SetRunPhase(Result == ECombatResult::Victory ? ERunPhase::NodeSelect : ERunPhase::RunEnd);
 	}
 }

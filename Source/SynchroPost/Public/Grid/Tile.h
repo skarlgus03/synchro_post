@@ -146,7 +146,7 @@ public:
 
 	// 그리드를 초기화한다. 모든 타일을 Normal타일로 초기화한다.
 	// 직접 부르면 컴포넌트의 복제 프로퍼티가 갱신되지 않아 클라이언트에 반영되지 않는다. 
-	// 반드시 UGridStateComponent::InitializeGrid()에서 호출해야 한다.
+	// 반드시 UGridStateComponent::S_InitializeGrid()에서 호출해야 한다.
 	void InitializeGrid(int32 Width, int32 Height, float TileSize ,const FVector& Origin)
 	{
 		SetDimensions(Width, Height, TileSize, Origin);

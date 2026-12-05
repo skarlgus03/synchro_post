@@ -32,7 +32,7 @@ public:
 	const FNodeVote& GetNodeVote() const { return NodeVote; }
 
 	// 서버 전용
-	void SetNodeVote(int32 StageSerial, int32 NodeIndex);
+	void S_SetNodeVote(int32 StageSerial, int32 NodeIndex);
 
 	/*
 	* 플레이어 순번, 색상 관련 함수들
@@ -44,12 +44,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Player")
 	FLinearColor GetPlayerColor() const;
 
-	void SetPlayerNumber(int32 NewNumber); // 서버 전용
+	void S_SetPlayerNumber(int32 NewNumber); // 서버 전용
 
 	// 서버 전용
-	void SetReadyStageSerial(int32 NewSerial);
+	void S_SetReadyStageSerial(int32 NewSerial);
 
-	void SetRewardDoneSerial(int32 NewSerial);
+	void S_SetRewardDoneSerial(int32 NewSerial);
 
 protected:
 	UFUNCTION()

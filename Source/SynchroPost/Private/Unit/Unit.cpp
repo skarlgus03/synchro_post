@@ -279,7 +279,7 @@ UMeshComponent* AUnit::FindSocketComponent(FName SocketName) const
 	return nullptr;
 }
 
-void AUnit::PlaceForStage(int32 StageSerial, const FIntPoint& Coord)
+void AUnit::S_PlaceForStage(int32 StageSerial, const FIntPoint& Coord)
 {
 	if (HasAuthority() == false)
 	{

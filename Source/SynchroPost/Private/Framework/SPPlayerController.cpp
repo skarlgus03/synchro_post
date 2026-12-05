@@ -245,7 +245,7 @@ ECommandBlockReason ASPPlayerController::GetPanelBlockReason() const
 
 void ASPPlayerController::Server_RequestMove_Implementation(AUnit* Unit, const FIntPoint& Destination)
 {
-	if (CanCommandUnit(Unit) == false)
+	if (S_CanCommandUnit(Unit) == false)
 	{
 		return;
 	}
@@ -257,7 +257,7 @@ void ASPPlayerController::Server_RequestMove_Implementation(AUnit* Unit, const F
 
 void ASPPlayerController::Server_ExecuteSkill_Implementation(AUnit* Unit, const FGameplayTag& SkillSlotTag, const FSkillTargetData& Target)
 {
-	if (CanCommandUnit(Unit) == false)
+	if (S_CanCommandUnit(Unit) == false)
 	{
 		return;
 	}
@@ -270,7 +270,7 @@ void ASPPlayerController::Server_ExecuteSkill_Implementation(AUnit* Unit, const 
 
 void ASPPlayerController::Server_RequestEndTurn_Implementation()
 {
-	if (CanCommandUnit(GetActingUnit()) == false) 
+	if (S_CanCommandUnit(GetActingUnit()) == false) 
 	{
 		return;
 	}
@@ -293,7 +293,7 @@ void ASPPlayerController::Server_NotifyClientReady_Implementation()
 	{
 		if (UUnitSlotComponent* UnitSlotcomp = SPGameState->GetUnitSlotComponent())
 		{
-			UnitSlotcomp->DistributeSlotsEvenly(SPGameState->PlayerArray);
+			UnitSlotcomp->S_DistributeSlotsEvenly(SPGameState->PlayerArray);
 		}
 	}
 
@@ -435,7 +435,7 @@ void ASPPlayerController::HandleUnitTurnEnd(AUnit* Unit)
 	ExitActionMode();
 }
 
-bool ASPPlayerController::CanCommandUnit(const AUnit* Unit) const
+bool ASPPlayerController::S_CanCommandUnit(const AUnit* Unit) const
 {
 	const ECommandBlockReason Reason = GetCommandBlockReason(Unit);
 	if (Reason != ECommandBlockReason::None)
@@ -476,7 +476,7 @@ void ASPPlayerController::Server_SetReady_Implementation(int32 StageSerial, bool
 {
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
-		RunProgress->RequestSetReady(this, StageSerial, bReady != 0);
+		RunProgress->S_RequestSetReady(this, StageSerial, bReady != 0);
 	}
 }
 
@@ -484,7 +484,7 @@ void ASPPlayerController::Server_FinishReward_Implementation(int32 StageSerial)
 {
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
-		RunProgress->RequestFinishReward(this, StageSerial);
+		RunProgress->S_RequestFinishReward(this, StageSerial);
 	}
 }
 
@@ -492,7 +492,7 @@ void ASPPlayerController::Server_VoteNode_Implementation(int32 StageSerial, int3
 {
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
-		RunProgress->RequestVote(this, StageSerial, NodeIndex);
+		RunProgress->S_RequestVote(this, StageSerial, NodeIndex);
 	}
 }
 

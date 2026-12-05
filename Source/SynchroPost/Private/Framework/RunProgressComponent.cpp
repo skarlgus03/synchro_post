@@ -40,7 +40,7 @@ void URunProgressComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 	DOREPLIFETIME(URunProgressComponent, VoteResult);
 }
 
-void URunProgressComponent::SetRunPhase(ERunPhase NewPhase)
+void URunProgressComponent::S_SetRunPhase(ERunPhase NewPhase)
 {
 	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false || RunPhase == NewPhase)
 	{
@@ -65,11 +65,11 @@ void URunProgressComponent::SetRunPhase(ERunPhase NewPhase)
 	OnRep_RunPhase();
 }
 
-void URunProgressComponent::GenerateFloor(UFloorDataAsset* Floor)
+void URunProgressComponent::S_GenerateFloor(UFloorDataAsset* Floor)
 {
 	if (Floor == nullptr)
 	{
-		UE_LOG(LogSP, Warning, TEXT("GenerateFloor: Floor is null"));
+		UE_LOG(LogSP, Warning, TEXT("S_GenerateFloor: Floor is null"));
 		return;
 	}
 
@@ -114,17 +114,17 @@ void URunProgressComponent::GenerateFloor(UFloorDataAsset* Floor)
 	CurrentNodeIndex = 0;
 }
 
-void URunProgressComponent::EnterNode(int32 NodeIndex)
+void URunProgressComponent::S_EnterNode(int32 NodeIndex)
 {
 	if (GetWorld() == nullptr || GetWorld()->GetAuthGameMode() == nullptr)
 	{
-		UE_LOG(LogSP, Warning, TEXT("EnterNode: Server authority not found (or World is null)"));
+		UE_LOG(LogSP, Warning, TEXT("S_EnterNode: Server authority not found (or World is null)"));
 		return;
 	}
 
 	if (ResolvedNodeGraph.IsValidIndex(NodeIndex) == false)
 	{
-		UE_LOG(LogSP, Warning, TEXT("EnterNode: Wrong NodeIndex(%d), ResolvedNodeGraph.Num()=%d"), NodeIndex, ResolvedNodeGraph.Num());
+		UE_LOG(LogSP, Warning, TEXT("S_EnterNode: Wrong NodeIndex(%d), ResolvedNodeGraph.Num()=%d"), NodeIndex, ResolvedNodeGraph.Num());
 		return;
 	}
 
@@ -135,13 +135,13 @@ void URunProgressComponent::EnterNode(int32 NodeIndex)
 
 	if (LoadedStageData == nullptr)
 	{
-		UE_LOG(LogSP, Warning, TEXT("EnterNode: Node[%d](Type=%s) has no StageData"), NodeIndex, *UEnum::GetValueAsString(Node.StageType));
+		UE_LOG(LogSP, Warning, TEXT("S_EnterNode: Node[%d](Type=%s) has no StageData"), NodeIndex, *UEnum::GetValueAsString(Node.StageType));
 		return;
 	}
 
 	if (LoadedStageData->Level.IsNull())
 	{
-		UE_LOG(LogSP, Warning, TEXT("EnterNode: Node[%d]'s StageData(%s) has no Level assigned"), NodeIndex, *LoadedStageData->GetName());
+		UE_LOG(LogSP, Warning, TEXT("S_EnterNode: Node[%d]'s StageData(%s) has no Level assigned"), NodeIndex, *LoadedStageData->GetName());
 		return;
 	}
 
@@ -152,16 +152,16 @@ void URunProgressComponent::EnterNode(int32 NodeIndex)
 	// 서버에서만 StageLoadSerial을 증가시킴
 	++StageLoadSerial;
 	StageLevel = LoadedStageData->Level;
-	SetRunPhase(ERunPhase::Deploy);
+	S_SetRunPhase(ERunPhase::Deploy);
 	StreamInStageLevel(LoadedStageData->Level, StageLoadSerial);
 
 	if (CurrentStageLevel == nullptr)
 	{
-		UE_LOG(LogSP, Error, TEXT("EnterNode: 서브레벨 스트리밍 시작 실패"));
+		UE_LOG(LogSP, Error, TEXT("S_EnterNode: 서브레벨 스트리밍 시작 실패"));
 		return;
 	}
 
-	UE_LOG(LogSP, Log, TEXT("EnterNode: Node[%d] 진입, 서브레벨 로드 시작"), NodeIndex);
+	UE_LOG(LogSP, Log, TEXT("S_EnterNode: Node[%d] 진입, 서브레벨 로드 시작"), NodeIndex);
 
 }
 
@@ -234,7 +234,7 @@ ERunPhase URunProgressComponent::GetDisplayPhase() const
 	return RunPhase;
 }
 
-void URunProgressComponent::RequestFinishReward(const APlayerController* Requester, int32 StageSerial)
+void URunProgressComponent::S_RequestFinishReward(const APlayerController* Requester, int32 StageSerial)
 {
 	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
@@ -269,11 +269,11 @@ void URunProgressComponent::RequestFinishReward(const APlayerController* Request
 	}
 
 	// (나중) 여기서 고른 보상을 검증하고 지급한다
-	PS->SetRewardDoneSerial(StageSerial);
+	PS->S_SetRewardDoneSerial(StageSerial);
 	UE_LOG(LogSP, Log, TEXT("[RunProgress] %s 보상 완료 (Stage %d)"), *GetNameSafe(PS), StageSerial);
 }
 
-void URunProgressComponent::RequestVote(const APlayerController* Requester, int32 StageSerial, int32 NodeIndex)
+void URunProgressComponent::S_RequestVote(const APlayerController* Requester, int32 StageSerial, int32 NodeIndex)
 {
 	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
@@ -315,13 +315,13 @@ void URunProgressComponent::RequestVote(const APlayerController* Requester, int3
 		return;
 	}
 
-	PS->SetNodeVote(StageSerial, NodeIndex);
+	PS->S_SetNodeVote(StageSerial, NodeIndex);
 	UE_LOG(LogSP, Log, TEXT("[RunProgress] %s 투표 → Node %d (Stage %d)"), *GetNameSafe(PS), NodeIndex, StageSerial);
 
-	TryResolveVote();
+	S_TryResolveVote();
 }
 
-void URunProgressComponent::TryResolveVote()
+void URunProgressComponent::S_TryResolveVote()
 {
 	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
@@ -460,8 +460,8 @@ void URunProgressComponent::HandlePlayerListChanged()
 	// 퇴장은 Logout 시점엔 아직 PlayerArray에 있으므로, 실제로 빠지는 여기서 다시 판정한다
 	if (GetOwner() && GetOwner()->HasAuthority())
 	{
-		TryStartCombat();
-		TryResolveVote();
+		S_TryStartCombat();
+		S_TryResolveVote();
 	}
 	NotifyPlayerProgressChanged();
 }
@@ -859,7 +859,7 @@ void URunProgressComponent::StreamInStageLevel(const TSoftObjectPtr<UWorld>& Lev
 	CurrentStageLevel->OnLevelShown.AddDynamic(this, &URunProgressComponent::HandleStageLevelShown);
 }
 
-void URunProgressComponent::SetStageParticipants(const TArray<AUnit*>& Participants)
+void URunProgressComponent::S_SetStageParticipants(const TArray<AUnit*>& Participants)
 {
 	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
@@ -874,10 +874,10 @@ void URunProgressComponent::SetStageParticipants(const TArray<AUnit*>& Participa
 
 	RefreshLocalDeployReady();
 
-	TryStartCombat();
+	S_TryStartCombat();
 }
 
-void URunProgressComponent::RequestSetReady(const APlayerController* Requester, int32 StageSerial, bool bReady)
+void URunProgressComponent::S_RequestSetReady(const APlayerController* Requester, int32 StageSerial, bool bReady)
 {
 	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
@@ -901,13 +901,13 @@ void URunProgressComponent::RequestSetReady(const APlayerController* Requester, 
 		RejectReason = TEXT("지난 스테이지의 요청");
 	}
 
-	PS->SetReadyStageSerial(bReady ? StageSerial : 0);
+	PS->S_SetReadyStageSerial(bReady ? StageSerial : 0);
 	UE_LOG(LogSP, Log, TEXT("[RunProgress] %s 준비 %s (Stage %d)"),
 		*GetNameSafe(PS), bReady ? TEXT("완료") : TEXT("취소"), StageSerial);
 
 	if (bReady)
 	{
-		TryStartCombat();
+		S_TryStartCombat();
 	}
 }
 
@@ -940,7 +940,7 @@ void URunProgressComponent::HandleVoteRevealFinished()
 	{
 		return;
 	}
-	EnterNode(VoteResult.NodeIndex);	// 번호가 올라가 결과·표가 저절로 무효가 된다
+	S_EnterNode(VoteResult.NodeIndex);	// 번호가 올라가 결과·표가 저절로 무효가 된다
 }
 
 bool URunProgressComponent::AreAllPlayersReady() const
@@ -961,7 +961,7 @@ bool URunProgressComponent::AreAllPlayersReady() const
 	return true;
 }
 
-void URunProgressComponent::TryStartCombat()
+void URunProgressComponent::S_TryStartCombat()
 {
 	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
@@ -987,7 +987,7 @@ void URunProgressComponent::TryStartCombat()
 		}
 	}
 
-	SetRunPhase(ERunPhase::Combat);	// 먼저 바꿔서 같은 프레임에 다시 불려도 두 번 시작하지 않게
+	S_SetRunPhase(ERunPhase::Combat);	// 먼저 바꿔서 같은 프레임에 다시 불려도 두 번 시작하지 않게
 	TurnManager->StartCombat(Participants);
 }
 

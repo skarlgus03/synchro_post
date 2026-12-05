@@ -72,7 +72,7 @@ void UGridManager::LoadGrid(UTileMapDataAsset* StageData)
     }
 
     // 치수 기록과 그리드 생성을 한 곳에서 한다
-    GridState->InitializeGrid(StageData->GridWidth, StageData->GridHeight, StageData->TileSize, StageData->GridOrigin);
+    GridState->S_InitializeGrid(StageData->GridWidth, StageData->GridHeight, StageData->TileSize, StageData->GridOrigin);
 
     FTileGrid& Grid = GridState->GetTileGridMutable();
 

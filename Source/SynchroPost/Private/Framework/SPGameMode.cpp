@@ -43,6 +43,6 @@ void ASPGameMode::AssignPlayerNumber(ASPPlayerState* NewPlayerState) const
 	{
 		++Number;
 	}
-	NewPlayerState->SetPlayerNumber(Number);
+	NewPlayerState->S_SetPlayerNumber(Number);
 }
 

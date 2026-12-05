@@ -31,7 +31,7 @@ void UGridStateComponent::OnRep_TileGrid()
 	OnTileGridUpdatedEvent.Broadcast();
 }
 
-void UGridStateComponent::InitializeGrid(int32 Width, int32 Height, float TileSize, const FVector& Origin)
+void UGridStateComponent::S_InitializeGrid(int32 Width, int32 Height, float TileSize, const FVector& Origin)
 {
 	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{

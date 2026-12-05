@@ -25,7 +25,7 @@ void UTurnStateComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 	DOREPLIFETIME(UTurnStateComponent, PendingQueue);
 }
 
-void UTurnStateComponent::SetCurrentUnit(AUnit* NewCurrentUnit)
+void UTurnStateComponent::S_SetCurrentUnit(AUnit* NewCurrentUnit)
 {
 	AUnit* OldUnit = CurrentUnit;
 	CurrentUnit = NewCurrentUnit;
@@ -40,13 +40,13 @@ void UTurnStateComponent::SetCurrentUnit(AUnit* NewCurrentUnit)
 	}
 }
 
-void UTurnStateComponent::SetCurrentRound(int32 NewRound)
+void UTurnStateComponent::S_SetCurrentRound(int32 NewRound)
 {
 	CurrentRound = NewRound;
 	OnRoundChangedEvent.Broadcast(CurrentRound);
 }
 
-void UTurnStateComponent::SetPendingQueue(const TArray<TObjectPtr<AUnit>> NewQueue)
+void UTurnStateComponent::S_SetPendingQueue(const TArray<TObjectPtr<AUnit>> NewQueue)
 {
 	PendingQueue = NewQueue;
 	OnPendingQueueChangedEvent.Broadcast();

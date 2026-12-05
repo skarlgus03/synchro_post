@@ -42,10 +42,10 @@ public:
 	APlayerState* GetOwnerOfUnit(const AUnit* Unit) const;
 
 	// 서버 전용. 슬롯의 담당자를 바꿈
-	void SetSlotOwner(int32 SlotIndex, APlayerState* NewOwner);
+	void S_SetSlotOwner(int32 SlotIndex, APlayerState* NewOwner);
 
 	// 서버 전용. 현재 접속한 플레이어들에게 슬롯을 분배함.
-	void DistributeSlotsEvenly(const TArray<APlayerState*>& PlaeryStates);
+	void S_DistributeSlotsEvenly(const TArray<APlayerState*>& PlaeryStates);
 
 	void NotifySlotOwnerChanged(UUnitSlot* Slot) {OnSlotOwnerChangedEvent.Broadcast(Slot); }
 

@@ -31,7 +31,7 @@ public:
 	const FTileGrid& GetTileGrid() const { return TileGrid; }
 
 	// 서버 전용. 그리드를 생성하고 초기화함.
-	void InitializeGrid(int32 Width, int32 Height, float TileSize, const FVector& Origin);
+	void S_InitializeGrid(int32 Width, int32 Height, float TileSize, const FVector& Origin);
 
 protected:
 	UFUNCTION()

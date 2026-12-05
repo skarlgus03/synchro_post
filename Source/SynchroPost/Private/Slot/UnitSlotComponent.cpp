@@ -112,7 +112,7 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 	 return Slot ? Slot->GetOwnerPlayerState() : nullptr;
  }
 
- void UUnitSlotComponent::SetSlotOwner(int32 SlotIndex, APlayerState* NewOwner)
+ void UUnitSlotComponent::S_SetSlotOwner(int32 SlotIndex, APlayerState* NewOwner)
  {
 	 if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	 {
@@ -122,7 +122,7 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 
 	 if (UnitSlots.IsValidIndex(SlotIndex) == false || UnitSlots[SlotIndex] == nullptr)
 	 {
-		 UE_LOG(LogSP, Warning, TEXT("[Slot] SetSlotOwner: 유효하지 않은 슬롯 %d"), SlotIndex);
+		 UE_LOG(LogSP, Warning, TEXT("[Slot] S_SetSlotOwner: 유효하지 않은 슬롯 %d"), SlotIndex);
 		 return;
 	 }
 
@@ -134,7 +134,7 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 		 NewOwner ? *NewOwner->GetPlayerName() : TEXT("없음"));
  }
 
- void UUnitSlotComponent::DistributeSlotsEvenly(const TArray<APlayerState*>& Players)
+ void UUnitSlotComponent::S_DistributeSlotsEvenly(const TArray<APlayerState*>& Players)
  {
 	 if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	 {
@@ -147,14 +147,14 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 	 {
 		 for (int32 i = 0; i < UnitSlots.Num(); ++i)
 		 {
-			 SetSlotOwner(i, nullptr);
+			 S_SetSlotOwner(i, nullptr);
 		 }
 		 return;
 	 }
 
 	 for (int32 i = 0; i < UnitSlots.Num(); ++i)
 	 {
-		 SetSlotOwner(i, Players[i % Players.Num()]);
+		 S_SetSlotOwner(i, Players[i % Players.Num()]);
 	 }
  }
 

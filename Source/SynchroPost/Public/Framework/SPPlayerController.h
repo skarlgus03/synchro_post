@@ -141,7 +141,7 @@ protected:
 	void HandleUnitTurnEnd(AUnit* Unit);
 
 	// 서버 전용 검증. 이 플레이어가 해당 유닛을 조종할 수 있는지 확인.
-	bool CanCommandUnit(const AUnit* Unit) const;
+	bool S_CanCommandUnit(const AUnit* Unit) const;
 
 private:
 	UFUNCTION()

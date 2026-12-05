@@ -108,7 +108,7 @@ public:
 	UMeshComponent* FindSocketComponent(FName SocketName) const;
 
 	// 서버 전용. 스테이지 시작 시 배치: 화면 위치를 복제 상태로 (논리 위치는 GridManager::SetUnitAt()이 따로)
-	void PlaceForStage(int32 StageSerial, const FIntPoint& Coord);
+	void S_PlaceForStage(int32 StageSerial, const FIntPoint& Coord);
 
 	// == Handle Functions ==
 

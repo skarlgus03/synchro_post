@@ -46,9 +46,9 @@ public:
 	const TArray<TObjectPtr<AUnit>>& GetPendingQueue() const { return PendingQueue; }
 
 	// 서버에서만 호출되어야 한다
-	void SetCurrentUnit(AUnit* NewCurrentUnit);
-	void SetCurrentRound(int32 NewRound);
-	void SetPendingQueue(const TArray<TObjectPtr<AUnit>> NewQueue);
+	void S_SetCurrentUnit(AUnit* NewCurrentUnit);
+	void S_SetCurrentRound(int32 NewRound);
+	void S_SetPendingQueue(const TArray<TObjectPtr<AUnit>> NewQueue);
 
 protected:
 	UFUNCTION()

@@ -43,7 +43,7 @@ void ASPPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(ASPPlayerState, PlayerNumber);
 }
 
-void ASPPlayerState::SetNodeVote(int32 StageSerial, int32 NodeIndex)
+void ASPPlayerState::S_SetNodeVote(int32 StageSerial, int32 NodeIndex)
 {
 	if (HasAuthority() == false || NodeVote.StageSerial == StageSerial && NodeVote.NodeIndex == NodeIndex)
 	{
@@ -64,7 +64,7 @@ FLinearColor ASPPlayerState::GetPlayerColor() const
 	return Palette[PlayerNumber % Palette.Num()];
 }
 
-void ASPPlayerState::SetPlayerNumber(int32 NewNumber)
+void ASPPlayerState::S_SetPlayerNumber(int32 NewNumber)
 {
 	if (HasAuthority() == false || PlayerNumber == NewNumber)
 	{
@@ -74,7 +74,7 @@ void ASPPlayerState::SetPlayerNumber(int32 NewNumber)
 	OnRep_PlayerNumber();
 }
 
-void ASPPlayerState::SetReadyStageSerial(int32 NewSerial)
+void ASPPlayerState::S_SetReadyStageSerial(int32 NewSerial)
 {
 	if (HasAuthority() == false || ReadyStageSerial == NewSerial)
 	{
@@ -84,7 +84,7 @@ void ASPPlayerState::SetReadyStageSerial(int32 NewSerial)
 	OnRep_ReadyStageSerial();
 }
 
-void ASPPlayerState::SetRewardDoneSerial(int32 NewSerial)
+void ASPPlayerState::S_SetRewardDoneSerial(int32 NewSerial)
 {
 	if (HasAuthority() == false || RewardDoneSerial == NewSerial)
 	{

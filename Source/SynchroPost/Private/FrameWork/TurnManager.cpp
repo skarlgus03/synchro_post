@@ -34,7 +34,7 @@ void UTurnManager::StartCombat(const TArray<AUnit*>& InParticipants)
 	bCombatActive = true;
 	if (UTurnStateComponent* TurnState = GetTurnStateComponent())
 	{
-		TurnState->SetCurrentRound(0);
+		TurnState->S_SetCurrentRound(0);
 	}
 
 	BeginRound();
@@ -58,7 +58,7 @@ void UTurnManager::EndCombat(ECombatResult Result)
 
 	if (UTurnStateComponent* TurnState = GetTurnStateComponent())
 	{
-		TurnState->SetCurrentUnit(nullptr);
+		TurnState->S_SetCurrentUnit(nullptr);
 	}
 
 	OnCombatEndEvent.Broadcast(Result);
@@ -75,7 +75,7 @@ void UTurnManager::StartUnitTurn(AUnit* Unit)
 	
 	if (UTurnStateComponent* TurnState = GetTurnStateComponent())
 	{
-		TurnState->SetCurrentUnit(Unit);
+		TurnState->S_SetCurrentUnit(Unit);
 	}
 }
 
@@ -138,7 +138,7 @@ void UTurnManager::HandleUnitRevived(AUnit* Unit)
 	PendingQueue.Sort([](const AUnit& A, const AUnit& B) {
 		return A.GetSpeed() > B.GetSpeed();
 		});
-	TurnState->SetPendingQueue(PendingQueue);
+	TurnState->S_SetPendingQueue(PendingQueue);
 }
 
 void UTurnManager::HandleUnitDied(AUnit* Unit)
@@ -164,7 +164,7 @@ void UTurnManager::BeginRound()
 		return;
 	}
 
-	TurnState->SetCurrentRound(TurnState->GetCurrentRound() + 1);
+	TurnState->S_SetCurrentRound(TurnState->GetCurrentRound() + 1);
 
 	ActedThisRound.Reset();
 
@@ -192,7 +192,7 @@ void UTurnManager::BeginRound()
 		});
 	
 	ActedThisRound.Reset();
-	TurnState->SetPendingQueue(NewQueue);
+	TurnState->S_SetPendingQueue(NewQueue);
 	OnRoundStartEvent.Broadcast(GetCurrentRound());
 
 	AdvanceToNextUnit();
@@ -234,14 +234,14 @@ void UTurnManager::AdvanceToNextUnit()
 	// 남은 유닛이 없으면 라운드를 종료함.
 	if (PendingQueue.Num() == 0)
 	{
-		TurnState->SetPendingQueue(PendingQueue);
+		TurnState->S_SetPendingQueue(PendingQueue);
 		EndRound();
 		return;
 	}
 
 	AUnit* NextUnit = PendingQueue[0];
 	PendingQueue.RemoveAt(0);
-	TurnState->SetPendingQueue(PendingQueue);
+	TurnState->S_SetPendingQueue(PendingQueue);
 
 	StartUnitTurn(NextUnit);
 }

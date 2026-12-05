@@ -24,7 +24,7 @@ class SYNCHROPOST_API URunProgressComponent : public UActorComponent
 
 	// ========================================== EVENTS ==========================================
 public:
-	// 단계가 바뀔 때 (서버: SetRunPhase, 클라: OnRep). 모든 기기에서 한 번씩 불린다
+	// 단계가 바뀔 때 (서버: S_SetRunPhase, 클라: OnRep). 모든 기기에서 한 번씩 불린다
 	UPROPERTY(BlueprintAssignable)
 	FOnRunPhaseChanged OnRunPhaseChangedEvent;
 
@@ -47,10 +47,10 @@ public:
 	// Run Progress
 	
 	// FloorDA 를 기반으로 노드 그래프를 절차 생성한다.
-	void GenerateFloor(UFloorDataAsset* Floor);
+	void S_GenerateFloor(UFloorDataAsset* Floor);
 
 	// 현재 노드에 진입한다. 
-	void EnterNode(int32 NodeIndex);
+	void S_EnterNode(int32 NodeIndex);
 
 	// 현재 스테이지의 예산을 계산한다.
 	int32 CalculateEncounterBudget(EStageType Type) const;
@@ -59,13 +59,13 @@ public:
 	bool CanLocalPlayerReady() const { return bLocalCanReady; }
 
 	// 서버 전용. 조립이 끝난 스테이지의 참가자를 등록하고, 이미 전원 준비면 바로 시작
-	void SetStageParticipants(const TArray<AUnit*>& Participants);
+	void S_SetStageParticipants(const TArray<AUnit*>& Participants);
 
 	// 서버 전용. 플레이어의 준비/취소 요청을 검증하고 반영
-	void RequestSetReady(const APlayerController* Requester, int32 StageSerial, bool bReady);
+	void S_RequestSetReady(const APlayerController* Requester, int32 StageSerial, bool bReady);
 
 	// 서버 전용. 조립 완료 + 접속 중인 전원 준비면 전투 시작 (준비 변경, 조립 완료, 플레이어 퇴장 때 호출)
-	void TryStartCombat();
+	void S_TryStartCombat();
 
 	const TArray<TObjectPtr<AUnit>>& GetStageParticipants() const { return StageParticipants; }
 
@@ -76,7 +76,7 @@ public:
 	void MarkCombatEndPresented(int32 StageSerial);
 
 	// 서버 전용. 보상 완료 요청 검증 (나중에 보상 선택이 매개변수로 추가된다)
-	void RequestFinishReward(const APlayerController* Requester, int32 StageSerial);
+	void S_RequestFinishReward(const APlayerController* Requester, int32 StageSerial);
 
 	// 이 플레이어가 이번 스테이지 보상을 끝냈나 (서버, 클라 공통)
 	bool IsRewardDone(const ASPPlayerState* PS) const;
@@ -95,10 +95,10 @@ public:
 	*/
 
 	// 서버 전용. 노드 투표 요청을 검증하고 반영 (다시 보내면 표 바꾸기)
-	void RequestVote(const APlayerController* Requester, int32 StageSerial, int32 NodeIndex);
+	void S_RequestVote(const APlayerController* Requester, int32 StageSerial, int32 NodeIndex);
 
 	// 서버 전용. 접속 중 전원이 투표했으면 추첨한다 (투표, 플레이어 목록 변경 때 호출)
-	void TryResolveVote();
+	void S_TryResolveVote();
 
 	// 이 플레이어의 이번 스테이지 표. 없으면 INDEX_NONE (서버·클라 공통)
 	int32 GetVotedNode(const ASPPlayerState* PS) const;
@@ -126,7 +126,7 @@ public:
 	ERunPhase GetRunPhase() const { return RunPhase; }
 	
 	// 서버에서만 호출. 클라에서는 OnRep_RunPhase()로 RunPhase를 갱신한다.
-	void SetRunPhase(ERunPhase NewPhase);
+	void S_SetRunPhase(ERunPhase NewPhase);
 
 	// 현재 스테이지 서브레벨을 반환한다. 없으면 nullptr 반환
 	ULevel* GetCurrentStageLevel() const;
@@ -221,7 +221,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<ULevelStreamingDynamic> CurrentStageLevel;
 
-	// 현재 RunPhase. 복제됨. 서버만 SetRunPhase()로 바꿈 클라는 OnRep_RunPhase() 호출
+	// 현재 RunPhase. 복제됨. 서버만 S_SetRunPhase()로 바꿈 클라는 OnRep_RunPhase() 호출
 	UPROPERTY(ReplicatedUsing = OnRep_RunPhase)
 	ERunPhase RunPhase = ERunPhase::None;
 
