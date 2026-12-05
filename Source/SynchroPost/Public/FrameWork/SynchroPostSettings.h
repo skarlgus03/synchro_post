@@ -15,9 +15,9 @@ UCLASS(Config=Game, defaultconfig, meta=(DisplayName="SynchroPost Settings"))
 class SYNCHROPOST_API USynchroPostSettings : public UDeveloperSettings
 {
 	GENERATED_BODY()
-	
-public:
 
+	// ======================================== PROPERTIES ========================================
+public:
 	UPROPERTY(Config, EditAnywhere, Category = "Stats")
 	TSoftObjectPtr<UUnitStatDataAsset> BaseStatDefaultData;
 

@@ -12,8 +12,8 @@ class SYNCHROPOST_API ASPPlayerState : public APlayerState
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
-
 	ASPPlayerState();
 
 	void BeginPlay() override;
@@ -34,7 +34,6 @@ public:
 	// 서버 전용
 	void SetNodeVote(int32 StageSerial, int32 NodeIndex);
 
-
 	/*
 	* 플레이어 순번, 색상 관련 함수들
 	*/
@@ -47,30 +46,34 @@ public:
 
 	void SetPlayerNumber(int32 NewNumber); // 서버 전용
 
-
 	// 서버 전용
 	void SetReadyStageSerial(int32 NewSerial);
 
 	void SetRewardDoneSerial(int32 NewSerial);
+
 protected:
-
-	UPROPERTY(ReplicatedUsing = OnRep_ReadyStageSerial)
-	int32 ReadyStageSerial = 0;
-
-	UPROPERTY(ReplicatedUsing = OnRep_RewardDoneSerial)
-	int32 RewardDoneSerial = 0;
-
 	UFUNCTION()
 	void OnRep_ReadyStageSerial();
 
 	UFUNCTION()
 	void OnRep_RewardDoneSerial();
 
-	UPROPERTY(ReplicatedUsing = OnRep_NodeVote)
-	FNodeVote NodeVote;
-
 	UFUNCTION()
 	void OnRep_NodeVote();
+
+	UFUNCTION()
+	void OnRep_PlayerNumber();
+
+	// ======================================== PROPERTIES ========================================
+protected:
+	UPROPERTY(ReplicatedUsing = OnRep_ReadyStageSerial)
+	int32 ReadyStageSerial = 0;
+
+	UPROPERTY(ReplicatedUsing = OnRep_RewardDoneSerial)
+	int32 RewardDoneSerial = 0;
+
+	UPROPERTY(ReplicatedUsing = OnRep_NodeVote)
+	FNodeVote NodeVote;
 
 	/*
 	* 플레이어가 몇 번째 플레이어인지 나타내는 번호.
@@ -80,7 +83,4 @@ protected:
 	*/
 	UPROPERTY(ReplicatedUsing = OnRep_PlayerNumber)
 	int32 PlayerNumber = INDEX_NONE;
-
-	UFUNCTION()
-	void OnRep_PlayerNumber();
 };

@@ -21,24 +21,9 @@ UCLASS()
 class SYNCHROPOST_API URunProgressComponent : public UActorComponent
 {
 	GENERATED_BODY()
-	
+
+	// ========================================== EVENTS ==========================================
 public:
-	UPROPERTY()
-	int32 CurrentFloorIndex = 0;
-
-	UPROPERTY()
-	TObjectPtr<UFloorDataAsset> CurrentFloor;
-
-	// 절차 생성된 노드 그래프를 저장하는 배열
-	UPROPERTY()
-	TArray<FStageNode> ResolvedNodeGraph;
-
-	UPROPERTY()
-	int32 CurrentNodeIndex = 0;
-
-	UPROPERTY()
-	EGameDifficulty CurrentDifficulty = EGameDifficulty::Normal;
-
 	// 단계가 바뀔 때 (서버: SetRunPhase, 클라: OnRep). 모든 기기에서 한 번씩 불린다
 	UPROPERTY(BlueprintAssignable)
 	FOnRunPhaseChanged OnRunPhaseChanged;
@@ -49,8 +34,9 @@ public:
 	// 플레이어별 진행상태가 바뀔 때 (준비 변경, 입장/퇴장, 새 스테이지)
 	UPROPERTY(BlueprintAssignable)
 	FOnPlayerProgressChanged OnPlayerProgressChanged;
-public:
 
+	// ========================================= FUNCTIONS ========================================
+public:
 	URunProgressComponent();
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -69,10 +55,8 @@ public:
 	// 현재 스테이지의 예산을 계산한다.
 	int32 CalculateEncounterBudget(EStageType Type) const;
 
-	
 	// 이 플레이어가 준비 버튼을 누를 수 있는가? (레벨 로딩 완료, 참가유닛 전원 도착)
 	bool CanLocalPlayerReady() const { return bLocalCanReady; }
-		
 
 	// 서버 전용. 조립이 끝난 스테이지의 참가자를 등록하고, 이미 전원 준비면 바로 시작
 	void SetStageParticipants(const TArray<AUnit*>& Participants);
@@ -90,7 +74,7 @@ public:
 
 	// 연출 큐가 전투 종료 이벤트를 처리했을 때 (모든 기기, 로컬)
 	void MarkCombatEndPresented(int32 StageSerial);
-	
+
 	// 서버 전용. 보상 완료 요청 검증 (나중에 보상 선택이 매개변수로 추가된다)
 	void RequestFinishReward(const APlayerController* Requester, int32 StageSerial);
 
@@ -124,7 +108,6 @@ public:
 
 	const FNodeVoteResult& GetVoteResult() const { return VoteResult; }
 
-
 	// ---- Debug ----
 
 	// 디버그용으로 현재 층의 노드 그래프를 출력한다.
@@ -135,13 +118,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Run Progress|Debug")
 	void ValidateFloorGraph() const;
 
-
 	// ---- Getters / Setters ----
-
 
 	// WorldContext를 기반으로 URunProgressComponent를 반환한다. 없으면 nullptr 반환 
 	static URunProgressComponent* Get(const UObject* WorldContext);
-
 
 	ERunPhase GetRunPhase() const { return RunPhase; }
 	
@@ -161,77 +141,30 @@ public:
 	const TArray<FNodeChoice>& GetReachableNodes() const { return ReachableNodes; }
 
 protected:
-	
 	virtual void BeginPlay() override;
 
 private:
-
-	// 현재 스트리밍중인 스테이지 서브레벨
-	UPROPERTY()
-	TObjectPtr<ULevelStreamingDynamic> CurrentStageLevel;
-
-	// 현재 RunPhase. 복제됨. 서버만 SetRunPhase()로 바꿈 클라는 OnRep_RunPhase() 호출
-	UPROPERTY(ReplicatedUsing = OnRep_RunPhase)
-	ERunPhase RunPhase = ERunPhase::None;
-
-	// 서버가 스테이지를 불러올 때마다 1씩 올림.
-	UPROPERTY(ReplicatedUsing = OnRep_StageLoadSerial)
-	int32 StageLoadSerial = 0;
-
-	// 현재 스테이지 레벨 (클라이언트가 OnRep으로 불러올 때 사용)
-	UPROPERTY(Replicated)
-	TSoftObjectPtr<UWorld> StageLevel;
-
 	UFUNCTION()
 	void OnRep_RunPhase();
 
 	UFUNCTION()
 	void OnRep_StageLoadSerial();
 
-	// 이 기기가 마지막으로 불러온 스테이지 번호 (복제 안 함)
-	int32 LocallyLoadedSerial = 0;
-
-	// NodeSelect 단계에서만 채워진다. 갈 수 있는 노드들의 정보 배열
-	UPROPERTY(Replicated)
-	TArray<FNodeChoice> ReachableNodes;
-
-	// 이번 스테이지 참가 유닛. 클라가 "유닛이 다 도착했나"를 확인하는 데 쓴다 
-	UPROPERTY(ReplicatedUsing = OnRep_StageParticipants)
-	TArray<TObjectPtr<AUnit>> StageParticipants;
-
 	UFUNCTION()
 	void OnRep_StageParticipants();
 
-	// 서버 전용. 이번 스테이지 조립이 끝났는가
-	bool bStageAssembled = false;
-
-	UPROPERTY(ReplicatedUsing = OnRep_VoteResult)
-	FNodeVoteResult VoteResult;
-		
 	UFUNCTION()
 	void OnRep_VoteResult();
 
 	bool AreAllPlayersVoted() const;
 
 	// 서버 전용. 발표 시간이 끝나면 뽑힌 노드로 진입
-	FTimerHandle VoteRevealTimerHandle;
 	void HandleVoteRevealFinished();
 
 	bool AreAllPlayersReady() const;
 
-	// 이 기기에서 화면에 뜬 스테이지 번호
-	int32 LocallyShownSerial = 0;
-
-	// 마지막으로 판정한 준비 가능 여부
-	bool bLocalCanReady = false;
-
 	// 조건을 다시 계산하고, 바뀌었으면 OnLocalDeployReadyChanged를 호출한다
 	void RefreshLocalDeployReady();
-
-	// 이 기기에서 전투 종료 연출까지 끝난 스테이지 번호 (복제 안 함)
-	int32 LocallyPresentedCombatEndSerial = 0;
-
-private:
 
 	// 층/레인 격자 노드 생성 + 인접 층 끼리 간선 연결
 	TArray<FStageNode> GenerateTopology(const FFloorGenerationConfig& Config);
@@ -264,4 +197,67 @@ private:
 
 	UFUNCTION()
 	void HandlePlayerListChanged();
+
+	// ======================================== PROPERTIES ========================================
+public:
+	UPROPERTY()
+	int32 CurrentFloorIndex = 0;
+
+	UPROPERTY()
+	TObjectPtr<UFloorDataAsset> CurrentFloor;
+
+	// 절차 생성된 노드 그래프를 저장하는 배열
+	UPROPERTY()
+	TArray<FStageNode> ResolvedNodeGraph;
+
+	UPROPERTY()
+	int32 CurrentNodeIndex = 0;
+
+	UPROPERTY()
+	EGameDifficulty CurrentDifficulty = EGameDifficulty::Normal;
+
+private:
+	// 현재 스트리밍중인 스테이지 서브레벨
+	UPROPERTY()
+	TObjectPtr<ULevelStreamingDynamic> CurrentStageLevel;
+
+	// 현재 RunPhase. 복제됨. 서버만 SetRunPhase()로 바꿈 클라는 OnRep_RunPhase() 호출
+	UPROPERTY(ReplicatedUsing = OnRep_RunPhase)
+	ERunPhase RunPhase = ERunPhase::None;
+
+	// 서버가 스테이지를 불러올 때마다 1씩 올림.
+	UPROPERTY(ReplicatedUsing = OnRep_StageLoadSerial)
+	int32 StageLoadSerial = 0;
+
+	// 현재 스테이지 레벨 (클라이언트가 OnRep으로 불러올 때 사용)
+	UPROPERTY(Replicated)
+	TSoftObjectPtr<UWorld> StageLevel;
+
+	// 이 기기가 마지막으로 불러온 스테이지 번호 (복제 안 함)
+	int32 LocallyLoadedSerial = 0;
+
+	// NodeSelect 단계에서만 채워진다. 갈 수 있는 노드들의 정보 배열
+	UPROPERTY(Replicated)
+	TArray<FNodeChoice> ReachableNodes;
+
+	// 이번 스테이지 참가 유닛. 클라가 "유닛이 다 도착했나"를 확인하는 데 쓴다 
+	UPROPERTY(ReplicatedUsing = OnRep_StageParticipants)
+	TArray<TObjectPtr<AUnit>> StageParticipants;
+
+	// 서버 전용. 이번 스테이지 조립이 끝났는가
+	bool bStageAssembled = false;
+
+	UPROPERTY(ReplicatedUsing = OnRep_VoteResult)
+	FNodeVoteResult VoteResult;
+
+	FTimerHandle VoteRevealTimerHandle;
+
+	// 이 기기에서 화면에 뜬 스테이지 번호
+	int32 LocallyShownSerial = 0;
+
+	// 마지막으로 판정한 준비 가능 여부
+	bool bLocalCanReady = false;
+
+	// 이 기기에서 전투 종료 연출까지 끝난 스테이지 번호 (복제 안 함)
+	int32 LocallyPresentedCombatEndSerial = 0;
 };

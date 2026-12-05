@@ -14,11 +14,20 @@ class SYNCHROPOST_API UCombatEventComponent : public UActorComponent
 {
 	GENERATED_BODY()
 
+	// ========================================== EVENTS ==========================================
 public:
+	// 재생 중, 유휴 상태가 서로 바뀔 때만 호출되는 델리게이트.
+	UPROPERTY(BlueprintAssignable, Category = "Combat Event")
+	FOnPresentingChanged OnPresentingChanged;
+
+	// 서버: 가장 바깥 행동이 끝나고 보류된 여파까지 전부 보낸 직후
+	FOnCombatActionFinished OnActionFinished;
+
+	// ========================================= FUNCTIONS ========================================
+public:
+	UCombatEventComponent();
 
 	static UCombatEventComponent* Get(const UObject* WorldContext);
-
-	UCombatEventComponent();
 
 	// 서버에서 호출 - 새 이벤트를 모두에게 방송
 	UFUNCTION(BlueprintCallable, Category = "Combat Event")
@@ -27,7 +36,6 @@ public:
 	// 하나의 연출이 끝났을 때 호출 (연출 담당 쪽에서 콜백으로 불러줌)
 	UFUNCTION(BlueprintCallable, Category = "Combat Event")
 	void NotifyPresentationFinished();
-
 
 	/*
 	* 주 행동을 감싸고, 이 사이에 발생한 여파는 보류되었다가 
@@ -48,20 +56,12 @@ public:
 	*/
 	void PushDeathReaction(const FUnitDeathEntry& Entry);
 
-		
-	// 재생 중, 유휴 상태가 서로 바뀔 때만 호출되는 델리게이트.
-	UPROPERTY(BlueprintAssignable, Category = "Combat Event")
-	FOnPresentingChanged OnPresentingChanged;
-	
 	// 로컬 연출 큐가 재생 중인가 (머신마다 다르게 판단)
 	UFUNCTION(BlueprintPure, Category = "Combat Event")
 	bool IsPresenting() const { return bIsProcessing; }
-	
+
 	// 서버: 행동 구간 안인가 (여파 이벤트가 보류되는 중)
 	bool IsInAction() const { return ActionDepth > 0; }
-
-	// 서버: 가장 바깥 행동이 끝나고 보류된 여파까지 전부 보낸 직후
-	FOnCombatActionFinished OnActionFinished;
 
 protected:
 	virtual void BeginPlay() override;
@@ -69,7 +69,7 @@ protected:
 	// 서버 → 모든 클라(서버 자신 포함) 방송용, 저장 안 됨
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastPresentCombatEvent(const FCombatEvent& Event);
-	
+
 	void ProcessNextQueuedEvent();
 
 	void FlushPendingReactions();
@@ -88,8 +88,8 @@ protected:
 	void PresentTrigger(const FTriggerEventPayload& Payload);
 	void PresentCombatEnd(const FCombatEndPayload& Payload);
 
+	// ======================================== PROPERTIES ========================================
 protected:
-
 	// 로컬 재생 대기열 - 리플리케이트 아님, 각자 자기 컴퓨터에서만 관리
 	UPROPERTY()
 	TArray<FCombatEvent> LocalPresentationQueue;
@@ -97,7 +97,7 @@ protected:
 	bool bIsProcessing = false;
 
 	FTimerHandle PresentationTimeoutHandle;
-	
+
 	// 연출이 끝나지 않고 너무 오래 걸리면 강제로 끝내기 위한 타이머
 	static constexpr float PresentationTimeoutSeconds = 8.f;
 

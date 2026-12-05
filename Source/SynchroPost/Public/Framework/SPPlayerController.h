@@ -16,8 +16,14 @@ UCLASS()
 class SYNCHROPOST_API ASPPlayerController : public APlayerController
 {
 	GENERATED_BODY()
-	
-	
+
+	// ========================================== EVENTS ==========================================
+public:
+	// 선택이 바뀔 때 알린다.
+	UPROPERTY(BlueprintAssignable, Category = "Selection")
+	FOnSelectionChanged OnSelectionChanged;
+
+	// ========================================= FUNCTIONS ========================================
 public:
 	ASPPlayerController();
 	virtual void BeginPlay() override;
@@ -45,11 +51,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Selection")
 	AUnit* GetHoveredUnit() const;
 
-
-
 	UFUNCTION(BlueprintCallable, Category = "Action Mode")
 	void EnterMoveMode();
-	
+
 	UFUNCTION(BlueprintCallable, Category = "Action Mode")
 	void EnterSkillMode(FGameplayTag SkillSlotTag);
 
@@ -59,11 +63,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Action Mode")
 	void ConfirmAction();
 
-
 	UFUNCTION()
 	void HandleTileGridUpdated();
-
-
 
 	// 지금 행동할 유닛을 반환. 없으면 nullptr 반환. 서버에서만 유효
 	UFUNCTION(BlueprintCallable, Category = "Turn")
@@ -102,35 +103,28 @@ public:
 	UFUNCTION(Server, Reliable)
 	void Server_VoteNode(int32 StageSerial, int32 NodeIndex);
 
-
-
 	// 테스트용 콘솔 명령
 	UFUNCTION(Exec)
 	void SPFinishReward();
-	
+
 	UFUNCTION(Exec)
 	void SPReady(int32 bReady = 1);
-	
+
 	UFUNCTION(Exec)
 	void SPVote(int32 ChoiceOrder = 0);
-
 
 	bool IsReadyForStageData() const { return bIsReadyForStageData; }
 
 	// 디버그
 
-
 	// Getter
 
 	FORCEINLINE AGridVisualizer* GetGridVisualizer() const { return GridVisualizer; }
-	
-	// 선택이 바뀔 때 알린다.
-	UPROPERTY(BlueprintAssignable, Category = "Selection")
-	FOnSelectionChanged OnSelectionChanged;
 
 protected:
-
 	virtual void Tick(float DeltaSeconds) override;
+
+	virtual void OnRep_PlayerState() override;
 
 	// 커서 아래의 좌표와 유닛을 추적한다. 액션 모드와 무관함
 	void UpdateCursorTarget();
@@ -141,7 +135,6 @@ protected:
 	// 호버 대상이 바뀌었을 때 이전/새 대상에 알린다
 	void SetHoveredTarget(AActor* NewHovered);
 
-
 	void EnterActionMode(UGridActionMode* NewMode);
 
 	UFUNCTION()
@@ -150,10 +143,12 @@ protected:
 	// 서버 전용 검증. 이 플레이어가 해당 유닛을 조종할 수 있는지 확인.
 	bool CanCommandUnit(const AUnit* Unit) const;
 
-	virtual void OnRep_PlayerState() override;
+private:
+	UFUNCTION()
+	void HandleLocalDeployReadyChanged(bool bCanReady);
 
+	// ======================================== PROPERTIES ========================================
 protected:
-
 	UPROPERTY(EditDefaultsOnly, Category = "Grid Visualizer")
 	TSubclassOf<AGridVisualizer> GridVisualizerClass;
 
@@ -172,9 +167,4 @@ protected:
 	TWeakObjectPtr<AActor> HoveredTarget;
 
 	bool bIsReadyForStageData = false;
-
-private:
-	UFUNCTION()
-	void HandleLocalDeployReadyChanged(bool bCanReady);
-
 };

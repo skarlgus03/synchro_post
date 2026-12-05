@@ -19,23 +19,8 @@ class SYNCHROPOST_API UTurnStateComponent : public UActorComponent
 {
 	GENERATED_BODY()
 
+	// ========================================== EVENTS ==========================================
 public:
-
-	static UTurnStateComponent* Get(const UObject* WorldContext);
-
-	UTurnStateComponent();
-
-	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
-
-	AUnit* GetCurrentUnit() const { return CurrentUnit; }
-	int32 GetCurrentRound() const { return CurrentRound; }
-	const TArray<TObjectPtr<AUnit>>& GetPendingQueue() const { return PendingQueue; }
-
-	// 서버에서만 호출되어야 한다
-	void SetCurrentUnit(AUnit* NewCurrentUnit);
-	void SetCurrentRound(int32 NewRound);
-	void SetPendingQueue(const TArray<TObjectPtr<AUnit>> NewQueue);
-
 	UPROPERTY(BlueprintAssignable)
 	FOnUnitTurnStart OnUnitTurnStart;
 
@@ -48,17 +33,24 @@ public:
 	UPROPERTY(BlueprintAssignable)
 	FOnPendingQueueChanged OnPendingQueueChanged;
 
+	// ========================================= FUNCTIONS ========================================
+public:
+	UTurnStateComponent();
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	static UTurnStateComponent* Get(const UObject* WorldContext);
+
+	AUnit* GetCurrentUnit() const { return CurrentUnit; }
+	int32 GetCurrentRound() const { return CurrentRound; }
+	const TArray<TObjectPtr<AUnit>>& GetPendingQueue() const { return PendingQueue; }
+
+	// 서버에서만 호출되어야 한다
+	void SetCurrentUnit(AUnit* NewCurrentUnit);
+	void SetCurrentRound(int32 NewRound);
+	void SetPendingQueue(const TArray<TObjectPtr<AUnit>> NewQueue);
+
 protected:
-
-	UPROPERTY(ReplicatedUsing = OnRep_CurrentUnit)
-	TObjectPtr<AUnit> CurrentUnit;
-
-	UPROPERTY(ReplicatedUsing = OnRep_CurrentRound)
-	int32 CurrentRound = 0;
-
-	UPROPERTY(ReplicatedUsing = OnRep_PendingQueue)
-	TArray<TObjectPtr<AUnit>> PendingQueue;
-
 	UFUNCTION()
 	void OnRep_CurrentUnit(AUnit* OldCurrentUnit);
 
@@ -67,4 +59,15 @@ protected:
 
 	UFUNCTION()
 	void OnRep_PendingQueue();
+
+	// ======================================== PROPERTIES ========================================
+protected:
+	UPROPERTY(ReplicatedUsing = OnRep_CurrentUnit)
+	TObjectPtr<AUnit> CurrentUnit;
+
+	UPROPERTY(ReplicatedUsing = OnRep_CurrentRound)
+	int32 CurrentRound = 0;
+
+	UPROPERTY(ReplicatedUsing = OnRep_PendingQueue)
+	TArray<TObjectPtr<AUnit>> PendingQueue;
 };

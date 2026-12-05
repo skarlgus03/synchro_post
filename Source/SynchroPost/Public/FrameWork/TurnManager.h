@@ -20,16 +20,25 @@ class SYNCHROPOST_API UTurnManager : public UWorldSubsystem
 {
 	GENERATED_BODY()
 
-
+	// ========================================== EVENTS ==========================================
 public:
+	UPROPERTY(BlueprintAssignable, Category = "Turn")
+	FOnRoundStart OnRoundStart;
 
+	UPROPERTY(BlueprintAssignable, Category = "Turn")
+	FOnRoundEnd OnRoundEnd;
+
+	UPROPERTY(BlueprintAssignable, Category = "Turn")
+	FOnCombatEnd OnCombatEnd;
+
+	// ========================================= FUNCTIONS ========================================
+public:
 	UFUNCTION(BlueprintCallable, Category = "Turn")
 	void StartCombat(const TArray<AUnit*>& InParticipants);
 
 	UFUNCTION(BlueprintCallable, Category = "Turn")
 	void EndCurrentUnitTurn();
 
-	
 	void EndCombat(ECombatResult Result);
 
 	// === Getter ===
@@ -38,37 +47,14 @@ public:
 	int32 GetCurrentRound() const;
 	const TArray<AUnit*>& GetPendingQueue() const;
 
-public:
-
-	UPROPERTY(BlueprintAssignable, Category = "Turn")
-	FOnRoundStart OnRoundStart;
-
-	UPROPERTY(BlueprintAssignable, Category = "Turn")
-	FOnRoundEnd OnRoundEnd;
-
-
-	UPROPERTY(BlueprintAssignable, Category = "Turn")
-	FOnCombatEnd OnCombatEnd;
-
 protected:
-
 	UFUNCTION()
 	void HandleUnitRevived(AUnit* Unit);
 
 	UFUNCTION()
 	void HandleUnitDied(AUnit* Unit);  
 
-
-protected:
-
-	UPROPERTY()
-	TArray<TObjectPtr<AUnit>> Participants;
-
-	UPROPERTY()
-	TArray<TObjectPtr<AUnit>> ActedThisRound;
-
 private:
-
 	void BeginRound();
 	void EndRound();
 	void AdvanceToNextUnit();
@@ -81,6 +67,17 @@ private:
 
 	UCombatEventComponent* GetCombatEventComponent() const;
 
+	void HandleActionFinished();
+
+	// ======================================== PROPERTIES ========================================
+protected:
+	UPROPERTY()
+	TArray<TObjectPtr<AUnit>> Participants;
+
+	UPROPERTY()
+	TArray<TObjectPtr<AUnit>> ActedThisRound;
+
+private:
 	UPROPERTY()
 	bool bCombatActive = false;
 
@@ -88,7 +85,4 @@ private:
 	bool bCombatEndCheckPending = false;
 
 	FDelegateHandle ActionFinishedHandle;
-
-	void HandleActionFinished();
-
 };

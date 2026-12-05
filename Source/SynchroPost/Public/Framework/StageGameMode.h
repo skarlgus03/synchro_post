@@ -21,22 +21,16 @@ class SYNCHROPOST_API AStageGameMode : public ASPGameMode
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
-
 	// 스트리밍으로 새 스테이지가 로드된 직후 RunProgressComponent이 호출함
 	UFUNCTION(BlueprintCallable, Category = "Stage")
 	void AssembleCurrentStage();
 
-	
 protected:
-
 	virtual void PostLogin(APlayerController* NewPlayer) override;
 
-	UPROPERTY(EditAnywhere, Category = "Test")
-	TObjectPtr<UFloorDataAsset> TestFloorDataAsset;
-
 private:
-
 	void StartTestRun();
 
 	// 플레이어가 접속하면 파티를 스폰하고, 플레이어의 UnitSlotComponent에 연결
@@ -57,4 +51,9 @@ private:
 
 	UFUNCTION()
 	void HandleCombatEnd(ECombatResult Result);
+
+	// ======================================== PROPERTIES ========================================
+protected:
+	UPROPERTY(EditAnywhere, Category = "Test")
+	TObjectPtr<UFloorDataAsset> TestFloorDataAsset;
 };
