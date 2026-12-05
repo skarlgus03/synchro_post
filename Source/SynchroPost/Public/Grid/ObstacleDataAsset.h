@@ -14,9 +14,9 @@ UCLASS()
 class SYNCHROPOST_API UObstacleDataAsset : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
-	
-public:
 
+	// ======================================== PROPERTIES ========================================
+public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity")
 	FText ObstacleName;
 

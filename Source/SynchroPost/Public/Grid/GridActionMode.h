@@ -13,8 +13,8 @@ class SYNCHROPOST_API UGridActionMode : public UObject
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
-
 	void Initialize(AUnit* InActingUnit, ASPPlayerController* InOwningController) 
 	{ 
 		ActingUnit = InActingUnit; 
@@ -41,18 +41,18 @@ public:
 	virtual void BuildPreview(const FIntPoint& HoverCoord, FGridPreview& Out) const;
 
 protected:
+	// 범위는 모드가 살아있는 동안 바뀌지 않으므로 처음 한 번만 계산함. (확정시 모드를 나감)
+	const TArray<FIntPoint>& GetCachedRangeTiles() const;
+
+	// ======================================== PROPERTIES ========================================
+protected:
 	UPROPERTY()
 	TObjectPtr<AUnit> ActingUnit;
 
 	UPROPERTY()
 	TObjectPtr<ASPPlayerController> OwningController;
 
-
-	// 범위는 모드가 살아있는 동안 바뀌지 않으므로 처음 한 번만 계산함. (확정시 모드를 나감)
-	const TArray<FIntPoint>& GetCachedRangeTiles() const;
-
 private:
-
 	// 범위 타일 캐시. 모드가 살아있는 동안 바뀌지 않음
 	mutable TOptional<TArray<FIntPoint>> CachedRangeTiles;
 };
@@ -62,8 +62,8 @@ class SYNCHROPOST_API UMoveActionMode : public UGridActionMode
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
-
 	virtual TArray<FIntPoint> GetRangeTiles() const override;
 	virtual bool IsValidTarget(const FIntPoint& HoveredCoord) const override;
 	virtual TArray<FIntPoint> ComputeRelatedTiles(const FIntPoint& HoveredCoord) const override;
@@ -76,6 +76,7 @@ class SYNCHROPOST_API USkillActionMode : public UGridActionMode
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
 public:
 	virtual TArray<FIntPoint> GetRangeTiles() const override;
 	virtual bool IsValidTarget(const FIntPoint& HoveredCoord) const override;
@@ -87,8 +88,9 @@ public:
 
 	virtual void BuildPreview(const FIntPoint& HoverCoord, FGridPreview& Out) const override;
 
-
 	void SetSkillSlotTag(const FGameplayTag& InSkillSlotTag) { SkillSlotTag = InSkillSlotTag; }
+
+	// ======================================== PROPERTIES ========================================
 protected:
 	UPROPERTY()
 	FGameplayTag SkillSlotTag;

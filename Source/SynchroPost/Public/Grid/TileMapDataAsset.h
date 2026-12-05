@@ -41,7 +41,8 @@ UCLASS()
 class SYNCHROPOST_API UTileMapDataAsset : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
-	
+
+	// ======================================== PROPERTIES ========================================
 public:
 	UPROPERTY(EditAnywhere, Category = "Grid")
 	int32 GridWidth = 10;

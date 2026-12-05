@@ -14,30 +14,39 @@ class SYNCHROPOST_API UGridStateComponent : public UActorComponent
 {
 	GENERATED_BODY()
 
-public:	
+	// ========================================== EVENTS ==========================================
+public:
+	UPROPERTY(BlueprintAssignable)
+	FOnTileGridUpdate OnTileGridUpdated;
+
+	// ========================================= FUNCTIONS ========================================
+public:
+	UGridStateComponent();
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	static UGridStateComponent* Get(const UObject* WorldContext);
 
-	UGridStateComponent();
-	
 	FTileGrid& GetTileGridMutable() { return TileGrid; }
 	const FTileGrid& GetTileGrid() const { return TileGrid; }
-	
-	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
-
-	UPROPERTY(BlueprintAssignable)
-	FOnTileGridUpdate OnTileGridUpdated;
 
 	// 서버 전용. 그리드를 생성하고 초기화함.
 	void InitializeGrid(int32 Width, int32 Height, float TileSize, const FVector& Origin);
 
 protected:
-
-	UPROPERTY(ReplicatedUsing = OnRep_TileGrid)
-	FTileGrid TileGrid;
-
 	UFUNCTION()
 	void OnRep_TileGrid();
+
+	UFUNCTION()
+	void OnRep_GridDimensions();
+
+private:
+	void TryBroadcastGridUpdated();
+
+	// ======================================== PROPERTIES ========================================
+protected:
+	UPROPERTY(ReplicatedUsing = OnRep_TileGrid)
+	FTileGrid TileGrid;
 
 	/** 그리드 치수의 단일 출처. TileGrid 안의 GridWidth/Height/TileSize는 이것의 캐시다. */
 	UPROPERTY(ReplicatedUsing = OnRep_GridDimensions)
@@ -48,13 +57,5 @@ protected:
 
 	UPROPERTY(ReplicatedUsing = OnRep_GridDimensions)
 	FVector GridOrigin = FVector::ZeroVector;
-
-
-	UFUNCTION()
-	void OnRep_GridDimensions();
-
-private:
-
-	void TryBroadcastGridUpdated();
 };
 
