@@ -75,7 +75,7 @@ bool AStageBaker::ProbeTile(const FIntPoint& Coord, FVector& OutSurface) const
 	OutSurface = Center;
 
 	UWorld* World = GetWorld();
-	if (!World)
+	if (World == nullptr)
 	{
 		return false;
 	}
@@ -123,7 +123,7 @@ bool AStageBaker::ProbeTile(const FIntPoint& Coord, FVector& OutSurface) const
 	}
 #endif
 
-	if (!bHit)
+	if (bHit == false)
 	{
 		return false;
 	}
@@ -138,19 +138,19 @@ void AStageBaker::RebuildPreview()
 	UWorld* World = GetWorld();
 
 #if ENABLE_DRAW_DEBUG
-	if (World && !World->IsGameWorld())
+	if (World && World->IsGameWorld() == false)
 	{
 		FlushPersistentDebugLines(World);   // 이전 레이저 지우기
 	}
 #endif
 
-	if (!bTargetIsCombat || !World || World->IsGameWorld())
+	if (bTargetIsCombat == false || World == nullptr || World->IsGameWorld())
 	{
 		return;
 	}
 
 	UStaticMesh* Mesh = PreviewMesh->GetStaticMesh();
-	if (!Mesh || TileSize <= 0.0f)
+	if (Mesh == nullptr || TileSize <= 0.0f)
 	{
 		return;
 	}
@@ -210,14 +210,14 @@ void AStageBaker::RebuildPreview()
 void AStageBaker::Bake()
 {
 #if WITH_EDITOR
-	if (!Target)
+	if (Target == nullptr)
 	{
 		UE_LOG(LogSP, Error, TEXT("[StageBaker] Target이 비어 있다."));
 		return;
 	}
 
 	UWorld* LevelWorld = GetOwningLevelWorld();
-	if (!LevelWorld)
+	if (LevelWorld == nullptr)
 	{
 		UE_LOG(LogSP, Error, TEXT("[StageBaker] 소속 레벨을 찾지 못했다."));
 		return;
@@ -227,7 +227,7 @@ void AStageBaker::Bake()
 	if (const UCombatStageDataAsset* CombatStage = Cast<UCombatStageDataAsset>(Target))
 	{
 		TileMap = CombatStage->TileMap;
-		if (!TileMap)
+		if (TileMap == nullptr)
 		{
 			UE_LOG(LogSP, Error, TEXT("[StageBaker] %s: 전투 DA의 TileMap이 비어 있다. 굽기 중단."), *Target->GetName());
 			return;
@@ -259,7 +259,7 @@ void AStageBaker::Bake()
 			for (int32 X = 0; X < GridWidth; ++X)
 			{
 				FVector Surface;
-				if (!ProbeTile(FIntPoint(X, Y), Surface))
+				if (ProbeTile(FIntPoint(X, Y), Surface) == false)
 				{
 					TileMap->WallTiles.Add(FIntPoint(X, Y));
 				}
@@ -304,7 +304,7 @@ bool AStageBaker::WorldToCoord(const FVector& WorldLocation, FIntPoint& OutCoord
 
 AStageBaker* AStageBaker::FindInLevel(const ULevel* Level)
 {
-	if (!Level)
+	if (Level == nullptr)
 	{
 		return nullptr;
 	}
@@ -321,18 +321,18 @@ AStageBaker* AStageBaker::FindInLevel(const ULevel* Level)
 void AStageBaker::LoadFromTarget()
 {
 #if WITH_EDITOR
-	if (!Target)
+	if (Target == nullptr)
 	{
 		UE_LOG(LogSP, Error, TEXT("[StageBaker] Target이 비어 있다."));
 		return;
 	}
 
-	if (!ConfirmDiscardMarkers(FString::Printf(TEXT("%s를 불러올까?"), *Target->GetName())))
+	if (ConfirmDiscardMarkers(FString::Printf(TEXT("%s를 불러올까?"), *Target->GetName())) == false)
 	{
 		return;
 	}
 
-	if (!Target->Level.IsNull() && Target->Level.ToSoftObjectPath() != FSoftObjectPath(GetOwningLevelWorld()))
+	if (Target->Level.IsNull() == false && Target->Level.ToSoftObjectPath() != FSoftObjectPath(GetOwningLevelWorld()))
 	{
 		UE_LOG(LogSP, Warning, TEXT("[StageBaker] %s는 다른 레벨(%s)용이다. 불러오긴 하지만 Bake하면 이 레벨로 바뀜."),
 			*Target->GetName(), *Target->Level.ToString());
@@ -361,7 +361,7 @@ void AStageBaker::LoadFromTarget()
 void AStageBaker::ClearMarkers()
 {
 #if WITH_EDITOR
-	if (!ConfirmDiscardMarkers(TEXT("전부 지울까?")))
+	if (ConfirmDiscardMarkers(TEXT("전부 지울까?")) == false)
 	{
 		return;
 	}
@@ -468,14 +468,14 @@ void AStageBaker::BakeObstacles(UTileMapDataAsset* TileMap) const
 	{
 		const FString Label = Marker->GetActorLabel();
 
-		if (!Marker->ObstacleData)
+		if (Marker->ObstacleData == nullptr)
 		{
 			UE_LOG(LogSP, Warning, TEXT("[StageBaker] %s: ObstacleData가 비어 있어 건너뜀"), *Label);
 			continue;
 		}
 
 		FIntPoint Coord;
-		if (!WorldToCoord(Marker->GetActorLocation(), Coord))
+		if (WorldToCoord(Marker->GetActorLocation(), Coord) == false)
 		{
 			UE_LOG(LogSP, Warning, TEXT("[StageBaker] %s: 그리드 밖 %s, 건너뜀"), *Label, *Coord.ToString());
 			continue;
@@ -540,7 +540,7 @@ void AStageBaker::LoadSlots(const UStageDataAsset* Stage)
 void AStageBaker::LoadObstacles(const UTileMapDataAsset* TileMap)
 {
 	// DA에 저장된 그리드 기준으로 되돌린다 → 구웠던 자리에 정확히
-	if (!TileMap->GridOrigin.Equals(GetActorLocation()) || !FMath::IsNearlyEqual(TileMap->TileSize, TileSize))
+	if (TileMap->GridOrigin.Equals(GetActorLocation()) == false || FMath::IsNearlyEqual(TileMap->TileSize, TileSize) == false)
 	{
 		UE_LOG(LogSP, Warning, TEXT("[StageBaker] %s는 다른 그리드(원점 %s, 타일 %.0f)로 구워졌다. 다음 Bake 때 이 베이커 그리드로 다시 맞춰짐."),
 			*TileMap->GetName(), *TileMap->GridOrigin.ToCompactString(), TileMap->TileSize);
@@ -690,7 +690,7 @@ template<typename T>
 T* AStageBaker::SpawnMarker(const FTransform& Transform)
 {
 	UWorld* World = GetWorld();
-	if (!World)
+	if (World == nullptr)
 	{
 		return nullptr;
 	}

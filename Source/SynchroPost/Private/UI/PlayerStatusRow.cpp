@@ -37,7 +37,7 @@ void UPlayerStatusRow::SetPlayer(const ASPPlayerState& PlayerState, EPlayerActiv
 		Marker->SetPlayer(&PlayerState);
 	}
 
-	if (!bHasShown || Activity != ShownActivity)
+	if (bHasShown == false || Activity != ShownActivity)
 	{
 		ShownActivity = Activity;
 		if (StatusText)
@@ -47,7 +47,7 @@ void UPlayerStatusRow::SetPlayer(const ASPPlayerState& PlayerState, EPlayerActiv
 		}
 		OnActivitySet(Activity);
 	}
-	if (!bHasShown || bIsLocalPlayer != bShownIsLocal)
+	if (bHasShown == false || bIsLocalPlayer != bShownIsLocal)
 	{
 		bShownIsLocal = bIsLocalPlayer;
 		OnLocalPlayerSet(bIsLocalPlayer);

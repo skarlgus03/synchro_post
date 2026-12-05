@@ -61,7 +61,7 @@ bool UDeployWidget::IsLocalPlayerReady() const
 void UDeployWidget::RefreshAll()
 {
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
-	if (!RunProgress)
+	if (RunProgress == nullptr)
 	{
 		return;
 	}
@@ -76,7 +76,7 @@ void UDeployWidget::RefreshAll()
 	}
 	if (ReadyButtonText)
 	{
-		ReadyButtonText->SetText(!bCanReady
+		ReadyButtonText->SetText(bCanReady == false
 			? NSLOCTEXT("Deploy", "Loading", "불러오는 중…")
 			: (bReady ? NSLOCTEXT("Deploy", "Cancel", "준비 취소") : NSLOCTEXT("Deploy", "Ready", "준비")));
 	}
@@ -89,6 +89,6 @@ void UDeployWidget::HandleReadyClicked()
 	if (RunProgress && PC)
 	{
 		// 토글: 준비돼 있으면 취소, 아니면 준비
-		PC->Server_SetReady(RunProgress->GetStageLoadSerial(), !IsLocalPlayerReady());
+		PC->Server_SetReady(RunProgress->GetStageLoadSerial(), IsLocalPlayerReady() == false);
 	}
 }

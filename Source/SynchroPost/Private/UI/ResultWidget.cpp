@@ -41,7 +41,7 @@ void UResultWidget::HandlePlayerProgressChanged()
 void UResultWidget::RefreshAll()
 {
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
-	if (!RunProgress)
+	if (RunProgress == nullptr)
 	{
 		return;
 	}
@@ -52,7 +52,7 @@ void UResultWidget::RefreshAll()
 	if (ConfirmButton)
 	{
 		// 이미 확인했으면 잠금 (창은 PC가 투표 창으로 바꿔준다)
-		ConfirmButton->SetIsEnabled(!RunProgress->IsRewardDone(MyPS));
+		ConfirmButton->SetIsEnabled(RunProgress->IsRewardDone(MyPS) == false);
 	}
 
 }

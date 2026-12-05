@@ -9,18 +9,18 @@
 UMeshComponent* UUnitAttachment::CreateAttachedComponent(AUnit* Owner) const
 {
 	USkeletalMeshComponent* OwnerMesh = Owner ? Owner->GetMesh() : nullptr;
-	if (!OwnerMesh)
+	if (OwnerMesh == nullptr)
 	{
 		UE_LOG(LogSP, Error, TEXT("[Attachment] %s: 주인 유닛 또는 메시 없음"), *GetNameSafe(this));
 		return nullptr;
 	}
 	UMeshComponent* NewComp = NewMeshComponent(Owner);
-	if (!NewComp)
+	if (NewComp == nullptr)
 	{
 		return nullptr;   // 사유는 NewMeshComponent가 이미 로그로 남김
 	}
 
-	if (!AttachSocketName.IsNone() && !OwnerMesh->DoesSocketExist(AttachSocketName))
+	if (AttachSocketName.IsNone() == false && OwnerMesh->DoesSocketExist(AttachSocketName) == false)
 	{
 		UE_LOG(LogSP, Warning, TEXT("[Attachment] %s: 소켓 '%s'이(가) %s에 없음 — 메시 원점에 부착됨"),
 			*GetNameSafe(Owner), *AttachSocketName.ToString(), *GetNameSafe(OwnerMesh->GetSkeletalMeshAsset()));
@@ -44,7 +44,7 @@ UMeshComponent* UUnitAttachment::NewMeshComponent(AUnit* Owner) const
 UMeshComponent* USkeletalMeshAttachment::NewMeshComponent(AUnit* Owner) const
 {
 	USkeletalMesh* Mesh = SkeletalMesh.LoadSynchronous();
-	if (!Mesh)
+	if (Mesh == nullptr)
 	{
 		UE_LOG(LogSP, Error, TEXT("[Attachment] %s: SkeletalMesh가 비어 있거나 로드 실패"), *GetNameSafe(Owner));
 		return nullptr;
@@ -57,7 +57,7 @@ UMeshComponent* USkeletalMeshAttachment::NewMeshComponent(AUnit* Owner) const
 UMeshComponent* UStaticMeshAttachment::NewMeshComponent(AUnit* Owner) const
 {
 	UStaticMesh* Mesh = StaticMesh.LoadSynchronous();
-	if (!Mesh)
+	if (Mesh == nullptr)
 	{
 		UE_LOG(LogSP, Error, TEXT("[Attachment] %s: StaticMesh가 비어 있거나 로드 실패"), *GetNameSafe(Owner));
 		return nullptr;

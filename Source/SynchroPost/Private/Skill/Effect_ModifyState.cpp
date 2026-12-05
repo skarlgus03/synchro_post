@@ -6,20 +6,20 @@
 
 void UEffect_ModifyState::ApplyTo(FSkillEffectContext& Ctx, const FAffectedTarget& Target) const
 {
-	if (!Spec.EffectData)
+	if (Spec.EffectData == nullptr)
 	{
 		UE_LOG(LogSP, Error, TEXT("[Effect_ModifyState] 상태 DA가 비어 있음 → 건너뜀"));
 		return;
 	}
 
 	AUnit* Unit = Cast<AUnit>(Target.Actor.Get());
-	if (!Unit || Unit->IsDead())
+	if (Unit == nullptr || Unit->IsDead())
 	{
 		return; // 유닛이 아니거나 이미 죽음 — 할 일이 없는 게 정상
 	}
 
 	UStateComponent* StateComp = Unit->GetStateComponent();
-	if (!StateComp)
+	if (StateComp == nullptr)
 	{
 		return;
 	}

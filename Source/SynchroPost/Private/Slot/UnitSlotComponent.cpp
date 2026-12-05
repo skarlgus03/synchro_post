@@ -88,7 +88,7 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 
  UUnitSlot* UUnitSlotComponent::FindSlotOfUnit(const AUnit* Unit) const
  {
-	 if (!Unit)
+	 if (Unit == nullptr)
 	 {
 		 return nullptr;
 	 }
@@ -111,13 +111,13 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 
  void UUnitSlotComponent::SetSlotOwner(int32 SlotIndex, APlayerState* NewOwner)
  {
-	 if (!GetOwner() || !GetOwner()->HasAuthority())
+	 if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	 {
 		 UE_LOG(LogSP, Warning, TEXT("[Slot] SetSlotOwner는 서버 전용이다. (Index=%d)"), SlotIndex);
 		 return;
 	 }
 
-	 if (!UnitSlots.IsValidIndex(SlotIndex) || !UnitSlots[SlotIndex])
+	 if (UnitSlots.IsValidIndex(SlotIndex) == false || UnitSlots[SlotIndex] == nullptr)
 	 {
 		 UE_LOG(LogSP, Warning, TEXT("[Slot] SetSlotOwner: 유효하지 않은 슬롯 %d"), SlotIndex);
 		 return;
@@ -133,7 +133,7 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 
  void UUnitSlotComponent::DistributeSlotsEvenly(const TArray<APlayerState*>& Players)
  {
-	 if (!GetOwner() || !GetOwner()->HasAuthority())
+	 if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	 {
 		 return;
 	 }

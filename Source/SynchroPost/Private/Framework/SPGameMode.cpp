@@ -21,7 +21,7 @@ void ASPGameMode::PostLogin(APlayerController* NewPlayer)
 
 void ASPGameMode::AssignPlayerNumber(ASPPlayerState* NewPlayerState) const
 {
-	if (!NewPlayerState || !GameState || NewPlayerState->GetPlayerNumber() != INDEX_NONE)
+	if (NewPlayerState == nullptr || GameState == nullptr || NewPlayerState->GetPlayerNumber() != INDEX_NONE)
 	{
 		return;
 	}

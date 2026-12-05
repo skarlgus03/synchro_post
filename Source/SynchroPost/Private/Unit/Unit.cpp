@@ -67,14 +67,14 @@ void AUnit::BeginPlay()
 	
 	Super::BeginPlay();
 
-	if (!CurrentUnitData && DefaultUnitData)
+	if (CurrentUnitData == nullptr && DefaultUnitData)
 	{
 		InitializeUnit(DefaultUnitData);
 	}
 
 	RefreshHealthBar();
 
-	if (!StatComponent)
+	if (StatComponent == nullptr)
 	{
 		UE_LOG(LogTemp, Error, TEXT("[%s] StatComponent is NULL in BeginPlay!"), *GetName());
 		return;
@@ -143,7 +143,7 @@ void AUnit::InitializeUnit(const UUnitDataAsset* UnitData)
 		CurrentUnitData = DefaultUnitData;
 	}
 
-	if (!CurrentUnitData)
+	if (CurrentUnitData == nullptr)
 	{
 		UE_LOG(LogTemp, Error, TEXT("[%s] CurrentUnitData is NULL in InitializeUnit!"), *GetName());
 		return;
@@ -156,13 +156,13 @@ void AUnit::InitializeUnit(const UUnitDataAsset* UnitData)
 	}
 
 	// Skeletal Mesh와 애니메이션 클래스 설정
-	if (!CurrentUnitData->UnitMesh.IsNull())
+	if (CurrentUnitData->UnitMesh.IsNull() == false)
 	{
 		GetMesh()->SetSkeletalMesh(CurrentUnitData->UnitMesh.LoadSynchronous());
 		GetMesh()->SetRelativeRotation(CurrentUnitData->MeshRotationOffset);
 		if (const UUnitAnimSetDataAsset* AnimSet = CurrentUnitData->AnimSet)
 		{
-			if (!AnimSet->AnimClass.IsNull())
+			if (AnimSet->AnimClass.IsNull() == false)
 			{
 				GetMesh()->SetAnimInstanceClass(AnimSet->AnimClass.LoadSynchronous());
 			}
@@ -183,14 +183,14 @@ void AUnit::InitializeUnit(const UUnitDataAsset* UnitData)
 	}
 
 	TSubclassOf<UUnitPresentationBase> PresentationClassToUse = CurrentUnitData->PresentationClass;
-	if (!PresentationClassToUse)
+	if (PresentationClassToUse == nullptr)
 	{
 		if (const USynchroPostSettings* Settings = GetDefault<USynchroPostSettings>())
 		{
 			PresentationClassToUse = Settings->DefaultPresentationClass;
 		}
 	}
-	if (!PresentationClassToUse)
+	if (PresentationClassToUse == nullptr)
 	{
 		PresentationClassToUse = UUnitPresentationBase::StaticClass();
 	}
@@ -214,7 +214,7 @@ void AUnit::SnapToTile(const FIntPoint& TileCoord)
 FVector AUnit::GetStandLocation(const FIntPoint& Coord) const
 {
 	UGridManager* GridManager = GetWorld() ? GetWorld()->GetSubsystem<UGridManager>() : nullptr;
-	if (!GridManager)
+	if (GridManager == nullptr)
 	{
 		return GetActorLocation();
 	}
@@ -281,7 +281,7 @@ UMeshComponent* AUnit::FindSocketComponent(FName SocketName) const
 
 void AUnit::PlaceForStage(int32 StageSerial, const FIntPoint& Coord)
 {
-	if (!HasAuthority())
+	if (HasAuthority() == false)
 	{
 		return;
 	}
@@ -297,7 +297,7 @@ void AUnit::HandleHealthChanged(int32 NewHealth, const FSPHealthActionData& Acti
 	bIsDead = (NewHealth <= 0);
 
 	// 상태가 죽음으로 바뀌었거나 회복된 경우
-	if (bIsDead && !bWasDead)
+	if (bIsDead && bWasDead == false)
 	{
 		UE_LOG(LogTemp, Log, TEXT("[%s] has died."), *GetName());
 		
@@ -312,7 +312,7 @@ void AUnit::HandleHealthChanged(int32 NewHealth, const FSPHealthActionData& Acti
 		}
 		OnUnitDied.Broadcast(this);
 	}
-	else if (!bIsDead && bWasDead)
+	else if (bIsDead == false && bWasDead)
 	{
 		
 
@@ -355,7 +355,7 @@ void AUnit::HandleTurnStart(AUnit* Unit)
 		StateComponent->HandleUnitTurnStart(this);
 	}
 
-	if (HasAuthority() && AIBrain && !GetControllingPlayerState())
+	if (HasAuthority() && AIBrain && GetControllingPlayerState() == nullptr)
 	{
 		AIBrain->BeginTurn();
 	}
@@ -381,7 +381,7 @@ void AUnit::HandleTurnEnd(AUnit* Unit)
 
 FSPHealthActionData AUnit::ApplyHealthChange_Implementation(const FSPHealthActionData& ActionData)
 {
-	if (!StatComponent || bIsDead)
+	if (StatComponent == nullptr || bIsDead)
 	{
 		return FSPHealthActionData();
 	}
@@ -421,7 +421,7 @@ void AUnit::OnRep_GridPosition(FIntPoint OldGridPosition)
 
 void AUnit::OnRep_UnitData()
 {
-	if (!ReplicatedUnitData.IsNull())
+	if (ReplicatedUnitData.IsNull() == false)
 	{
 		InitializeUnit(ReplicatedUnitData.LoadSynchronous());
 		
@@ -601,12 +601,12 @@ void AUnit::RebuildAttachments()
 
 void AUnit::RefreshHealthBar()
 {
-	if(!HealthBarWidgetComponent)
+	if(HealthBarWidgetComponent == nullptr)
 	{
 		return;
 	}
 
-	if (!CurrentUnitData)
+	if (CurrentUnitData == nullptr)
 	{
 		HealthBarWidgetComponent->SetVisibility(false);
 		return;

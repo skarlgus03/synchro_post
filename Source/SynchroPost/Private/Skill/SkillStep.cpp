@@ -31,7 +31,7 @@ UWorld* USkillStep::GetContextWorld() const
 void USkillStep::PresentTargetResult(const FCombatEventTarget& TargetData) const
 {
 	AActor* TargetActor = TargetData.Target.Get();
-	if (!TargetActor || !TargetActor->Implements<UDamageable>())
+	if (TargetActor == nullptr || TargetActor->Implements<UDamageable>() == false)
 	{
 		return;
 	}

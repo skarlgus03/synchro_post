@@ -40,10 +40,10 @@ void USkillPresentation::Advance()
 		do
 		{
 			++CurrentIndex;
-		} while (Steps.IsValidIndex(CurrentIndex) && !Steps[CurrentIndex]);
+		} while (Steps.IsValidIndex(CurrentIndex) && Steps[CurrentIndex] == nullptr);
 
 		// 대본 배열을 전부 소진했으면, 연출을 종료함.
-		if (!Steps.IsValidIndex(CurrentIndex))
+		if (Steps.IsValidIndex(CurrentIndex) == false)
 		{
 			bIsAdvancing = false;
 			FinishPresentation();

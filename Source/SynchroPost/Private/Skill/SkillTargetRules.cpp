@@ -13,7 +13,7 @@ namespace SkillTargetRules
 		}
 
 		const AUnit* Unit = Cast<AUnit>(Occupant);
-		if (!Unit || Unit->IsDead())
+		if (Unit == nullptr || Unit->IsDead())
 		{
 			return ETargetRelation::None;
 		}

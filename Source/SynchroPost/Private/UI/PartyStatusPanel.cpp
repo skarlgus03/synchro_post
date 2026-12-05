@@ -45,7 +45,7 @@ void UPartyStatusPanel::RefreshAll()
 {
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
 	const AGameStateBase* GameState = GetWorld() ? GetWorld()->GetGameState() : nullptr;
-	if (!RunProgress || !GameState || !PlayerList || !PlayerRowClass)
+	if (RunProgress == nullptr || GameState == nullptr || PlayerList == nullptr || PlayerRowClass == nullptr)
 	{
 		return;
 	}

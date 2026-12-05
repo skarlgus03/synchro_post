@@ -7,7 +7,7 @@
 
 UFXSystemComponent* UAnimNotifyState_UnitNiagara::SpawnEffect(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation) const
 {
-	if (!Template || !MeshComp)
+	if (Template == nullptr || MeshComp == nullptr)
 	{
 		return nullptr;
 	}
@@ -21,7 +21,7 @@ UFXSystemComponent* UAnimNotifyState_UnitNiagara::SpawnEffect(USkeletalMeshCompo
 	SpawnParams.Rotation = RotationOffset;
 	SpawnParams.Scale = Scale;
 	SpawnParams.LocationType = EAttachLocation::KeepRelativeOffset;
-	SpawnParams.bAutoDestroy = !bDestroyAtEnd;
+	SpawnParams.bAutoDestroy = bDestroyAtEnd == false;
 
 	if (UNiagaraComponent* NewComponent = UNiagaraFunctionLibrary::SpawnSystemAttachedWithParams(SpawnParams))
 	{
@@ -58,7 +58,7 @@ void UAnimNotifyState_UnitNiagara::NotifyEnd(USkeletalMeshComponent* MeshComp, U
 USceneComponent* UAnimNotifyState_UnitNiagara::ResolveAttachParent(USkeletalMeshComponent* MeshComp, bool bWarnIfMissing) const
 {
 	const AUnit* Unit = Cast<AUnit>(MeshComp->GetOwner());
-	if (Unit && !SocketName.IsNone())
+	if (Unit && SocketName.IsNone() == false)
 	{
 		if (UMeshComponent* SocketComp = Unit->FindSocketComponent(SocketName))
 		{
@@ -74,7 +74,7 @@ USceneComponent* UAnimNotifyState_UnitNiagara::ResolveAttachParent(USkeletalMesh
 
 	// 에디터 미리보기 용 
 	// 에디터 미리보기 : 몸 메시 -> 거기 붙은 프리뷰 부착물 순서로 소켓 찾기.
-	if (!SocketName.IsNone())
+	if (SocketName.IsNone() == false)
 	{
 		TArray<USceneComponent*> Children;
 		MeshComp->GetChildrenComponents(/*bIncludeAllDescendants*/ true, Children);
@@ -90,7 +90,7 @@ USceneComponent* UAnimNotifyState_UnitNiagara::ResolveAttachParent(USkeletalMesh
 }
 UFXSystemComponent* UAnimNotifyState_UnitNiagara::FindSpawnedEffect(USkeletalMeshComponent* MeshComp) const
 {
-	if (!MeshComp)
+	if (MeshComp == nullptr)
 	{
 		return nullptr;
 	}

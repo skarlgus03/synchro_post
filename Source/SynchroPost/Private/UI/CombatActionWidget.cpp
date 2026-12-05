@@ -69,13 +69,13 @@ void UCombatActionWidget::HandleEndTurnClicked()
 
 UUserWidget* UCombatActionWidget::ShowFlyout(TSubclassOf<UUserWidget> FlyoutClass)
 {
-	if (!FlyoutSlot || !FlyoutClass)
+	if (FlyoutSlot == nullptr || FlyoutClass == nullptr)
 	{
 		return nullptr;
 	}
 
 	UUserWidget* FlyoutWidget = FlyoutCache.FindRef(FlyoutClass);
-	if (!FlyoutWidget)
+	if (FlyoutWidget == nullptr)
 	{
 		FlyoutWidget = CreateWidget<UUserWidget>(GetWorld(), FlyoutClass);
 		if (FlyoutWidget)
@@ -109,7 +109,7 @@ void UCombatActionWidget::SetPanelState(AUnit* InUnit, ECommandBlockReason InRea
 	const bool bUsable = (InReason == ECommandBlockReason::None);
 	SetVisibility(bUsable ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 
-	if (!bUsable)
+	if (bUsable == false)
 	{
 		ClearFlyout();
 	}

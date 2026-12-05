@@ -7,7 +7,7 @@ void UStep_Wait::Start(const FSkillPresentationContext& InCtx)
 	Ctx = InCtx;
 
 	UWorld* World = GetContextWorld();
-	if (!World || Seconds <= 0.f)
+	if (World == nullptr || Seconds <= 0.f)
 	{
 		Finish();
 		return;

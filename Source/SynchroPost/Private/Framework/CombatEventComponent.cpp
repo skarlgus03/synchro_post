@@ -26,7 +26,7 @@ void UCombatEventComponent::BeginPlay()
 
 void UCombatEventComponent::PushEvent(const FCombatEvent& NewEvent)
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority())
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
 		return;
 	}
@@ -38,7 +38,7 @@ void UCombatEventComponent::MulticastPresentCombatEvent_Implementation(const FCo
 {
 	LocalPresentationQueue.Add(Event);
 
-	if (!bIsProcessing)
+	if (bIsProcessing == false)
 	{
 		ProcessNextQueuedEvent();
 	}
@@ -113,7 +113,7 @@ void UCombatEventComponent::ForceFinishPresentation()
 
 void UCombatEventComponent::NotifyPresentationFinished()
 {
-	if (!bIsProcessing)
+	if (bIsProcessing == false)
 	{
 		return;
 	}
@@ -135,7 +135,7 @@ void UCombatEventComponent::NotifyPresentationFinished()
 
 void UCombatEventComponent::BeginAction()
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority())
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
 		return;
 	}
@@ -144,7 +144,7 @@ void UCombatEventComponent::BeginAction()
 
 void UCombatEventComponent::EndAction()
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority())
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
 		return;
 	}
@@ -172,7 +172,7 @@ void UCombatEventComponent::EndAction()
 
 void UCombatEventComponent::PushReactionEvent(const FCombatEvent& NewEvent)
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority())
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
 		return;
 	}
@@ -189,7 +189,7 @@ void UCombatEventComponent::PushReactionEvent(const FCombatEvent& NewEvent)
 
 void UCombatEventComponent::PushDeathReaction(const FUnitDeathEntry& Entry)
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority())
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
 		return;
 	}

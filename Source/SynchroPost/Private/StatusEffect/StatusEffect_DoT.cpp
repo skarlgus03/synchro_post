@@ -14,7 +14,7 @@ void UStatusEffect_DoT::InitializeDoT(AUnit* InSource, int32 InDamagePerTurn, co
 void UStatusEffect_DoT::OnTurnEnd_Implementation(const FStateTagEntry& Entry)
 {
 	AUnit* OwnerUnit = Cast<AUnit>(OwnerComp->GetOwner());
-	if (!OwnerUnit)
+	if (OwnerUnit == nullptr)
 	{
 		return;
 	}

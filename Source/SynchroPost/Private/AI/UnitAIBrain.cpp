@@ -25,7 +25,7 @@ AUnit* UUnitAIBrain::GetOwnerUnit() const
 void UUnitAIBrain::BeginTurn()
 {
 	UWorld* World = GetWorld();
-	if (!World)
+	if (World == nullptr)
 	{
 		UE_LOG(LogSP, Error, TEXT("[AI] %s: 월드 없음 — 턴 진행 불가"), *GetNameSafe(GetOwnerUnit()));
 		return;
@@ -39,13 +39,13 @@ void UUnitAIBrain::BeginTurn()
 
 void UUnitAIBrain::HandleDeferredExecute()
 {
-	if (!bTurnActive)
+	if (bTurnActive == false)
 	{
 		return;
 	}
 
 	const AUnit* Unit = GetOwnerUnit();
-	if (!Unit || Unit->IsDead())
+	if (Unit == nullptr || Unit->IsDead())
 	{
 		FinishTurn();
 		return;
@@ -62,7 +62,7 @@ void UUnitAIBrain::ExecuteTurn_Implementation()
 
 void UUnitAIBrain::FinishTurn()
 {
-	if (!bTurnActive)
+	if (bTurnActive == false)
 	{
 		return; // 중복 호출
 	}
@@ -71,14 +71,14 @@ void UUnitAIBrain::FinishTurn()
 
 	AUnit* Unit = GetOwnerUnit();
 	UWorld* World = GetWorld();
-	if (!Unit || !World)
+	if (Unit == nullptr || World == nullptr)
 	{
 		return;
 	}
 
 	const ASPGameState* GS = World->GetGameState<ASPGameState>();
 	const UTurnStateComponent* TurnState = GS ? GS->GetTurnStateComponent() : nullptr;
-	if (!TurnState || TurnState->GetCurrentUnit() != Unit)
+	if (TurnState == nullptr || TurnState->GetCurrentUnit() != Unit)
 	{
 		UE_LOG(LogSP, Warning, TEXT("[AI] %s: 이미 내 턴이 아님 — 종료 요청 무시"), *GetNameSafe(Unit));
 		return;

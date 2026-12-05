@@ -24,13 +24,13 @@ void UUnitHealthBarWidget::AnimateToHealth(int32 NewHealth)
 
 void UUnitHealthBarWidget::ShowDamageNumber(int32 Amount, bool bIsCritical, const FGameplayTagContainer& TypeTags)
 {
-	if (!DamageNumberWidgetClass || !DamageNumberContainer)
+	if (DamageNumberWidgetClass == nullptr || DamageNumberContainer == nullptr)
 	{
 		return;
 	}
 
 	UDamageNumberWidget* NewNumber = CreateWidget<UDamageNumberWidget>(this, DamageNumberWidgetClass);
-	if (!NewNumber)
+	if (NewNumber == nullptr)
 	{
 		return;
 	}
@@ -49,7 +49,7 @@ void UUnitHealthBarWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
-	if (!FMath::IsNearlyEqual(DisplayedHealth, TargetHealth) && HealthProgressBar)
+	if (FMath::IsNearlyEqual(DisplayedHealth, TargetHealth) == false && HealthProgressBar)
 	{
 		DisplayedHealth = FMath::FInterpTo(DisplayedHealth, TargetHealth, InDeltaTime, InterpSpeed);
 		HealthProgressBar->SetPercent(DisplayedHealth / MaxHealth);

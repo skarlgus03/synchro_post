@@ -36,11 +36,11 @@ AGridVisualizer::AGridVisualizer()
 
 void AGridVisualizer::PopulateFromGrid()
 {
-	if (!CachedGridManager)
+	if (CachedGridManager == nullptr)
 	{
 		CachedGridManager = GetWorld()->GetSubsystem<UGridManager>();
 	}
-	if (!CachedGridManager)
+	if (CachedGridManager == nullptr)
 	{
 		return;
 	}
@@ -114,11 +114,11 @@ void AGridVisualizer::ApplyPreview(const FGridPreview& Preview)
 	}
 
 	// 칸 효과 홀로그램: 스타일이 있는 효과만 그린다 (Wall 등은 건너뜀). 사라진 효과는 지운다
-	if (!Preview.TileEffectTiles.OrderIndependentCompareEqual(CurrentPreview.TileEffectTiles))
+	if (Preview.TileEffectTiles.OrderIndependentCompareEqual(CurrentPreview.TileEffectTiles) == false)
 	{
 		for (const TPair<FGameplayTag, TArray<FIntPoint>>& Pair : CurrentPreview.TileEffectTiles)
 		{
-			if (!Preview.TileEffectTiles.Contains(Pair.Key))
+			if (Preview.TileEffectTiles.Contains(Pair.Key) == false)
 			{
 				TileOverlay->ClearLayer(Pair.Key);
 			}

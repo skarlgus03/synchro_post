@@ -11,7 +11,7 @@
 // 테스트용: 칸 효과 붙이기/떼기. 서버(리슨 서버) 창에서 실행해야 복제된다
 static void TileEffectCommand(const TArray<FString>& Args, UWorld* World, bool bAdd)
 {
-    if (!World || World->GetNetMode() == NM_Client)
+    if (World == nullptr || World->GetNetMode() == NM_Client)
     {
         UE_LOG(LogSP, Warning, TEXT("[TileEffect] 서버 창에서 실행할 것"));
         return;
@@ -24,7 +24,7 @@ static void TileEffectCommand(const TArray<FString>& Args, UWorld* World, bool b
 
     UGridManager* Grid = World->GetSubsystem<UGridManager>();
     const FGameplayTag Tag = FGameplayTag::RequestGameplayTag(FName(*Args[2]), /*ErrorIfNotFound*/ false);
-    if (!Grid || !Tag.IsValid())
+    if (Grid == nullptr || Tag.IsValid() == false)
     {
         UE_LOG(LogSP, Warning, TEXT("[TileEffect] 그리드 없음 또는 등록되지 않은 태그: %s"), *Args[2]);
         return;
@@ -61,9 +61,9 @@ static FAutoConsoleCommandWithWorldAndArgs GTileEffectRemove(
 
 void UGridManager::LoadGrid(UTileMapDataAsset* StageData)
 {
-    if (!StageData) return;
+    if (StageData == nullptr) return;
     UGridStateComponent* GridState = GetGridStateComponent();
-    if (!GridState) return;
+    if (GridState == nullptr) return;
 
     // 치수 기록과 그리드 생성을 한 곳에서 한다
     GridState->InitializeGrid(StageData->GridWidth, StageData->GridHeight, StageData->TileSize, StageData->GridOrigin);
@@ -103,7 +103,7 @@ void UGridManager::SetUnitAt(const FIntPoint& Coord, AUnit* Unit)
     {
         Unit->SetGridPosition(Coord);
 
-        if (!Unit->OnUnitDied.IsAlreadyBound(this, &UGridManager::HandleUnitDied))
+        if (Unit->OnUnitDied.IsAlreadyBound(this, &UGridManager::HandleUnitDied) == false)
         {
             Unit->OnUnitDied.AddDynamic(this, &UGridManager::HandleUnitDied);
 		}
@@ -178,9 +178,9 @@ TMap<FGameplayTag, TArray<FIntPoint>> UGridManager::GetTileEffectTiles() const
 
 void UGridManager::MoveUnitAt(const FIntPoint& ToCoord, AUnit* Unit)
 {
-    if (!Unit) return;
+    if (Unit == nullptr) return;
     FTileGrid* Grid = GetTileGrid();
-    if (!Grid) return;
+    if (Grid == nullptr) return;
 
     const FIntPoint FromCoord = Unit->GetGridPosition();
 
@@ -196,7 +196,7 @@ void UGridManager::MoveUnitAt(const FIntPoint& ToCoord, AUnit* Unit)
 TArray<FMoveStep> UGridManager::MoveUnitAlongPath(AUnit* Unit, const TArray<FIntPoint>& Path)
 {
     TArray<FMoveStep> Steps;
-    if (!Unit || Path.Num() == 0)
+    if (Unit == nullptr || Path.Num() == 0)
     {
         return Steps;
     }
@@ -232,7 +232,7 @@ TArray<FMoveStep> UGridManager::MoveUnitAlongPath(AUnit* Unit, const TArray<FInt
 
             for (TScriptInterface<ITileTrigger>& Trigger : TriggersHere)
             {
-                if (!Trigger.GetObject())
+                if (Trigger.GetObject() == nullptr)
                 {
                     continue;
                 }
@@ -241,7 +241,7 @@ TArray<FMoveStep> UGridManager::MoveUnitAlongPath(AUnit* Unit, const TArray<FInt
 
                 if (Result.Target.IsValid())
                 {
-                    if (!bAnyTriggered)
+                    if (bAnyTriggered == false)
                     {
                         // 트리거 칸에서 끊는다 — 곡선 끝점이 트리거 칸 중심에 맞도록
                         FlushSegment(Coord);
@@ -262,7 +262,7 @@ TArray<FMoveStep> UGridManager::MoveUnitAlongPath(AUnit* Unit, const TArray<FInt
         if (bAnyTriggered)
         {
             UGridMoveComponent* MoveComp = Unit->GetGridMoveComponent();
-            if (MoveComp && !MoveComp->CanMove())
+            if (MoveComp && MoveComp->CanMove() == false)
             {
                 MoveUnitAt(Coord, Unit);
                 return Steps;
@@ -295,7 +295,7 @@ void UGridManager::RemoveTileTrigger(const FIntPoint& Coord, TScriptInterface<IT
 FIntPoint UGridManager::WorldLocationToCoord(const FVector& WorldLocation) const
 {
     FTileGrid* Grid = GetTileGrid();
-    if (!Grid || !Grid->IsInitialized())
+    if (Grid == nullptr || Grid->IsInitialized() == false)
     {
         UE_LOG(LogSP, Error, TEXT("[Grid] 초기화되지 않은 그리드에 좌표 변환 시도"));
 		return FIntPoint::ZeroValue;
@@ -306,7 +306,7 @@ FIntPoint UGridManager::WorldLocationToCoord(const FVector& WorldLocation) const
 
 void UGridManager::HandleUnitDied(AUnit* Unit)
 {
-    if (!Unit)
+    if (Unit == nullptr)
     {
         return;
     }
@@ -318,7 +318,7 @@ TArray<FIntPoint> UGridManager::GetTilesOfType(ETileType Type) const
 {
     TArray<FIntPoint> Result;
     FTileGrid* Grid = GetTileGrid();
-    if (!Grid) return Result;
+    if (Grid == nullptr) return Result;
 
     for (const FTile& Tile : Grid->Entries)
     {
@@ -360,7 +360,7 @@ FGridReachability UGridManager::GetReachableTiles(const FIntPoint& Start, int32 
                 continue;
             }
 
-            if (!IsWalkable(Next) || GetUnitAt(Next) != nullptr)
+            if (IsWalkable(Next) == false || GetUnitAt(Next) != nullptr)
             {
                 continue;
             }
@@ -377,7 +377,7 @@ TArray<FIntPoint> UGridManager::FindPath(const FIntPoint& Start, const FIntPoint
 {
     TArray<FIntPoint> Path;
 
-    if (!IsWalkable(Destination) || GetUnitAt(Destination) != nullptr)
+    if (IsWalkable(Destination) == false || GetUnitAt(Destination) != nullptr)
     {
         return Path; // 목적지 자체가 막혀있음
     }
@@ -460,7 +460,7 @@ TArray<FIntPoint> UGridManager::FindPath(const FIntPoint& Start, const FIntPoint
             const FIntPoint Next = Current + Dir;
 
             // 이미 탐색했거나, 못가는 타일이면 건너뜀.
-            if (ClosedSet.Contains(Next) || !IsWalkable(Next))
+            if (ClosedSet.Contains(Next) || IsWalkable(Next) == false)
             {
                 continue;
             }
@@ -468,7 +468,7 @@ TArray<FIntPoint> UGridManager::FindPath(const FIntPoint& Start, const FIntPoint
             const int32 TentativeG = CurrentG + 1;
 
 			// 만약 이웃 노드가 GScore에 없거나(안 가본 곳), 더 짧은 경로를 찾았으면 업데이트
-            if (!GScore.Contains(Next) || TentativeG < GScore[Next])
+            if (GScore.Contains(Next) == false || TentativeG < GScore[Next])
             {
                 GScore.Add(Next, TentativeG);
                 CameFrom.Add(Next, Current);
@@ -488,15 +488,15 @@ FVector UGridManager::GetTileWorldLocation(const FIntPoint& Coord) const
 
 FTileGrid* UGridManager::GetTileGrid() const
 {
-    if (!GetWorld()) return nullptr;
+    if (GetWorld() == nullptr) return nullptr;
     ASPGameState* GS = GetWorld()->GetGameState<ASPGameState>();
-    if (!GS || !GS->GetGridStateComponent()) return nullptr;
+    if (GS == nullptr || GS->GetGridStateComponent() == nullptr) return nullptr;
     return &GS->GetGridStateComponent()->GetTileGridMutable();
 }
 
 UGridStateComponent* UGridManager::GetGridStateComponent() const
 {
-    if (!GetWorld()) return nullptr;
+    if (GetWorld() == nullptr) return nullptr;
     ASPGameState* GS = GetWorld()->GetGameState<ASPGameState>();
     return GS ? GS->GetGridStateComponent() : nullptr;
 }
@@ -505,7 +505,7 @@ float UGridManager::GetTileSize() const
 {
     const FTileGrid* Grid = GetTileGrid();
 
-    if (!Grid || !Grid->IsInitialized())
+    if (Grid == nullptr || Grid->IsInitialized() == false)
     {
         UE_LOG(LogSP, Error, TEXT("[Grid] 초기화되지 않은 그리드에 타일 크기 조회 시도"));
         return 0.0f;
@@ -520,7 +520,7 @@ TArray<FIntPoint> UGridManager::GetObstacleTiles() const
     for (const FTile& Tile : GetAllTiles())
     {
 		const bool bWall = Tile.HasEffectTag(SPTags::Tile::Effect::Wall);
-        const bool bObstacleActor = Tile.OccupyingActor && !Tile.OccupyingActor->IsA<AUnit>();
+        const bool bObstacleActor = Tile.OccupyingActor && Tile.OccupyingActor->IsA<AUnit>() == false;
         if (bWall || bObstacleActor)
         {
             Result.Add(Tile.Coordinate);

@@ -10,13 +10,13 @@
 
 TArray<FIntPoint> UMoveActionMode::GetRangeTiles() const
 {
-	if (!ActingUnit || !ActingUnit->GetGridMoveComponent())
+	if (ActingUnit == nullptr || ActingUnit->GetGridMoveComponent() == nullptr)
 	{
 		return {};
 	}
 
 	UGridManager* GridManager = ActingUnit->GetWorld()->GetSubsystem<UGridManager>();
-	if (!GridManager)
+	if (GridManager == nullptr)
 	{
 		return {};
 	}
@@ -38,13 +38,13 @@ bool UMoveActionMode::IsValidTarget(const FIntPoint& HoveredCoord) const
 
 TArray<FIntPoint> UMoveActionMode::ComputeRelatedTiles(const FIntPoint& HoveredCoord) const
 {
-	if(!ActingUnit || !ActingUnit->GetGridMoveComponent())
+	if(ActingUnit == nullptr || ActingUnit->GetGridMoveComponent() == nullptr)
 	{
 		return {};
 	}
 
 	UGridManager* GridManager = ActingUnit->GetWorld()->GetSubsystem<UGridManager>();
-	if (!GridManager)
+	if (GridManager == nullptr)
 	{
 		return {};
 	}
@@ -57,7 +57,7 @@ TArray<FIntPoint> UMoveActionMode::ComputeRelatedTiles(const FIntPoint& HoveredC
 
 void UMoveActionMode::ConfirmAction(const FIntPoint& HoveredCoord) const
 {
-	if (!ActingUnit || !OwningController)
+	if (ActingUnit == nullptr || OwningController == nullptr)
 	{
 		UE_LOG(LogSP, Error, TEXT("[Move] ConfirmAction 실패 - Unit 또는 Controller 없음"));
 		return;
@@ -68,7 +68,7 @@ void UMoveActionMode::ConfirmAction(const FIntPoint& HoveredCoord) const
 
 TArray<FIntPoint> USkillActionMode::GetRangeTiles() const
 {
-	if (!ActingUnit || !ActingUnit->GetSkillComponent())
+	if (ActingUnit == nullptr || ActingUnit->GetSkillComponent() == nullptr)
 	{
 		return {};
 	}
@@ -78,7 +78,7 @@ TArray<FIntPoint> USkillActionMode::GetRangeTiles() const
 
 bool USkillActionMode::IsValidTarget(const FIntPoint& HoveredCoord) const
 {
-	if (!ActingUnit || !ActingUnit->GetSkillComponent())
+	if (ActingUnit == nullptr || ActingUnit->GetSkillComponent() == nullptr)
 	{
 		return false;
 	}
@@ -88,7 +88,7 @@ bool USkillActionMode::IsValidTarget(const FIntPoint& HoveredCoord) const
 
 TArray<FIntPoint> USkillActionMode::ComputeRelatedTiles(const FIntPoint& HoveredCoord) const
 {
-	if (!ActingUnit || !ActingUnit->GetSkillComponent())
+	if (ActingUnit == nullptr || ActingUnit->GetSkillComponent() == nullptr)
 	{
 		return {};
 	}
@@ -99,7 +99,7 @@ TArray<FIntPoint> USkillActionMode::ComputeRelatedTiles(const FIntPoint& Hovered
 
 void USkillActionMode::ConfirmAction(const FIntPoint& HoveredCoord) const
 {
-	if (!ActingUnit || !OwningController)
+	if (ActingUnit == nullptr || OwningController == nullptr)
 	{
 		UE_LOG(LogSP, Error, TEXT("[Skill] ConfirmAction 실패 - Unit 또는 Controller 없음"));
 		return;
@@ -114,7 +114,7 @@ void USkillActionMode::ConfirmAction(const FIntPoint& HoveredCoord) const
 
 bool USkillActionMode::RequiresMultipleSelections() const
 {
-	if (!ActingUnit || !ActingUnit->GetSkillComponent())
+	if (ActingUnit == nullptr || ActingUnit->GetSkillComponent() == nullptr)
 	{
 		return false;
 	}
@@ -125,7 +125,7 @@ bool USkillActionMode::RegisterSelection(const FIntPoint& SelectedCoord)
 {
 	SelectedTiles.AddUnique(SelectedCoord);
 
-	if (!ActingUnit || !ActingUnit->GetSkillComponent())
+	if (ActingUnit == nullptr || ActingUnit->GetSkillComponent() == nullptr)
 	{
 		return false;
 	}
@@ -155,7 +155,7 @@ void UGridActionMode::BuildPreview(const FIntPoint& HoverCoord, FGridPreview& Ou
 
 const TArray<FIntPoint>& UGridActionMode::GetCachedRangeTiles() const
 {
-	if (!CachedRangeTiles.IsSet())
+	if (CachedRangeTiles.IsSet() == false)
 	{
 		CachedRangeTiles = GetRangeTiles();
 	}
@@ -165,7 +165,7 @@ const TArray<FIntPoint>& UGridActionMode::GetCachedRangeTiles() const
 void UMoveActionMode::BuildPreview(const FIntPoint& HoverCoord, FGridPreview& Out) const
 {
 	Super::BuildPreview(HoverCoord, Out);   // Range/Target 판정은 자기 칸 없이
-	if (!ActingUnit)
+	if (ActingUnit == nullptr)
 	{
 		return;
 	}

@@ -85,12 +85,12 @@ bool UStateComponent::ApplyStatusEffect(const UStatusEffectDataAsset* Effect, in
 		return false;
 	}
 
-	if (!Effect)
+	if (Effect == nullptr)
 	{
 		UE_LOG(LogSP, Error, TEXT("[State] ApplyStatusEffect - Effect가 null"));
 		return false;
 	}
-	if (!Effect->Logic)
+	if (Effect->Logic == nullptr)
 	{
 		UE_LOG(LogSP, Error, TEXT("[State] %s의 Logic이 비어 있음"), *GetNameSafe(Effect));
 		return false;
@@ -139,7 +139,7 @@ void UStateComponent::RemoveStatusEffect(FStateTagEntry Entry)
 		return;
 	}
 
-	if (!Entry.EffectInstance)
+	if (Entry.EffectInstance == nullptr)
 	{
 		ensure(false);
 		return;

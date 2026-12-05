@@ -42,7 +42,7 @@ void AGridObstacle::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 
 void AGridObstacle::InitializeObstacle(const FObstacleSpawnInfo& Info)
 {
-	if (!Info.ObstacleData)
+	if (Info.ObstacleData == nullptr)
 	{
 		UE_LOG(LogTemp, Error, TEXT("[%s] ObstacleData is NULL in InitializeObstacle!"), *GetName());
 		return;
@@ -60,7 +60,7 @@ void AGridObstacle::InitializeObstacle(const FObstacleSpawnInfo& Info)
 
 FSPHealthActionData  AGridObstacle::ApplyHealthChange_Implementation(const FSPHealthActionData& ActionData)
 {
-	if (!HasAuthority() || bIsDestroyed)
+	if (HasAuthority() == false || bIsDestroyed)
 	{
 		return FSPHealthActionData();
 	}
@@ -94,7 +94,7 @@ FSPHealthActionData  AGridObstacle::ApplyHealthChange_Implementation(const FSPHe
 
 	CurrentHealth = FMath::Clamp(CurrentHealth + (bIsHeal ? Result.Amount : -Result.Amount), 0, MaxHealth);
 
-	if (CurrentHealth <= 0 && !bIsDestroyed)
+	if (CurrentHealth <= 0 && bIsDestroyed == false)
 	{
 		bIsDestroyed = true;
 		if (UGridManager* GridManager = GetWorld()->GetSubsystem<UGridManager>())
@@ -152,7 +152,7 @@ void AGridObstacle::OnRep_SpawnInfo()
 void AGridObstacle::ApplyVisuals()
 {
 	const UObstacleDataAsset* Data = SpawnInfo.ObstacleData;
-	if (!Data)
+	if (Data == nullptr)
 	{
 		UE_LOG(LogSP, Error, TEXT("[%s] ApplyVisuals : ObstacleData is NULL!"), *GetName());
 		return;
@@ -174,7 +174,7 @@ void AGridObstacle::ApplyVisuals()
 void AGridObstacle::RefreshHealthBar()
 {
 	const UObstacleDataAsset* Data = SpawnInfo.ObstacleData;
-	if (!Data || !HealthBarWidgetComponent)
+	if (Data == nullptr || HealthBarWidgetComponent == nullptr)
 	{
 		return;
 	}

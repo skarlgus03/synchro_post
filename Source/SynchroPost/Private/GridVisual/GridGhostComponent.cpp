@@ -19,7 +19,7 @@ UGridGhostComponent::UGridGhostComponent(const FObjectInitializer& ObjectInitial
 void UGridGhostComponent::ShowGhost(AUnit* Unit, const FIntPoint& Coord, const FIntPoint& FacingFrom)
 {
 	USkeletalMeshComponent* SourceMesh = Unit ? Unit->GetMesh() : nullptr;
-	if (!SourceMesh || !SourceMesh->GetSkeletalMeshAsset())
+	if (SourceMesh == nullptr || SourceMesh->GetSkeletalMeshAsset() == nullptr)
 	{
 		HideGhost();
 		return;

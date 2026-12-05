@@ -10,7 +10,7 @@ void UTurnManager::StartCombat(const TArray<AUnit*>& InParticipants)
 {
 	bCombatEndCheckPending = false;
 
-	if (!ActionFinishedHandle.IsValid())
+	if (ActionFinishedHandle.IsValid() == false)
 	{
 		if (UCombatEventComponent* EventComp = GetCombatEventComponent())
 		{
@@ -43,7 +43,7 @@ void UTurnManager::StartCombat(const TArray<AUnit*>& InParticipants)
 void UTurnManager::EndCurrentUnitTurn()
 {
 	UTurnStateComponent* TurnState = GetTurnStateComponent();
-	if (!TurnState || !TurnState->GetCurrentUnit())
+	if (TurnState == nullptr || TurnState->GetCurrentUnit() == nullptr)
 	{
 		return;
 	}
@@ -66,7 +66,7 @@ void UTurnManager::EndCombat(ECombatResult Result)
 
 void UTurnManager::StartUnitTurn(AUnit* Unit)
 {
-	if (!Unit)
+	if (Unit == nullptr)
 	{
 		return;
 	}
@@ -81,7 +81,7 @@ void UTurnManager::StartUnitTurn(AUnit* Unit)
 
 void UTurnManager::CheckCombatEndCondition()
 {
-	if (!bCombatActive)
+	if (bCombatActive == false)
 	{
 		UE_LOG(LogTemp, Log, TEXT("CheckCombatEndCondition: bCombatActive=false라서 스킵"));
 		return;
@@ -91,7 +91,7 @@ void UTurnManager::CheckCombatEndCondition()
 
 	for (AUnit* Unit : Participants)
 	{
-		if (!Unit || Unit->IsDead())
+		if (Unit == nullptr || Unit->IsDead())
 		{
 			continue;
 		}
@@ -105,11 +105,11 @@ void UTurnManager::CheckCombatEndCondition()
 		}
 	}
 
-	if (bAnyPlayerAlive && !bAnyEnemyAlive)
+	if (bAnyPlayerAlive && bAnyEnemyAlive == false)
 	{
 		EndCombat(ECombatResult::Victory);
 	}
-	else if (bAnyEnemyAlive && !bAnyPlayerAlive)
+	else if (bAnyEnemyAlive && bAnyPlayerAlive == false)
 	{
 		EndCombat(ECombatResult::Defeat);
 	}
@@ -117,13 +117,13 @@ void UTurnManager::CheckCombatEndCondition()
 
 void UTurnManager::HandleUnitRevived(AUnit* Unit)
 {
-	if (!Unit || ActedThisRound.Contains(Unit))
+	if (Unit == nullptr || ActedThisRound.Contains(Unit))
 	{
 		return;
 	}
 	
 	UTurnStateComponent* TurnState = GetTurnStateComponent();
-	if (!TurnState)
+	if (TurnState == nullptr)
 	{
 		return;
 	}
@@ -159,7 +159,7 @@ void UTurnManager::HandleUnitDied(AUnit* Unit)
 void UTurnManager::BeginRound()
 {
 	UTurnStateComponent* TurnState = GetTurnStateComponent();
-	if (!TurnState) return;
+	if (TurnState == nullptr) return;
 
 	TurnState->SetCurrentRound(TurnState->GetCurrentRound() + 1);
 
@@ -209,13 +209,13 @@ void UTurnManager::EndRound()
 
 void UTurnManager::AdvanceToNextUnit()
 {
-	if (!bCombatActive)
+	if (bCombatActive == false)
 	{
 		return;
 	}
 
 	UTurnStateComponent* TurnState = GetTurnStateComponent();
-	if (!TurnState)
+	if (TurnState == nullptr)
 	{
 		return;
 	}
@@ -223,7 +223,7 @@ void UTurnManager::AdvanceToNextUnit()
 	TArray<TObjectPtr<AUnit>> PendingQueue = TurnState->GetPendingQueue();
 
 	// 남은 유닛이 있지만, 유효하지 않은 유닛이면 제거함.
-	while (PendingQueue.Num() > 0 && !IsValidParticipant(PendingQueue[0]))
+	while (PendingQueue.Num() > 0 && IsValidParticipant(PendingQueue[0]) == false)
 	{
 		PendingQueue.RemoveAt(0);
 	}
@@ -245,12 +245,12 @@ void UTurnManager::AdvanceToNextUnit()
 
 bool UTurnManager::IsValidParticipant(AUnit* Unit) const
 {
-	return Unit != nullptr && !Unit->IsDead();
+	return Unit != nullptr && Unit->IsDead() == false;
 }
 
 UTurnStateComponent* UTurnManager::GetTurnStateComponent() const
 {
-	if (!GetWorld())
+	if (GetWorld() == nullptr)
 	{
 		return nullptr;
 	}
@@ -285,7 +285,7 @@ UCombatEventComponent* UTurnManager::GetCombatEventComponent() const
 
 void UTurnManager::HandleActionFinished()
 {
-	if (!bCombatEndCheckPending)
+	if (bCombatEndCheckPending == false)
 	{
 		return;
 	}

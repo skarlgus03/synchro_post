@@ -13,7 +13,7 @@ void UStep_LaunchProjectiles::Start(const FSkillPresentationContext& InCtx)
 
 	// 캐스터와 투사체 클래스가 없으면 발사할 수 없다. (발사 실패로 간주)
 	UWorld* World = GetContextWorld();
-	if (!World || !Ctx.Caster.IsValid() || !ProjectileClass)
+	if (World == nullptr || Ctx.Caster.IsValid() == false || ProjectileClass == nullptr)
 	{
 		UE_LOG(LogSP, Verbose, TEXT("[SP] 투사체 발사: 캐스터 또는 투사체 클래스 없음"));
 		Finish();
@@ -47,7 +47,7 @@ void UStep_LaunchProjectiles::Start(const FSkillPresentationContext& InCtx)
 			IntervalBetweenShots * i, false);
 	}
 
-	if (!bWaitForAllArrivals)
+	if (bWaitForAllArrivals == false)
 	{
 		Finish();
 	}
@@ -56,7 +56,7 @@ void UStep_LaunchProjectiles::Start(const FSkillPresentationContext& InCtx)
 void UStep_LaunchProjectiles::LaunchOne(int32 Index)
 {
 	// Index가 유효하지 않으면 발사할 수 없다. (발사 실패로 간주)
-	if (!MyTargets.IsValidIndex(Index))
+	if (MyTargets.IsValidIndex(Index) == false)
 	{
 		return;
 	}
@@ -66,7 +66,7 @@ void UStep_LaunchProjectiles::LaunchOne(int32 Index)
 	UGridManager* GridManager = World ? World->GetSubsystem<UGridManager>() : nullptr;
 
 	// 발사 실패해도 결과는 표시하고 카운트를 깎는다. 안 그러면 대본이 멈춘다.
-	if (!Caster || !World || !GridManager)
+	if (Caster == nullptr || World == nullptr || GridManager == nullptr)
 	{
 		UE_LOG(LogSP, Warning, TEXT("[SP] 투사체 발사 실패 - 즉시 결과 표시로 대체"));
 		HandleArrival(MyTargets[Index]);
@@ -95,7 +95,7 @@ void UStep_LaunchProjectiles::LaunchOne(int32 Index)
 	AProjectileActor* Projectile = World->SpawnActor<AProjectileActor>(
 		ProjectileClass, SpawnLocation, (Destination - SpawnLocation).Rotation(), SpawnParams);
 
-	if (!Projectile)
+	if (Projectile == nullptr)
 	{
 		HandleArrival(MyTargets[Index]);
 		return;

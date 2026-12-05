@@ -36,12 +36,12 @@ bool USkillEffect::PassesConditions(const FSkillEffectContext& Ctx, const AActor
 {
 	for (const USkillCondition* Condition : Conditions)
 	{
-		if (!Condition)
+		if (Condition == nullptr)
 		{
 			UE_LOG(LogSP, Warning, TEXT("[Effect] %s : Condition is null!"), *GetName());
 			continue;
 		}
-		if (!Condition->Check(Ctx, Target))
+		if (Condition->Check(Ctx, Target) == false)
 		{
 			return false;
 		}

@@ -12,7 +12,7 @@ void UStep_SpawnEffect::Start(const FSkillPresentationContext& InCtx)
 	UWorld* World = GetContextWorld();
 	UNiagaraSystem* System = Effect.LoadSynchronous();
 
-	if (!World || !System || Ctx.Payload.Targets.IsEmpty())
+	if (World == nullptr || System == nullptr || Ctx.Payload.Targets.IsEmpty())
 	{
 		UE_LOG(LogSP, Warning, TEXT("[SP] 이펙트 스폰: 이펙트 또는 타겟 없음"));
 		Finish();

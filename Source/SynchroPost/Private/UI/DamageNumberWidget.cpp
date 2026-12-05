@@ -5,7 +5,7 @@
 
 void UDamageNumberWidget::SetupDamageNumber(int32 Amount, bool bIsCritical, const FGameplayTagContainer TypeTags)
 {
-	if (!AmountText)
+	if (AmountText == nullptr)
 	{
 		return;
 	}

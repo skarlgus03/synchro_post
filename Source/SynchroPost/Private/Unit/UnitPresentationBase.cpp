@@ -4,7 +4,7 @@
 
 void UUnitPresentationBase::PresentDeath_Implementation(AUnit* Owner)
 {
-	if (!Owner) { return; }
+	if (Owner == nullptr) { return; }
 
 	Owner->SetActorHiddenInGame(true);
 	Owner->SetActorEnableCollision(false);
@@ -13,7 +13,7 @@ void UUnitPresentationBase::PresentDeath_Implementation(AUnit* Owner)
 
 void UUnitPresentationBase::PresentRevive_Implementation(AUnit* Owner)
 {
-	if (!Owner) { return; }
+	if (Owner == nullptr) { return; }
 
 	Owner->SetActorHiddenInGame(false);
 	Owner->SetActorEnableCollision(true);
@@ -22,7 +22,7 @@ void UUnitPresentationBase::PresentRevive_Implementation(AUnit* Owner)
 
 void UUnitPresentationBase::PresentMoveSegment_Implementation(AUnit* Owner, const TArray<FIntPoint>& Waypoints)
 {
-	if (!Owner)
+	if (Owner == nullptr)
 	{
 		return;
 	}

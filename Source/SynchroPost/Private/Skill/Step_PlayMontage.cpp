@@ -8,7 +8,7 @@ void UStep_PlayMontage::Start(const FSkillPresentationContext& InCtx)
 	Ctx = InCtx;
 
 	AUnit* Caster = Ctx.Caster.Get();
-	if (!Caster || !Montage)
+	if (Caster == nullptr || Montage == nullptr)
 	{
 		Finish();
 		return;
@@ -16,7 +16,7 @@ void UStep_PlayMontage::Start(const FSkillPresentationContext& InCtx)
 
 	USkeletalMeshComponent* MeshComp = Caster->FindComponentByClass<USkeletalMeshComponent>();
 	UAnimInstance* AnimInst = MeshComp ? MeshComp->GetAnimInstance() : nullptr;
-	if (!AnimInst)
+	if (AnimInst == nullptr)
 	{
 		Finish();
 		return;
@@ -30,7 +30,7 @@ void UStep_PlayMontage::Start(const FSkillPresentationContext& InCtx)
 		return;
 	}
 
-	if (!StartSection.IsNone())
+	if (StartSection.IsNone() == false)
 	{
 		AnimInst->Montage_JumpToSection(StartSection, Montage);
 	}
@@ -53,7 +53,7 @@ void UStep_PlayMontage::Start(const FSkillPresentationContext& InCtx)
 	if (EndCondition == ESkillStepMontageEnd::CueReceived)
 	{
 		USkillComponent* SkillComp = Ctx.OwnerComp.Get();
-		if (!SkillComp || !WaitCueTag.IsValid())
+		if (SkillComp == nullptr || WaitCueTag.IsValid() == false)
 		{
 			UE_LOG(LogSP, Warning, TEXT("[SP] PlayMontage: 큐 대기 불가 - 몽타주 종료로 대체"));
 			return;   // 백스톱(몽타주 종료)에 맡긴다
@@ -85,7 +85,7 @@ void UStep_PlayMontage::HandleMontageEnded(UAnimMontage* EndedMontage, bool bInt
 
 void UStep_PlayMontage::HandleSkillCue(FGameplayTag CueTag)
 {
-	if (!CueTag.MatchesTag(WaitCueTag)) { return; }
+	if (CueTag.MatchesTag(WaitCueTag) == false) { return; }
 
 	UE_LOG(LogSP, Verbose, TEXT("[SP] 큐 수신: %s"), *CueTag.ToString());
 	UnbindAll();

@@ -35,14 +35,14 @@ void UUnitHealthBarComponent::Refresh(const FHealthBarSettings& InSettings, cons
 
 	// (2) 위젯 클래스
 	TSubclassOf<UUnitHealthBarWidget> WidgetClassToUse = Settings.WidgetClass;
-	if (!WidgetClassToUse)
+	if (WidgetClassToUse == nullptr)
 	{
 		if (const USynchroPostSettings* ProjectSettings = GetDefault<USynchroPostSettings>())
 		{
 			WidgetClassToUse = ProjectSettings->DefaultHealthBarWidgetClass;
 		}
 	}
-	if (!WidgetClassToUse)
+	if (WidgetClassToUse == nullptr)
 	{
 		WidgetClassToUse = UUnitHealthBarWidget::StaticClass();
 	}
@@ -55,7 +55,7 @@ void UUnitHealthBarComponent::Refresh(const FHealthBarSettings& InSettings, cons
 
 	// 초기값
 	UUnitHealthBarWidget* BarWidget = GetBarWidget();
-	if (!BarWidget)
+	if (BarWidget == nullptr)
 	{
 		// 클라에서 OnRep_UnitData가 위젯 생성보다 먼저 오는 경우.
 		// AUnit::BeginPlay에서 다시 호출되므로 여기선 숨긴 채 반환한다.
@@ -73,7 +73,7 @@ void UUnitHealthBarComponent::NotifyHealthPresented(int32 DisplayAmount, int32 N
 	bool bIsCritical, const FGameplayTagContainer& TypeTags)
 {
 	UUnitHealthBarWidget* BarWidget = GetBarWidget();
-	if (!BarWidget)
+	if (BarWidget == nullptr)
 	{
 		return;
 	}
@@ -169,7 +169,7 @@ void UUnitHealthBarComponent::UpdateVisibility()
 	case EHealthBarDisplay::WhenDamaged:
 		if (const UUnitHealthBarWidget* BarWidget = GetBarWidget())
 		{
-			bIdleVisible = !BarWidget->IsAtFullHealth();
+			bIdleVisible = BarWidget->IsAtFullHealth() == false;
 		}
 		break;
 
@@ -189,7 +189,7 @@ FVector UUnitHealthBarComponent::CalculateAnchor() const
 	const FVector Fallback(0.0f, 0.0f, FallbackHeight);
 
 	const UMeshComponent* Mesh = HeightSource.Get();
-	if (!Mesh || !bHasSettings)
+	if (Mesh == nullptr || bHasSettings == false)
 	{
 		return Fallback;
 	}
@@ -197,7 +197,7 @@ FVector UUnitHealthBarComponent::CalculateAnchor() const
 	const FVector Lift(0.0f, 0.0f, Settings.ZOffset);
 
 	// 1순위: 지정한 본/소켓 위치 그대로
-	if (!Settings.Socket.IsNone())
+	if (Settings.Socket.IsNone() == false)
 	{
 		if (Mesh->DoesSocketExist(Settings.Socket))
 		{
@@ -229,7 +229,7 @@ FVector UUnitHealthBarComponent::CalculateAnchor() const
 		}
 	}
 
-	if (!bFound)
+	if (bFound == false)
 	{
 		return Fallback;
 	}

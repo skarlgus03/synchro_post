@@ -19,14 +19,14 @@ void UGridTileOverlayComponent::SetLayer(const FGameplayTag& Tag, const TArray<F
 	}
 
 	const UGridManager* Grid = GetWorld() ? GetWorld()->GetSubsystem<UGridManager>() : nullptr;
-	if (!Grid || Grid->GetTileSize() <= 0.f)
+	if (Grid == nullptr || Grid->GetTileSize() <= 0.f)
 	{
 		UE_LOG(LogSP, Warning, TEXT("[TileOverlay] SetLayer %s : invalid grid"), *Tag.ToString());
 		return;
 	}
 
 	UInstancedStaticMeshComponent* Layer = GetOrCreateLayer(Tag);
-	if (!Layer)
+	if (Layer == nullptr)
 	{
 		return;
 	}
@@ -80,7 +80,7 @@ UInstancedStaticMeshComponent* UGridTileOverlayComponent::GetOrCreateLayer(const
 	}
 
 	const FTileOverlayStyle* Style = Styles.Find(Tag);
-	if (!Style || !Style->Mesh)
+	if (Style == nullptr || Style->Mesh == nullptr)
 	{
 		UE_LOG(LogSP, Warning, TEXT("[TileOverlay] %s : 스타일 또는 메시가 없음"), *Tag.ToString());
 		return nullptr;

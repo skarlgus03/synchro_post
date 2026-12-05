@@ -55,7 +55,7 @@ namespace GridMath
 		const int32 Sy = (Dy > 0) ? 1 : -1;
 
 		FIntPoint P = A;
-		if (!Allowed.Contains(P))
+		if (Allowed.Contains(P) == false)
 		{
 			return false;
 		}
@@ -76,7 +76,7 @@ namespace GridMath
 				const bool bPass = (bPathX && bPathY)
 					|| (bPathX && IsOpenTile(SideY))
 					|| (bPathY && IsOpenTile(SideX));
-				if (!bPass)
+				if (bPass == false)
 				{
 					return false;
 				}
@@ -91,7 +91,7 @@ namespace GridMath
 				P.Y += Sy; ++Iy;
 			}
 
-			if (!Allowed.Contains(P))
+			if (Allowed.Contains(P) == false)
 			{
 				return false;
 			}
@@ -164,7 +164,7 @@ namespace GridMath
 			const FIntPoint D2 = Points[i + 1] - Points[i];
 			const bool bSameLine = (D1.X * D2.Y - D1.Y * D2.X) == 0   // 평행
 				&& (D1.X * D2.X + D1.Y * D2.Y) > 0;   // 같은 방향
-			if (!bSameLine)
+			if (bSameLine == false)
 			{
 				Out.Add(Points[i]);
 			}

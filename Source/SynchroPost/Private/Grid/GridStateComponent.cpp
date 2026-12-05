@@ -33,7 +33,7 @@ void UGridStateComponent::OnRep_TileGrid()
 
 void UGridStateComponent::InitializeGrid(int32 Width, int32 Height, float TileSize, const FVector& Origin)
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority())
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
 		UE_LOG(LogSP, Warning, TEXT("[Grid] InitializeGrid는 서버 전용이다."));
 		return;
@@ -59,7 +59,7 @@ void UGridStateComponent::OnRep_GridDimensions()
 void UGridStateComponent::TryBroadcastGridUpdated()
 {
 	
-	if (!TileGrid.IsInitialized())
+	if (TileGrid.IsInitialized() == false)
 	{
 		return;   // 치수나 항목이 아직 덜 왔다. 이 상태로 알리면 받는 쪽이 빈 그리드를 본다
 	}

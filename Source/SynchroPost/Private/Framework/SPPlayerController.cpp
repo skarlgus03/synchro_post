@@ -89,7 +89,7 @@ void ASPPlayerController::HandlePrimaryClick()
 
 void ASPPlayerController::SelectTarget(AActor* NewSelected)
 {
-	if (NewSelected && !NewSelected->Implements<USelectable>())
+	if (NewSelected && NewSelected->Implements<USelectable>() == false)
 	{
 		NewSelected = nullptr;
 	}
@@ -166,16 +166,16 @@ void ASPPlayerController::ConfirmAction()
 {
 	UE_LOG(LogTemp, Warning, TEXT("ConfirmAction 호출됨 Coord = %s"), *LastHoveredCoord.ToString());
 
-	if (!ActiveActionMode)
+	if (ActiveActionMode == nullptr)
 	{
 		return;
 	}
-	if (!ActiveActionMode->IsValidTarget(LastHoveredCoord))
+	if (ActiveActionMode->IsValidTarget(LastHoveredCoord) == false)
 	{
 		return;
 	}
 	const bool bSelectionComplete = ActiveActionMode->RegisterSelection(LastHoveredCoord);
-	if (!bSelectionComplete)
+	if (bSelectionComplete == false)
 	{
 		return;
 	}
@@ -206,10 +206,10 @@ AUnit* ASPPlayerController::GetPanelUnit() const
 ECommandBlockReason ASPPlayerController::GetCommandBlockReason(const AUnit* Unit) const
 {
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
-	if (!RunProgress || RunProgress->GetRunPhase() != ERunPhase::Combat) return ECommandBlockReason::NotInCombat;
+	if (RunProgress == nullptr || RunProgress->GetRunPhase() != ERunPhase::Combat) return ECommandBlockReason::NotInCombat;
 
-	if (!Unit) return ECommandBlockReason::NoUnit;
-	if (!Unit->IsControlledBy(PlayerState)) return ECommandBlockReason::NotMyUnit;
+	if (Unit == nullptr) return ECommandBlockReason::NoUnit;
+	if (Unit->IsControlledBy(PlayerState) == false) return ECommandBlockReason::NotMyUnit;
 	if (GetActingUnit() != Unit) return ECommandBlockReason::NotThisUnitsTurn;
 	return ECommandBlockReason::None;
 }
@@ -233,7 +233,7 @@ ECommandBlockReason ASPPlayerController::GetPanelBlockReason() const
 
 void ASPPlayerController::Server_RequestMove_Implementation(AUnit* Unit, const FIntPoint& Destination)
 {
-	if (!CanCommandUnit(Unit))
+	if (CanCommandUnit(Unit) == false)
 	{
 		return;
 	}
@@ -245,7 +245,7 @@ void ASPPlayerController::Server_RequestMove_Implementation(AUnit* Unit, const F
 
 void ASPPlayerController::Server_ExecuteSkill_Implementation(AUnit* Unit, const FGameplayTag& SkillSlotTag, const FSkillTargetData& Target)
 {
-	if (!CanCommandUnit(Unit))
+	if (CanCommandUnit(Unit) == false)
 	{
 		return;
 	}
@@ -258,7 +258,7 @@ void ASPPlayerController::Server_ExecuteSkill_Implementation(AUnit* Unit, const 
 
 void ASPPlayerController::Server_RequestEndTurn_Implementation()
 {
-	if (!CanCommandUnit(GetActingUnit())) 
+	if (CanCommandUnit(GetActingUnit()) == false) 
 	{
 		return;
 	}
@@ -300,7 +300,7 @@ void ASPPlayerController::Tick(float DeltaSeconds)
 void ASPPlayerController::UpdateCursorTarget()
 {
 	float MouseX, MouseY;
-	if (!GetMousePosition(MouseX, MouseY))
+	if (GetMousePosition(MouseX, MouseY) == false)
 	{
 		return;
 	}
@@ -312,7 +312,7 @@ void ASPPlayerController::UpdateCursorTarget()
 	LastMouseScreenPosition = CurrentMousePos;
 
 	FHitResult Hit;
-	if (!GetHitResultUnderCursor(ECC_Visibility, false, Hit))
+	if (GetHitResultUnderCursor(ECC_Visibility, false, Hit) == false)
 	{
 		SetHoveredTarget(nullptr);
 		return;
@@ -323,7 +323,7 @@ void ASPPlayerController::UpdateCursorTarget()
 	AActor* NewHovered = (HitActor && HitActor->Implements<USelectable>()) ? HitActor : nullptr;
 
 	UGridManager* GridManager = GetWorld()->GetSubsystem<UGridManager>();
-	if (!GridManager)
+	if (GridManager == nullptr)
 	{
 		SetHoveredTarget(NewHovered);
 		return;
@@ -333,7 +333,7 @@ void ASPPlayerController::UpdateCursorTarget()
 	const FVector ProbeLocation = NewHovered ? NewHovered->GetActorLocation() : Hit.Location;
 	const FIntPoint NewCoord = GridManager->WorldLocationToCoord(ProbeLocation);
 
-	if (!NewHovered)
+	if (NewHovered == nullptr)
 	{
 		AActor* Occupant = GridManager->GetOccupantAt(NewCoord);
 		if (Occupant && Occupant->Implements<USelectable>())
@@ -359,7 +359,7 @@ void ASPPlayerController::UpdateCursorTarget()
 
 void ASPPlayerController::RefreshActionModePreview()
 {
-	if (!ActiveActionMode || !GridVisualizer)
+	if (ActiveActionMode == nullptr || GridVisualizer == nullptr)
 	{
 		return;
 	}
@@ -400,7 +400,7 @@ void ASPPlayerController::EnterActionMode(UGridActionMode* NewMode)
 		*GetNameSafe(NewMode), GridVisualizer ? 1 : 0);
 
 
-	if (!NewMode || !GridVisualizer)
+	if (NewMode == nullptr || GridVisualizer == nullptr)
 	{
 		return;
 	}

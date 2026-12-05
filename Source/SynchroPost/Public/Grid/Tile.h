@@ -59,7 +59,7 @@ struct FTile : public FFastArraySerializerItem
 			});
 	}
 	bool IsOccupied() const { return OccupyingActor != nullptr;	}
-	bool IsWalkable() const { return !IsOccupied() && !HasEffectTag(SPTags::Tile::Effect::Wall); }
+	bool IsWalkable() const { return IsOccupied() == false && HasEffectTag(SPTags::Tile::Effect::Wall) == false; }
 };
 
 USTRUCT(BlueprintType)
@@ -128,7 +128,7 @@ public:
 
 	FTile* Find(const FIntPoint& Coord)
 	{
-		if (!IsValidCoord(Coord))
+		if (IsValidCoord(Coord) == false)
 		{
 			return nullptr;
 		}
@@ -137,7 +137,7 @@ public:
 	
 	const FTile* Find(const FIntPoint& Coord) const
 	{
-		if (!IsValidCoord(Coord))
+		if (IsValidCoord(Coord) == false)
 		{
 			return nullptr;
 		}
@@ -173,7 +173,7 @@ public:
 	bool SetOccupantAt(const FIntPoint& Coord, AActor* Occupant)
 	{
 		FTile* Tile = Find(Coord);
-		if (!Tile) return false;
+		if (Tile == nullptr) return false;
 
 		Tile->OccupyingActor = Occupant;
 		MarkItemDirty(*Tile);
@@ -184,7 +184,7 @@ public:
 	bool ClearOccupantAt(const FIntPoint& Coord)
 	{
 		FTile* Tile = Find(Coord);
-		if (!Tile) return false;
+		if (Tile == nullptr) return false;
 
 		Tile->OccupyingActor = nullptr;
 		MarkItemDirty(*Tile);
@@ -195,7 +195,7 @@ public:
 	bool SetTileType(const FIntPoint& Coord, ETileType NewType)
 	{
 		FTile* Tile = Find(Coord);
-		if (!Tile) return false;
+		if (Tile == nullptr) return false;
 
 		Tile->TileType = NewType;
 		MarkItemDirty(*Tile);
@@ -206,9 +206,9 @@ public:
 	bool AddTileEffect(const FIntPoint& Coord, const FGameplayTag& EffectTag, int32 Duration = -1)
 	{
 		FTile* Tile = Find(Coord);
-		if (!Tile) return false;
+		if (Tile == nullptr) return false;
 
-		if (!Tile->HasEffectTag(EffectTag))
+		if (Tile->HasEffectTag(EffectTag) == false)
 		{
 			Tile->TileEffects.Add(FTileEffectEntry(EffectTag, Duration));
 			MarkItemDirty(*Tile);
@@ -219,7 +219,7 @@ public:
 	bool RemoveTileEffect(const FIntPoint& Coord, const FGameplayTag& EffectTag)
 	{
 		FTile* Tile = Find(Coord);
-		if (!Tile) return false;
+		if (Tile == nullptr) return false;
 
 		const int32 RemovedCount = Tile->TileEffects.RemoveAll([&EffectTag](const FTileEffectEntry& Entry) {
 			return Entry.EffectTag == EffectTag;

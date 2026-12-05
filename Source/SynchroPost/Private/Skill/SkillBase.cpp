@@ -16,7 +16,7 @@
 
 const FSkillData& USkillBase::GetSkillData() const
 {
-	if (!SkillDataAsset)
+	if (SkillDataAsset == nullptr)
 	{
 		UE_LOG(LogSP, Error, TEXT("[Skill] %s: SkillDataAsset 없음 (InitializeSkill 전에 호출됨) → 빈 데이터 반환"), *GetName());
 		static const FSkillData Empty;
@@ -46,7 +46,7 @@ bool USkillBase::IsValidSingleTargetTile(const FIntPoint& Coord, const FSkillExe
 
 void USkillBase::InitializeSkill(USkillDataAsset* InSkillDataAsset)
 {
-	if (!InSkillDataAsset)
+	if (InSkillDataAsset == nullptr)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("USkillBase::InitializeSkill - InSkillDataAsset is null."));
 		return;
@@ -62,13 +62,13 @@ void USkillBase::PushSkillCombatEvent(const FSkillExecutionContext& Context, con
 {
 	AUnit* Caster = GetOwnerUnit();
 
-	if (!Caster)
+	if (Caster == nullptr)
 	{
 		return;
 	}
 
 	UCombatEventComponent* EventComp = Caster->GetCombatEventComponent();
-	if (!EventComp)
+	if (EventComp == nullptr)
 	{
 		return;
 	}
@@ -101,7 +101,7 @@ void USkillBase::PresentSkillEffect_Implementation(const FCombatEvent& Event)
 	const FSkillEventPayload* SkillPayload = Event.Payload.GetPtr<FSkillEventPayload>();
 	USkillPresentation* Template = SkillDataAsset ? SkillDataAsset->Presentation.Get() : nullptr;
 
-	if (!SkillPayload || !Template)
+	if (SkillPayload == nullptr || Template == nullptr)
 	{
 		// 대본이 없어도 큐는 계속 흘러가야 한다. 여기서 안 알리면 게임이 멈춘다.
 		UE_LOG(LogTemp, Warning, TEXT("[Skill] 연출 대본 없음: %s"), *GetNameSafe(SkillDataAsset));
@@ -123,7 +123,7 @@ void USkillBase::PresentSkillEffect_Implementation(const FCombatEvent& Event)
 	// DA에 붙어있는 건 모든 유닛이 공유하는 '템플릿'이다.
 	// 복제하지 않으면 두 유닛이 같은 스킬을 쓸 때 서로의 진행 상태를 짓밟는다.
 	ActivePresentation = DuplicateObject<USkillPresentation>(Template, this);
-	if (!ActivePresentation)
+	if (ActivePresentation == nullptr)
 	{
 		NotifySkillEffectPresentationFinished();
 		return;
@@ -151,7 +151,7 @@ void USkillBase::ApplyEffectToTargets_Implementation(const FSkillTargetData& Tar
 	{
 		for (const USkillEffect* Effect : SkillDataAsset->Effects)
 		{
-			if (!Effect)
+			if (Effect == nullptr)
 			{
 				UE_LOG(LogSP, Warning, TEXT("[Skill] %s: 비어 있는 Effect 칸 → 무시"), *GetNameSafe(SkillDataAsset));
 				continue;
@@ -167,7 +167,7 @@ void USkillBase::ApplyEffectToTargets_Implementation(const FSkillTargetData& Tar
 bool USkillBase::IsTileAllowed(const FIntPoint& Coord, int32 Mask, const FSkillExecutionContext& Context) const
 {
 	const UGridManager* GridManager = GetWorld() ? GetWorld()->GetSubsystem<UGridManager>() : nullptr;
-	if (!GridManager)
+	if (GridManager == nullptr)
 	{
 		return false;
 	}
@@ -191,7 +191,7 @@ void USkillBase::NotifySkillEffectPresentationFinished() const
 {
 	
 	AUnit* Caster = GetOwnerUnit();
-	if (!Caster)
+	if (Caster == nullptr)
 	{
 		UE_LOG(LogSP, Error,
 			TEXT("[SP] 완료 통보 실패: 시전자 없음 | OwnerComp=%s Skill=%s → 큐가 타임아웃까지 멈춘다"),
@@ -200,7 +200,7 @@ void USkillBase::NotifySkillEffectPresentationFinished() const
 	}
 
 	UCombatEventComponent* EventComp = Caster->GetCombatEventComponent();
-	if (!EventComp)
+	if (EventComp == nullptr)
 	{
 		UE_LOG(LogSP, Error,
 			TEXT("[SP] 완료 통보 실패: CombatEventComponent 없음 | Caster=%s Skill=%s → 큐가 타임아웃까지 멈춘다"),
@@ -230,12 +230,12 @@ bool USkillBase::CanExecuteOnTarget_Implementation(const FSkillTargetData& Targe
 
 	for (const FIntPoint& Coord : TargetData.SelectedTiles)
 	{
-		if (!IsWithinCastRange(Coord, Rule.CastRange, Context))
+		if (IsWithinCastRange(Coord, Rule.CastRange, Context) == false)
 		{
 			return false;
 		}
 
-		if (!IsTileAllowed(Coord, Rule.SelectionMask, Context))
+		if (IsTileAllowed(Coord, Rule.SelectionMask, Context) == false)
 		{
 			return false;
 		}
@@ -277,7 +277,7 @@ TArray<FIntPoint> USkillBase::GetRangeTiles(const FSkillExecutionContext& Contex
 
 	UGridManager* GridManager = GetWorld()->GetSubsystem<UGridManager>();
 
-	if (!GridManager)
+	if (GridManager == nullptr)
 	{
 		return RangeTiles;
 	}
@@ -301,7 +301,7 @@ TArray<FIntPoint> USkillBase::GetValidTargetTiles(const FSkillExecutionContext& 
 
 	UGridManager* GridManager = GetWorld()->GetSubsystem<UGridManager>();
 
-	if (!GridManager)
+	if (GridManager == nullptr)
 	{
 		return ValidTiles;
 	}
@@ -330,7 +330,7 @@ TArray<FAffectedTarget> USkillBase::GatherAffectedTargets(const FSkillTargetData
 
 	AUnit* Caster = GetOwnerUnit();
 	UGridManager* GridManager = Caster ? Caster->GetWorld()->GetSubsystem<UGridManager>() : nullptr;
-	if (!GridManager)
+	if (GridManager == nullptr)
 	{
 		return Result;
 	}
@@ -351,7 +351,7 @@ TArray<FAffectedTarget> USkillBase::GatherAffectedTargets(const FSkillTargetData
 
 			// 빈 칸은 효과를 받을 대상이 없다 (TargetMask의 EmptyTile은 의미 없음)
 			if (Relation == ETargetRelation::None) { continue; }
-			if (!SkillTargetRules::Allows(Rule.TargetMask, Relation)) { continue; }
+			if (SkillTargetRules::Allows(Rule.TargetMask, Relation) == false) { continue; }
 
 			FAffectedTarget& Target = Result.AddDefaulted_GetRef();
 			Target.Actor = Occupant;
@@ -370,7 +370,7 @@ FCombatEventTarget USkillBase::ApplyToTarget(const FAffectedTarget& Target, cons
 	Result.ActionData = ActionData;
 
 	AActor* Actor = Target.Actor.Get();
-	if (!Actor || !Actor->Implements<UDamageable>())
+	if (Actor == nullptr || Actor->Implements<UDamageable>() == false)
 	{
 		return Result;   // 피해를 받을 수 없는 대상 — 칸만 채운 결과
 	}

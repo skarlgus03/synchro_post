@@ -11,7 +11,7 @@
 void UDummyAIBrain::ExecuteTurn_Implementation()
 {
 	AUnit* Self = GetOwnerUnit();
-	if (!Self)
+	if (Self == nullptr)
 	{
 		FinishTurn();
 		return;
@@ -47,7 +47,7 @@ void UDummyAIBrain::ExecuteTurn_Implementation()
 bool UDummyAIBrain::TryUseBestSkill(AUnit* Self)
 {
 	USkillComponent* SkillComp = Self->GetSkillComponent();
-	if (!SkillComp)
+	if (SkillComp == nullptr)
 	{
 		return false;
 	}
@@ -60,7 +60,7 @@ bool UDummyAIBrain::TryUseBestSkill(AUnit* Self)
 	for (const FSkillEntry& Entry : SkillComp->GetSkillEntries())
 	{
 		const FGameplayTag SkillTag = Entry.SkillSlotTag;
-		if (!Entry.Skill || !SkillComp->CanExecuteSkill(SkillTag))
+		if (Entry.Skill == nullptr || SkillComp->CanExecuteSkill(SkillTag) == false)
 		{
 			continue; // 쿨다운·자원·침묵
 		}
@@ -72,7 +72,7 @@ bool UDummyAIBrain::TryUseBestSkill(AUnit* Self)
 		{
 			continue; // 다중 선택 스킬(연사 등)은 더미에서 제외
 		}
-		if (!SkillTargetRules::Allows(Rule.TargetMask, ETargetRelation::Enemy))
+		if (SkillTargetRules::Allows(Rule.TargetMask, ETargetRelation::Enemy) == false)
 		{
 			continue; // 적을 때리는 스킬만 사용
 		}
@@ -108,7 +108,7 @@ bool UDummyAIBrain::TryMoveTowardNearestHostile(AUnit* Self)
 {
 	UGridMoveComponent* MoveComp = Self->GetGridMoveComponent();
 	UGridManager* Grid = GetWorld() ? GetWorld()->GetSubsystem<UGridManager>() : nullptr;
-	if (!MoveComp || !Grid)
+	if (MoveComp == nullptr || Grid == nullptr)
 	{
 		return false;
 	}
@@ -125,7 +125,7 @@ bool UDummyAIBrain::TryMoveTowardNearestHostile(AUnit* Self)
 	for (TActorIterator<AUnit> It(GetWorld()); It; ++It)
 	{
 		const AUnit* Other = *It;
-		if (!Other || Grid->GetOccupantAt(Other->GetGridPosition()) != Other)
+		if (Other == nullptr || Grid->GetOccupantAt(Other->GetGridPosition()) != Other)
 		{
 			continue;
 		}
@@ -186,7 +186,7 @@ int32 UDummyAIBrain::CountHostilesInTiles(const AUnit* Self, const TArray<FIntPo
 {
 	// Tiles에 있는 적 유닛 수를 센다. (죽은 유닛 제외)
 	const UGridManager* Grid = GetWorld() ? GetWorld()->GetSubsystem<UGridManager>() : nullptr;
-	if (!Grid)
+	if (Grid == nullptr)
 	{
 		return 0;
 	}

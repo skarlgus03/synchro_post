@@ -78,7 +78,7 @@ void AGridObstacleMarker::PostEditMove(bool bFinished)
 {
 	Super::PostEditMove(bFinished);
 
-	if (!bFinished)
+	if (bFinished == false)
 	{
 		return;   // 드래그 중엔 자유롭게, 놓을 때만 스냅
 	}

@@ -10,7 +10,7 @@
 
 void UEffect_HealthChange::ApplyTo(FSkillEffectContext& Ctx, const FAffectedTarget& Target) const
 {
-	if (!Ctx.Skill)
+	if (Ctx.Skill == nullptr)
 	{
 		UE_LOG(LogSP, Error, TEXT("[%s] 컨텍스트에 Skill 없음 → 건너뜀"), *GetClass()->GetName());
 		return;
@@ -51,7 +51,7 @@ FSPHealthActionData UEffect_HealthChange::BuildHit(AUnit* Caster) const
 int32 UEffect_HealthChange::CalculateAmount(AUnit* Caster, const TMap<FGameplayTag, int32>& Coefficients)
 {
 	UStatComponent* CasterStat = Caster ? Caster->GetStatComponent() : nullptr;
-	if (!CasterStat)
+	if (CasterStat == nullptr)
 	{
 		UE_LOG(LogSP, Warning, TEXT("[Effect_HealthChange] 시전자 스탯 없음 → 양 0"));
 		return 0;

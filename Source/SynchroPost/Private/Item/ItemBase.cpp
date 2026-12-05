@@ -42,7 +42,7 @@ TArray<FStatModifierEntry> UItemBase::GetStatModifierEntries() const
 
 void UItemBase::InitializeItem(UItemDataAsset* NewItemData)
 {
-	if (!NewItemData)
+	if (NewItemData == nullptr)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("InitializeItem called with null NewItemData"));
 		return;

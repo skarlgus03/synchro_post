@@ -30,7 +30,7 @@ void UStep_PresentResult::Start(const FSkillPresentationContext& InCtx)
 	}
 
 	USkillComponent* SkillComp = Ctx.OwnerComp.Get();
-	if (!SkillComp)
+	if (SkillComp == nullptr)
 	{
 		UE_LOG(LogSP, Warning, TEXT("[SP] 결과 표시: 큐를 받을 SkillComponent 없음 → 한 번에 표시"));
 		FlushRemaining(false);
@@ -126,7 +126,7 @@ void UStep_PresentResult::HandleSkillCue(FGameplayTag CueTag)
 	{
 		const FResultTrack& Track = Tracks[i];
 		FTrackPlay& TrackPlay = TrackPlays[i];
-		if (!CueTag.MatchesTagExact(Track.CueTag) || TrackPlay.Received >= Track.CueCount)
+		if (CueTag.MatchesTagExact(Track.CueTag) == false || TrackPlay.Received >= Track.CueCount)
 		{
 			continue;   // 다른 트랙의 큐, 또는 이미 다 받은 트랙 (남는 큐는 무시)
 		}
@@ -201,7 +201,7 @@ void UStep_PresentResult::FlushRemaining(bool bWarn)
 
 void UStep_PresentResult::Abort()
 {
-	if (!IsFinished())
+	if (IsFinished() == false)
 	{
 		FlushRemaining(false);   // 스킵·타임아웃이어도 체력바는 서버 값으로 끝나게
 	}

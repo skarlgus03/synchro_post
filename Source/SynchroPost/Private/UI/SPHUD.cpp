@@ -19,7 +19,7 @@ namespace SPHUDPrivate
 	// 표시 상태를 맞추고, "방금 열렸으면" true를 돌려준다 (열릴 때 한 번 새로 고치기 위해)
 	bool SetWindowShown(UWidget* Window, bool bShow)
 	{
-		if (!Window)
+		if (Window == nullptr)
 		{
 			return false;
 		}
@@ -54,14 +54,14 @@ void ASPHUD::TryInitialize()
 {
 	ASPGameState* SPGameState = GetWorld()->GetGameState<ASPGameState>();
 	URunProgressComponent* RunProgress = SPGameState ? SPGameState->GetRunProgressComponent() : nullptr;
-	if (!RunProgress)
+	if (RunProgress == nullptr)
 	{
 		GetWorldTimerManager().SetTimerForNextTick(this, &ASPHUD::TryInitialize);
 		return;
 	}
 
 	APlayerController* PC = GetOwningPlayerController();
-	if (!PC || !LayoutWidgetClass)
+	if (PC == nullptr || LayoutWidgetClass == nullptr)
 	{
 		UE_LOG(LogSP, Warning, TEXT("[HUD] LayoutWidgetClass 미설정 또는 PC 없음"));
 		return;
@@ -69,7 +69,7 @@ void ASPHUD::TryInitialize()
 
 	// 소유자를 PC로: 창들의 GetOwningPlayer()가 지금처럼 PC를 돌려준다
 	LayoutWidget = CreateWidget<UHUDLayoutWidget>(PC, LayoutWidgetClass);
-	if (!LayoutWidget)
+	if (LayoutWidget == nullptr)
 	{
 		return;
 	}
@@ -105,7 +105,7 @@ void ASPHUD::RefreshLayout()
 {
 	ASPPlayerController* PC = Cast<ASPPlayerController>(GetOwningPlayerController());
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
-	if (!LayoutWidget || !PC || !RunProgress)
+	if (LayoutWidget == nullptr || PC == nullptr || RunProgress == nullptr)
 	{
 		return;
 	}
@@ -125,7 +125,7 @@ void ASPHUD::RefreshLayout()
 	{
 		LayoutWidget->DeployWindow->RefreshAll();
 	}
-	if (SPHUDPrivate::SetWindowShown(LayoutWidget->ResultWindow, bPostCombat && !bMyRewardDone))
+	if (SPHUDPrivate::SetWindowShown(LayoutWidget->ResultWindow, bPostCombat && bMyRewardDone == false))
 	{
 		LayoutWidget->ResultWindow->RefreshAll();
 	}

@@ -20,23 +20,23 @@ static TAutoConsoleVariable<int32> CVarDebugMovePath(
 
 UAnimInstance* UUnitPresentation::PlayMontageOn(AUnit* Owner, UAnimMontage* Montage) const
 {
-	if (!Owner || !Montage) { return nullptr; }
+	if (Owner == nullptr || Montage == nullptr) { return nullptr; }
 
 	USkeletalMeshComponent* MeshComp = Owner->GetMesh();
 	UAnimInstance* AnimInst = MeshComp ? MeshComp->GetAnimInstance() : nullptr;
-	if (!AnimInst) { return nullptr; }
+	if (AnimInst == nullptr) { return nullptr; }
 
 	return (AnimInst->Montage_Play(Montage) > 0.f) ? AnimInst : nullptr;
 }
 
 void UUnitPresentation::PlayAndNotifyWhenDone(AUnit* Owner, UAnimMontage* Montage)
 {
-	if (!Owner) { return; }   // 통보할 대상 자체가 없음
+	if (Owner == nullptr) { return; }   // 통보할 대상 자체가 없음
 
 	UAnimInstance* AnimInst = PlayMontageOn(Owner, Montage);
 
 	// 몽타주가 없거나 재생 실패 - 큐를 멈추지 말고 즉시 넘긴다
-	if (!AnimInst)
+	if (AnimInst == nullptr)
 	{
 		Owner->NotifyMyPresentationFinished();
 		return;
@@ -75,7 +75,7 @@ void UUnitPresentation::FinishDeath()
 {
 	AUnit* Owner = PendingOwner.Get();
 	PendingOwner.Reset();
-	if (!Owner) { return; }
+	if (Owner == nullptr) { return; }
 
 
 	// 시체를 치움. 부활이 있으므로 객체를 파괴하지 않고, 숨기기만 함.
@@ -102,7 +102,7 @@ FVector UUnitPresentation::SamplePath(float Distance) const
 
 void UUnitPresentation::PresentDeath_Implementation(AUnit* Owner)
 {
-	if (!Owner) { return; }
+	if (Owner == nullptr) { return; }
 
 	PendingOwner = Owner;
 
@@ -144,7 +144,7 @@ void UUnitPresentation::PresentHit_Implementation(AUnit* Owner)
 
 void UUnitPresentation::PresentMoveSegment_Implementation(AUnit* Owner, const TArray<FIntPoint>& Waypoints)
 {
-	if (!Owner)
+	if (Owner == nullptr)
 	{
 		return;
 	}
@@ -166,7 +166,7 @@ void UUnitPresentation::PresentMoveSegment_Implementation(AUnit* Owner, const TA
 	CalcFacingRotation(Waypoints[Waypoints.Num() - 2], MoveEndCoord, MoveFinalRotation);
 
 	const UGridManager* GridManager = Owner->GetWorld() ? Owner->GetWorld()->GetSubsystem<UGridManager>() : nullptr;
-	if (!GridManager)
+	if (GridManager == nullptr)
 	{
 		MoveDuration = 0.f;
 		Owner->SetActorRotation(MoveFinalRotation);
@@ -216,7 +216,7 @@ void UUnitPresentation::PresentMoveSegment_Implementation(AUnit* Owner, const TA
 void UUnitPresentation::PresentFace_Implementation(AUnit* Owner, const FIntPoint& From, const FIntPoint& Toward)
 {
 	FRotator Target;
-	if (!Owner || !CalcFacingRotation(From, Toward, Target))
+	if (Owner == nullptr || CalcFacingRotation(From, Toward, Target) == false)
 	{
 		return;
 	}
@@ -226,13 +226,13 @@ void UUnitPresentation::PresentFace_Implementation(AUnit* Owner, const FIntPoint
 
 void UUnitPresentation::TickPresentation(AUnit* Owner, float DeltaTime)
 {
-	if (!Owner)
+	if (Owner == nullptr)
 	{
 		return;
 	}
 
 	// 이동 연출이 없으면 회전만 처리
-	if (!IsPresentingMove())
+	if (IsPresentingMove() == false)
 	{
 		if (bIsFacing)
 		{
@@ -290,7 +290,7 @@ void UUnitPresentation::DrawDebugMovePath(const AUnit* Owner, const TArray<FIntP
 #if ENABLE_DRAW_DEBUG
 	const int32 Level = CVarDebugMovePath.GetValueOnGameThread();
 	UWorld* World = Owner ? Owner->GetWorld() : nullptr;
-	if (Level <= 0 || !World)
+	if (Level <= 0 || World == nullptr)
 	{
 		return;
 	}

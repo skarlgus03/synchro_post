@@ -42,7 +42,7 @@ void URunProgressComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 
 void URunProgressComponent::SetRunPhase(ERunPhase NewPhase)
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority() || RunPhase == NewPhase)
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false || RunPhase == NewPhase)
 	{
 		return;
 	}
@@ -67,7 +67,7 @@ void URunProgressComponent::SetRunPhase(ERunPhase NewPhase)
 
 void URunProgressComponent::GenerateFloor(UFloorDataAsset* Floor)
 {
-	if (!Floor)
+	if (Floor == nullptr)
 	{
 		UE_LOG(LogSP, Warning, TEXT("GenerateFloor: Floor is null"));
 		return;
@@ -116,13 +116,13 @@ void URunProgressComponent::GenerateFloor(UFloorDataAsset* Floor)
 
 void URunProgressComponent::EnterNode(int32 NodeIndex)
 {
-	if (!GetWorld() || !GetWorld()->GetAuthGameMode())
+	if (GetWorld() == nullptr || GetWorld()->GetAuthGameMode() == nullptr)
 	{
 		UE_LOG(LogSP, Warning, TEXT("EnterNode: Server authority not found (or World is null)"));
 		return;
 	}
 
-	if (!ResolvedNodeGraph.IsValidIndex(NodeIndex))
+	if (ResolvedNodeGraph.IsValidIndex(NodeIndex) == false)
 	{
 		UE_LOG(LogSP, Warning, TEXT("EnterNode: Wrong NodeIndex(%d), ResolvedNodeGraph.Num()=%d"), NodeIndex, ResolvedNodeGraph.Num());
 		return;
@@ -133,7 +133,7 @@ void URunProgressComponent::EnterNode(int32 NodeIndex)
 	const FStageNode& Node = ResolvedNodeGraph[NodeIndex];
 	UStageDataAsset* LoadedStageData = Node.StageData.LoadSynchronous();
 
-	if (!LoadedStageData)
+	if (LoadedStageData == nullptr)
 	{
 		UE_LOG(LogSP, Warning, TEXT("EnterNode: Node[%d](Type=%s) has no StageData"), NodeIndex, *UEnum::GetValueAsString(Node.StageType));
 		return;
@@ -155,7 +155,7 @@ void URunProgressComponent::EnterNode(int32 NodeIndex)
 	SetRunPhase(ERunPhase::Deploy);
 	StreamInStageLevel(LoadedStageData->Level, StageLoadSerial);
 
-	if (!CurrentStageLevel)
+	if (CurrentStageLevel == nullptr)
 	{
 		UE_LOG(LogSP, Error, TEXT("EnterNode: 서브레벨 스트리밍 시작 실패"));
 		return;
@@ -206,7 +206,7 @@ bool URunProgressComponent::IsPlayerReady(const ASPPlayerState* PS) const
 
 EPlayerActivity URunProgressComponent::GetPlayerActivity(const ASPPlayerState* PS) const
 {
-	if (!PS)
+	if (PS == nullptr)
 	{
 		return EPlayerActivity::None;
 	}
@@ -214,7 +214,7 @@ EPlayerActivity URunProgressComponent::GetPlayerActivity(const ASPPlayerState* P
 	{
 	case ERunPhase::Deploy:		return IsPlayerReady(PS) ? EPlayerActivity::Ready : EPlayerActivity::Deploying;
 	case ERunPhase::NodeSelect:
-		if (!IsRewardDone(PS))
+		if (IsRewardDone(PS) == false)
 		{
 			return EPlayerActivity::Rewarding;
 		}
@@ -227,7 +227,7 @@ ERunPhase URunProgressComponent::GetDisplayPhase() const
 {
 	// RunPhase 가 NodeSelect 혹은 RunEnd 단계라면, 전투가 끝난 후 보상/선택 단계로 간주한다.
 	const bool bAfterCombat = RunPhase == ERunPhase::NodeSelect || RunPhase == ERunPhase::RunEnd;
-	if (bAfterCombat && !IsCombatEndPresentedLocally())
+	if (bAfterCombat && IsCombatEndPresentedLocally() == false)
 	{
 		return ERunPhase::Combat;
 	}
@@ -236,7 +236,7 @@ ERunPhase URunProgressComponent::GetDisplayPhase() const
 
 void URunProgressComponent::RequestFinishReward(const APlayerController* Requester, int32 StageSerial)
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority())
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
 		return;
 	}
@@ -244,7 +244,7 @@ void URunProgressComponent::RequestFinishReward(const APlayerController* Request
 	ASPPlayerState* PS = Requester ? Requester->GetPlayerState<ASPPlayerState>() : nullptr;
 
 	const TCHAR* RejectReason = nullptr;
-	if (!PS)
+	if (PS == nullptr)
 	{
 		RejectReason = TEXT("PlayerState 없음");
 	}
@@ -275,7 +275,7 @@ void URunProgressComponent::RequestFinishReward(const APlayerController* Request
 
 void URunProgressComponent::RequestVote(const APlayerController* Requester, int32 StageSerial, int32 NodeIndex)
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority())
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
 		return;
 	}
@@ -283,7 +283,7 @@ void URunProgressComponent::RequestVote(const APlayerController* Requester, int3
 	ASPPlayerState* PS = Requester ? Requester->GetPlayerState<ASPPlayerState>() : nullptr;
 
 	const TCHAR* RejectReason = nullptr;
-	if (!PS)
+	if (PS == nullptr)
 	{
 		RejectReason = TEXT("PlayerState 없음");
 	}
@@ -295,7 +295,7 @@ void URunProgressComponent::RequestVote(const APlayerController* Requester, int3
 	{
 		RejectReason = TEXT("노드 선택 단계가 아님");
 	}
-	else if (!IsRewardDone(PS))
+	else if (IsRewardDone(PS) == false)
 	{
 		RejectReason = TEXT("보상 확인 전");
 	}
@@ -303,7 +303,7 @@ void URunProgressComponent::RequestVote(const APlayerController* Requester, int3
 	{
 		RejectReason = TEXT("이미 추첨됨");
 	}
-	else if (!ReachableNodes.ContainsByPredicate([NodeIndex](const FNodeChoice& Choice) { return Choice.NodeIndex == NodeIndex; }))
+	else if (ReachableNodes.ContainsByPredicate([NodeIndex](const FNodeChoice& Choice) { return Choice.NodeIndex == NodeIndex; }) == false)
 	{
 		RejectReason = TEXT("갈 수 없는 노드");
 	}
@@ -323,11 +323,11 @@ void URunProgressComponent::RequestVote(const APlayerController* Requester, int3
 
 void URunProgressComponent::TryResolveVote()
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority())
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
 		return;
 	}
-	if (RunPhase != ERunPhase::NodeSelect || IsVoteResolved() || !AreAllPlayersVoted())
+	if (RunPhase != ERunPhase::NodeSelect || IsVoteResolved() || AreAllPlayersVoted() == false)
 	{
 		return;
 	}
@@ -365,7 +365,7 @@ void URunProgressComponent::TryResolveVote()
 
 int32 URunProgressComponent::GetVotedNode(const ASPPlayerState* PS) const
 {
-	if (!PS || StageLoadSerial <= 0)
+	if (PS == nullptr || StageLoadSerial <= 0)
 	{
 		return INDEX_NONE;
 	}
@@ -433,7 +433,7 @@ ULevel* URunProgressComponent::GetCurrentStageLevel() const
 
 TArray<int32> URunProgressComponent::GetReachableNodeIndices() const
 {
-	if (!ResolvedNodeGraph.IsValidIndex(CurrentNodeIndex))
+	if (ResolvedNodeGraph.IsValidIndex(CurrentNodeIndex) == false)
 	{
 		return {};
 	}
@@ -518,7 +518,7 @@ void URunProgressComponent::RefreshLocalDeployReady()
 	bool bAllArrived = StageParticipants.Num() > 0;
 	for (const AUnit* Unit : StageParticipants)
 	{
-		if (!Unit)
+		if (Unit == nullptr)
 		{
 			bAllArrived = false;	// 아직 이 기기에 안 온 유닛
 			break;
@@ -590,7 +590,7 @@ TArray<FStageNode> URunProgressComponent::GenerateTopology(const FFloorGeneratio
 				return Nodes[Idx].NextNodeIndices.Contains(NextLane);
 				});
 
-			if (!bHasIncoming)
+			if (bHasIncoming == false)
 			{
 				int32 RandomSource = CurrentLayer[FMath::RandRange(0, CurrentLayer.Num() - 1)];
 				Nodes[RandomSource].NextNodeIndices.AddUnique(NextLane);
@@ -664,7 +664,7 @@ void URunProgressComponent::ResolveBossEncounter(FStageNode& BossNode, UFloorDat
 	if (Floor->BossPool.Num() == 0) return;
 
 	UBossSpawnTableDataAsset* ChosenBoss = Floor->BossPool[FMath::RandRange(0, Floor->BossPool.Num() - 1)];
-	if (!ChosenBoss) return;
+	if (ChosenBoss == nullptr) return;
 
 	BossNode.StageData = ChosenBoss->StageTemplate;
 
@@ -838,7 +838,7 @@ void URunProgressComponent::StreamInStageLevel(const TSoftObjectPtr<UWorld>& Lev
 	bool bSuccess = false;
 	CurrentStageLevel = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(
 		this, LevelAsset, FVector::ZeroVector, FRotator::ZeroRotator, bSuccess, InstanceName);
-	if (!bSuccess || !CurrentStageLevel)
+	if (bSuccess == false || CurrentStageLevel == nullptr)
 	{
 		UE_LOG(LogSP, Error, TEXT("StreamInStageLevel: 서브레벨 로드 실패 (%s)"), *InstanceName);
 	}
@@ -849,7 +849,7 @@ void URunProgressComponent::StreamInStageLevel(const TSoftObjectPtr<UWorld>& Lev
 
 void URunProgressComponent::SetStageParticipants(const TArray<AUnit*>& Participants)
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority())
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
 		return;
 	}
@@ -867,7 +867,7 @@ void URunProgressComponent::SetStageParticipants(const TArray<AUnit*>& Participa
 
 void URunProgressComponent::RequestSetReady(const APlayerController* Requester, int32 StageSerial, bool bReady)
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority())
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
 		return;
 	}
@@ -875,7 +875,7 @@ void URunProgressComponent::RequestSetReady(const APlayerController* Requester, 
 	ASPPlayerState* PS = Requester ? Requester->GetPlayerState<ASPPlayerState>() : nullptr;
 
 	const TCHAR* RejectReason = nullptr;
-	if (!PS)
+	if (PS == nullptr)
 	{
 		RejectReason = TEXT("PlayerState 없음");
 	}
@@ -907,7 +907,7 @@ void URunProgressComponent::OnRep_VoteResult()
 bool URunProgressComponent::AreAllPlayersVoted() const
 {
 	const AGameStateBase* GameState = GetWorld() ? GetWorld()->GetGameState() : nullptr;
-	if (!GameState || GameState->PlayerArray.Num() == 0)
+	if (GameState == nullptr || GameState->PlayerArray.Num() == 0)
 	{
 		return false;
 	}
@@ -924,7 +924,7 @@ bool URunProgressComponent::AreAllPlayersVoted() const
 void URunProgressComponent::HandleVoteRevealFinished()
 {
 	// 발표 사이에 상황이 바뀌었으면 진입하지 않는다
-	if (RunPhase != ERunPhase::NodeSelect || !IsVoteResolved())
+	if (RunPhase != ERunPhase::NodeSelect || IsVoteResolved() == false)
 	{
 		return;
 	}
@@ -934,14 +934,14 @@ void URunProgressComponent::HandleVoteRevealFinished()
 bool URunProgressComponent::AreAllPlayersReady() const
 {
 	const AGameStateBase* GameState = GetWorld() ? GetWorld()->GetGameState() : nullptr;
-	if (!GameState || GameState->PlayerArray.Num() == 0)
+	if (GameState == nullptr || GameState->PlayerArray.Num() == 0)
 	{
 		return false;
 	}
 	// PlayerArray는 접속 중인 플레이어만 담는다 → 나간 사람은 자동 제외, 배치 중 들어온 사람은 자동 포함
 	for (const APlayerState* PS : GameState->PlayerArray)
 	{
-		if (!IsPlayerReady(Cast<ASPPlayerState>(PS)))
+		if (IsPlayerReady(Cast<ASPPlayerState>(PS)) == false)
 		{
 			return false;
 		}
@@ -951,17 +951,17 @@ bool URunProgressComponent::AreAllPlayersReady() const
 
 void URunProgressComponent::TryStartCombat()
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority())
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
 		return;
 	}
-	if (RunPhase != ERunPhase::Deploy || !bStageAssembled || !AreAllPlayersReady())
+	if (RunPhase != ERunPhase::Deploy || bStageAssembled == false || AreAllPlayersReady() == false)
 	{
 		return;
 	}
 
 	UTurnManager* TurnManager = GetWorld()->GetSubsystem<UTurnManager>();
-	if (!TurnManager)
+	if (TurnManager == nullptr)
 	{
 		return;
 	}

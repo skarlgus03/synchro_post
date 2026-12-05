@@ -13,7 +13,7 @@
 
 void UNodeSelectionWidget::RefreshNodeButtons()
 {
-	if (!NodeButtonContainer || !NodeButtonWidgetClass)
+	if (NodeButtonContainer == nullptr || NodeButtonWidgetClass == nullptr)
 	{
 		return;
 	}
@@ -21,7 +21,7 @@ void UNodeSelectionWidget::RefreshNodeButtons()
 	NodeButtonContainer->ClearChildren();
 
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
-	if (!RunProgress)
+	if (RunProgress == nullptr)
 	{
 		return;
 	}
@@ -30,7 +30,7 @@ void UNodeSelectionWidget::RefreshNodeButtons()
 	for (const FNodeChoice& Choice : RunProgress->GetReachableNodes())
 	{
 		UNodeButtonWidget* NodeButton = CreateWidget<UNodeButtonWidget>(this, NodeButtonWidgetClass);
-		if (!NodeButton)
+		if (NodeButton == nullptr)
 		{
 			continue;
 		}
@@ -77,14 +77,14 @@ void UNodeSelectionWidget::NativeDestruct()
 void UNodeSelectionWidget::RefreshVoteState()
 {
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
-	if (!RunProgress || !NodeButtonContainer)
+	if (RunProgress == nullptr || NodeButtonContainer == nullptr)
 	{
 		return;
 	}
 
 	// 추첨 전에는 언제든 표를 바꿀 수 있다
 	const bool bResolved = RunProgress->IsVoteResolved();
-	NodeButtonContainer->SetIsEnabled(!bResolved);
+	NodeButtonContainer->SetIsEnabled(bResolved == false);
 
 	const APlayerController* PC = GetOwningPlayer();
 	const int32 MyVote = RunProgress->GetVotedNode(PC ? PC->GetPlayerState<ASPPlayerState>() : nullptr);
@@ -134,7 +134,7 @@ void UNodeSelectionWidget::RefreshVoteState()
 		RevealedSerial = RunProgress->GetVoteResult().StageSerial;
 		StartReveal();
 	}
-	else if (!bResolved && RevealText)
+	else if (bResolved == false && RevealText)
 	{
 		RevealText->SetVisibility(ESlateVisibility::Collapsed);
 	}
@@ -176,7 +176,7 @@ void UNodeSelectionWidget::CollectRevealMarkers()
 	RevealMarkers.Reset();
 
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
-	if (!RunProgress || !NodeButtonContainer)
+	if (RunProgress == nullptr || NodeButtonContainer == nullptr)
 	{
 		return;
 	}
@@ -210,7 +210,7 @@ void UNodeSelectionWidget::StartReveal()
 	const float SpinTime = GetDefault<USynchroPostSettings>()->VoteRevealDuration * RevealSpinRatio;
 
 	// 표가 하나뿐이거나 시간이 없으면 바로 결과
-	if (!RunProgress || RevealMarkers.Num() <= 1 || SpinTime <= 0.f)
+	if (RunProgress == nullptr || RevealMarkers.Num() <= 1 || SpinTime <= 0.f)
 	{
 		ShowRevealResult();
 		return;
@@ -230,7 +230,7 @@ void UNodeSelectionWidget::StartReveal()
 void UNodeSelectionWidget::HandleRevealStep()
 {
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
-	if (!RunProgress)
+	if (RunProgress == nullptr)
 	{
 		return;
 	}
@@ -249,7 +249,7 @@ void UNodeSelectionWidget::HandleRevealStep()
 	{
 		const bool bSameAsNow = Index == RevealCurrent;
 		const bool bWinnerTooEarly = RevealStepsLeft == 1 && Index == Winner;
-		if (!bSameAsNow && !bWinnerTooEarly)
+		if (bSameAsNow == false && bWinnerTooEarly == false)
 		{
 			Candidates.Add(Index);
 		}
@@ -273,7 +273,7 @@ void UNodeSelectionWidget::HandleRevealStep()
 void UNodeSelectionWidget::ShowRevealResult()
 {
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
-	if (!RunProgress)
+	if (RunProgress == nullptr)
 	{
 		return;
 	}

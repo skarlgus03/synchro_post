@@ -16,11 +16,11 @@ UUnitSlot::UUnitSlot()
 
 void UUnitSlot::EquipItemFromInventoryIndex(UItemBase* ItemBase, int32 SlotIndex)
 {
-	if (!HasAuthorityFromOuter())
+	if (HasAuthorityFromOuter() == false)
 	{
 		return;
 	}
-	if (!ItemBase || !ItemBase->GetItemDataAsset())
+	if (ItemBase == nullptr || ItemBase->GetItemDataAsset() == nullptr)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("EquipItemFromInventory called with null ItemBase or ItemDataAsset"));
 		return;
@@ -36,7 +36,7 @@ void UUnitSlot::EquipItemFromInventoryIndex(UItemBase* ItemBase, int32 SlotIndex
 			break;
 		}
 	}
-	if (!bFoundInInventory)
+	if (bFoundInInventory == false)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Item is not existed in Inventory"));
 		return;
@@ -61,13 +61,13 @@ void UUnitSlot::EquipItemFromInventoryIndex(UItemBase* ItemBase, int32 SlotIndex
 
 void UUnitSlot::EquipItemDirect(UItemBase* ItemBase)
 {
-	if (!HasAuthorityFromOuter())
+	if (HasAuthorityFromOuter() == false)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("EquipItemDirect called on non-authority object"));
 		return;
 	}
 
-	if (!ItemBase || !ItemBase->GetItemDataAsset())
+	if (ItemBase == nullptr || ItemBase->GetItemDataAsset() == nullptr)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("EquipItemDirect called with null ItemBase or ItemDataAsset"));
 		return;
@@ -79,13 +79,13 @@ void UUnitSlot::EquipItemDirect(UItemBase* ItemBase)
 
 void UUnitSlot::UnequipItemToInventory(FGameplayTag SlotTag, int32 SlotIndex)
 {
-	if (!HasAuthorityFromOuter())
+	if (HasAuthorityFromOuter() == false)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("UnequipItem called on non-authority object"));
 		return;
 	}
 
-	if (!SlotTag.IsValid())
+	if (SlotTag.IsValid() == false)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("UnequipItem called with invalid SlotTag"));
 		return;
@@ -101,7 +101,7 @@ void UUnitSlot::UnequipItemToInventory(FGameplayTag SlotTag, int32 SlotIndex)
 		}
 	}
 
-	if (!ItemToUnequip)
+	if (ItemToUnequip == nullptr)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("No item equipped in slot with tag: %s"), *SlotTag.ToString());
 		return;
@@ -115,13 +115,13 @@ void UUnitSlot::UnequipItemToInventory(FGameplayTag SlotTag, int32 SlotIndex)
 
 void UUnitSlot::AddItemToInventory(UItemBase* NewItem)
 {
-	if (!HasAuthorityFromOuter())
+	if (HasAuthorityFromOuter() == false)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("AddItemToInventory called on non-authority object"));
 		return;
 	}
 
-	if (!NewItem)
+	if (NewItem == nullptr)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("AddItemToInventory called with null NewItem"));
 		return;
@@ -134,12 +134,12 @@ void UUnitSlot::AddItemToInventory(UItemBase* NewItem)
 
 void UUnitSlot::SetUnit(AUnit* NewUnit)
 {
-	if (!HasAuthorityFromOuter())
+	if (HasAuthorityFromOuter() == false)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("SetUnit called on non-authority object"));
 		return;
 	}
-	if (!NewUnit)
+	if (NewUnit == nullptr)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("SetUnit called with null NewUnit"));
 		return;
@@ -177,11 +177,11 @@ void UUnitSlot::RefreshEquipmentStatModifiers()
 
 void UUnitSlot::PushStatModifiersToStatComponent()
 {
-	if (!CurrentUnit)
+	if (CurrentUnit == nullptr)
 	{
 		return;
 	}
-	if (!CurrentUnit->GetStatComponent())
+	if (CurrentUnit->GetStatComponent() == nullptr)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("CurrentUnit has no StatComponent"));
 		return;
@@ -229,7 +229,7 @@ void UUnitSlot::OnRep_OwnerPlayerState()
 bool UUnitSlot::HasAuthorityFromOuter() const
 {
 	UObject* OuterObj = GetOuter();
-	if (!OuterObj)
+	if (OuterObj == nullptr)
 	{
 		return false;
 	}

@@ -12,13 +12,13 @@ void USkillFlyoutWidget::SetUnit(AUnit* Unit)
 
 void USkillFlyoutWidget::RefreshSkillButtons(AUnit* Unit)
 {
-	if (!SkillButtonContainer || !SkillButtonClass)
+	if (SkillButtonContainer == nullptr || SkillButtonClass == nullptr)
 	{
 		return;
 	}
 	SkillButtonContainer->ClearChildren();
 
-	if (!Unit || !Unit->GetSkillComponent())
+	if (Unit == nullptr || Unit->GetSkillComponent() == nullptr)
 	{
 		return;
 	}
@@ -26,7 +26,7 @@ void USkillFlyoutWidget::RefreshSkillButtons(AUnit* Unit)
 	USkillComponent* SkillComponent = Unit->GetSkillComponent();
 	for (const FSkillEntry& Entry : SkillComponent->GetSkillEntries())
 	{
-		if (!Entry.Skill) continue;
+		if (Entry.Skill == nullptr) continue;
 		USkillButtonWidget* SkillButton = CreateWidget<USkillButtonWidget>(this, SkillButtonClass);
 		if (SkillButton)
 		{

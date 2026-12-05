@@ -10,7 +10,7 @@
 void UStatusEffect_Buff::OnApply_Implementation(const FStateTagEntry& Entry)
 {
 	AUnit* OwnerUnit = OwnerComp ? Cast<AUnit>(OwnerComp->GetOwner()) : nullptr;
-	if (!OwnerUnit)
+	if (OwnerUnit == nullptr)
 	{
 		return;
 	}
@@ -32,7 +32,7 @@ void UStatusEffect_Buff::OnApply_Implementation(const FStateTagEntry& Entry)
 void UStatusEffect_Buff::OnRemove_Implementation(const FStateTagEntry& Entry)
 {
 	AUnit* OwnerUnit = OwnerComp ? Cast<AUnit>(OwnerComp->GetOwner()) : nullptr;
-	if (!OwnerUnit)
+	if (OwnerUnit == nullptr)
 	{
 		return;
 	}

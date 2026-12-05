@@ -59,7 +59,7 @@ void UStatComponent::InitializeStats(const UUnitStatDataAsset* StatData, int32 L
 
 void UStatComponent::InitializeStatsFromUnitStatData(const UUnitStatDataAsset* StatData)
 {
-	if (!StatData)
+	if (StatData == nullptr)
 	{
 		return;
 	}
@@ -74,7 +74,7 @@ void UStatComponent::InitializeStatsFromUnitStatData(const UUnitStatDataAsset* S
 
 void UStatComponent::InitializeStatsFromLevel(int32 Level)
 {
-	if (!CurrentStatData)
+	if (CurrentStatData == nullptr)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("CurrentStatData is null."));
 		return;
@@ -95,12 +95,12 @@ void UStatComponent::InitializeResistancesFromUnitStatData(const UUnitStatDataAs
 {
 	Resistances.Empty();
 
-	if (!StatData)
+	if (StatData == nullptr)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("StatData is null."));
 		return;
 	}
-	if (!StatData->ResistanceData)
+	if (StatData->ResistanceData == nullptr)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("ResistanceData is null in the provided StatData."));
 		return;
@@ -137,7 +137,7 @@ void UStatComponent::InitializeStatsToGlobalBaseValue()
 void UStatComponent::InitializeGimmickStats(const UUnitDataAsset* UnitData)
 {
 	GimmickStatMap.Reset();
-	if (!UnitData) return;
+	if (UnitData == nullptr) return;
 
 	for (const auto& Pair : UnitData->GimmickStats)
 	{
@@ -234,7 +234,7 @@ void UStatComponent::RefreshAllStats()
 
 FSPHealthActionData UStatComponent::ApplyHealthChange(const FSPHealthActionData& ActionData)
 {
-	if (!GetOwner()->HasAuthority())
+	if (GetOwner()->HasAuthority() == false)
 	{
 		return FSPHealthActionData();
 	}

@@ -33,7 +33,7 @@ void USkillComponent::BeginPlay()
 
 void USkillComponent::InitializeSkillComponent(const UUnitDataAsset* UnitDataAsset)
 {
-	if (!UnitDataAsset)
+	if (UnitDataAsset == nullptr)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("USkillComponent::InitializeSkillComponent - UnitDataAsset is null."));
 		return;
@@ -48,7 +48,7 @@ void USkillComponent::InitializeSkillComponent(const UUnitDataAsset* UnitDataAss
 		const FGameplayTag& SkillSlotTag = Pair.Key;
 		USkillDataAsset* SkillDataAsset = Pair.Value;
 
-		if (!SkillDataAsset || !SkillDataAsset->SkillLogicClass)
+		if (SkillDataAsset == nullptr || SkillDataAsset->SkillLogicClass == nullptr)
 		{
 			UE_LOG(LogTemp, Warning, TEXT("USkillComponent::InitializeSkillComponent - SkillDataAsset or SkillLogicClass is null for tag: %s"), *SkillSlotTag.ToString());
 			continue;
@@ -84,7 +84,7 @@ USkillBase* USkillComponent::FindSkillByTag(const FGameplayTag& SkillSlotTag) co
 		{
 			// 태그는 맞는데 객체가 비어 있는 경우를 조용히 넘기지 않는다.
 			// (이 침묵이 클라 연출 누락 버그의 진단을 며칠 늦췄다)
-			if (!Entry.Skill)
+			if (Entry.Skill == nullptr)
 			{
 				UE_LOG(LogTemp, Error, TEXT("[Skill] 엔트리는 있으나 Skill이 null | Owner=%s Auth=%d Tag=%s"),
 					*GetNameSafe(GetOwner()),
@@ -110,13 +110,13 @@ bool USkillComponent::CanExecuteSkill(const FGameplayTag& SkillSlotTag) const
 
 bool USkillComponent::CanExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkillExecutionContext& Context) const
 {
-	if (!CheckCommonState())
+	if (CheckCommonState() == false)
 	{
 		return false;
 	}
 
 	USkillBase* Skill = FindSkillByTag(SkillSlotTag);
-	if (!Skill)
+	if (Skill == nullptr)
 	{
 		return false;
 	}
@@ -139,7 +139,7 @@ bool USkillComponent::CanExecuteSkill(const FGameplayTag& SkillSlotTag, const FS
 	// 스킬 리소스 검사
 	for (const FSkillResource& Cost : SkillData.SkillCost)
 	{
-		if (!HasEnoughResource(Cost.ResourceTag, Cost.Value))
+		if (HasEnoughResource(Cost.ResourceTag, Cost.Value) == false)
 		{
 			return false;
 		}
@@ -160,7 +160,7 @@ bool USkillComponent::ExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkil
 	FCombatActionScope ActionScope(OwnerUnit ? OwnerUnit->GetCombatEventComponent() : nullptr);
 	
 	USkillBase* Skill = FindSkillByTag(SkillSlotTag);
-	if (!Skill)
+	if (Skill == nullptr)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Skill not found for tag: %s"), *SkillSlotTag.ToString());
 		return false;
@@ -171,12 +171,12 @@ bool USkillComponent::ExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkil
 	Context.SkillSlotTag = SkillSlotTag;
 	Context.AimCoordinate = Target.SelectedTiles.IsEmpty() ? Context.CasterCoordinate : Target.SelectedTiles[0];
 
-	if (!CanExecuteSkill(SkillSlotTag, Context))
+	if (CanExecuteSkill(SkillSlotTag, Context) == false)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Cannot execute skill for tag: %s"), *SkillSlotTag.ToString());
 		return false;
 	}
-	if(!Skill->CanExecuteOnTarget(Target, Context))
+	if(Skill->CanExecuteOnTarget(Target, Context) == false)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Skill cannot be executed on the provided target for tag: %s"), *SkillSlotTag.ToString());
 		return false;
@@ -212,7 +212,7 @@ TArray<FIntPoint> USkillComponent::GetAffectedTiles(const FGameplayTag& SkillSlo
 
 USkillBase* USkillComponent::GetOrCreateInstance(USkillDataAsset* SkillAsset)
 {
-	if (!SkillAsset || !SkillAsset->SkillLogicClass)
+	if (SkillAsset == nullptr || SkillAsset->SkillLogicClass == nullptr)
 	{
 		UE_LOG(LogSP, Warning, TEXT("[Skill] 인스턴스 생성 실패: %s (DA 또는 LogicClass 없음)"), *GetNameSafe(SkillAsset));
 		return nullptr;
@@ -331,7 +331,7 @@ void USkillComponent::RefillResource()
 	}
 
 	const UStatComponent* StatComp = OwnerUnit ? OwnerUnit->GetStatComponent() : nullptr;
-	if (!StatComp)
+	if (StatComp == nullptr)
 	{
 		return;
 	}

@@ -120,7 +120,7 @@ void UGridOutlineComponent::SetLayer(EGridOutlineLayer Layer, const TArray<FIntP
 		return;
 	}
 	const UGridManager* Grid = GetWorld() ? GetWorld()->GetSubsystem<UGridManager>() : nullptr;
-	if (!Grid)
+	if (Grid == nullptr)
 	{
 		UE_LOG(LogSP, Warning, TEXT("[GridOutline] No GridManager in world"));
 		ClearMeshSection(Section);
@@ -173,7 +173,7 @@ const FGridOutlineStyle& UGridOutlineComponent::GetStyle(EGridOutlineLayer Layer
 
 UMaterialInstanceDynamic* UGridOutlineComponent::GetLayerMaterial(EGridOutlineLayer Layer)
 {
-	if (!OutlineMaterial)
+	if (OutlineMaterial == nullptr)
 	{
 		UE_LOG(LogSP, Warning, TEXT("[GridOutline] OutlineMaterial is not set"));
 		return nullptr;
@@ -186,7 +186,7 @@ UMaterialInstanceDynamic* UGridOutlineComponent::GetLayerMaterial(EGridOutlineLa
 		LayerMaterials.SetNum(static_cast<int32>(EGridOutlineLayer::Count));
 	}
 
-	if (!LayerMaterials[Index])
+	if (LayerMaterials[Index] == nullptr)
 	{
 		const FGridOutlineStyle& Style = GetStyle(Layer);
 		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(OutlineMaterial, this);

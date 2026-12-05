@@ -47,7 +47,7 @@ bool UGridMoveComponent::RequestMove(const FIntPoint& Destination)
 		return false;
 	}
 
-	if (!OwnerUnit || !CachedGridManager)
+	if (OwnerUnit == nullptr || CachedGridManager == nullptr)
 	{
 		return false;
 	}
@@ -77,7 +77,7 @@ bool UGridMoveComponent::RequestMove(const FIntPoint& Destination)
 	CurrentMovePoint -= Cost;
 
 	UCombatEventComponent* EventComp = OwnerUnit->GetCombatEventComponent();
-	if (!EventComp)
+	if (EventComp == nullptr)
 	{
 		return true;
 	}
@@ -115,7 +115,7 @@ bool UGridMoveComponent::CanMove() const
 
 float UGridMoveComponent::GetMovementPenaltyMultiplier() const
 {
-	if (!OwnerUnit || !OwnerUnit->GetStateComponent())
+	if (OwnerUnit == nullptr || OwnerUnit->GetStateComponent() == nullptr)
 	{
 		return 1.0f;
 	}
