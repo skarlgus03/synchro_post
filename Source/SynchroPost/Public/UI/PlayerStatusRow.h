@@ -33,17 +33,17 @@ protected:
 	// ======================================== PROPERTIES ========================================
 protected:
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
-	TObjectPtr<UTextBlock> NameText;
+	TObjectPtr<UTextBlock> TextBlock_PlayerName;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional))
-	TObjectPtr<UTextBlock> StatusText;
+	TObjectPtr<UTextBlock> TextBlock_Status;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional))
-	TObjectPtr<UTextBlock> PingText;
+	TObjectPtr<UTextBlock> TextBlock_Ping;
 
 	// 플레이어 색 표시
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional))
-	TObjectPtr<UPlayerMarkerWidget> Marker;
+	TObjectPtr<UPlayerMarkerWidget> PlayerMarker_Player;
 
 private:
 	// 줄은 순서대로 재사용되고 핑 때문에 매초 갱신된다 → 바뀐 것만 BP에 알리기 위한 직전 값

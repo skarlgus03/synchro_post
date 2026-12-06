@@ -35,5 +35,5 @@ private:
 	// ======================================== PROPERTIES ========================================
 protected:
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
-	TObjectPtr<UButton> ConfirmButton;
+	TObjectPtr<UButton> Button_Confirm;
 };

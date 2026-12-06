@@ -5,7 +5,7 @@
 
 void UDamageNumberWidget::SetupDamageNumber(int32 Amount, bool bIsCritical, const FGameplayTagContainer TypeTags)
 {
-	if (AmountText == nullptr)
+	if (TextBlock_Amount == nullptr)
 	{
 		return;
 	}
@@ -16,7 +16,7 @@ void UDamageNumberWidget::SetupDamageNumber(int32 Amount, bool bIsCritical, cons
 	const FString Text = (Amount == 0)
 		? TEXT("0")
 		: ((Amount > 0) ? TEXT("+") : TEXT("-")) + FString::FromInt(FMath::Abs(Amount));
-	AmountText->SetText(FText::FromString(Text));
+	TextBlock_Amount->SetText(FText::FromString(Text));
 
 	FLinearColor Color = DefaultColor;
 	for (const FGameplayTag& Tag : TypeTags)
@@ -34,11 +34,11 @@ void UDamageNumberWidget::SetupDamageNumber(int32 Amount, bool bIsCritical, cons
 		Color.G *= CriticalBrightnessMultiplier;
 		Color.B *= CriticalBrightnessMultiplier;
 	}
-	AmountText->SetColorAndOpacity(FSlateColor(Color));
+	TextBlock_Amount->SetColorAndOpacity(FSlateColor(Color));
 
-	if (CriticalIcon)
+	if (Image_Critical)
 	{
-		CriticalIcon->SetVisibility(bIsCritical ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		Image_Critical->SetVisibility(bIsCritical ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	}
 }
 

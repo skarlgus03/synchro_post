@@ -27,7 +27,7 @@ protected:
 	// ======================================== PROPERTIES ========================================
 protected:
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UTextBlock> AmountText;
+	TObjectPtr<UTextBlock> TextBlock_Amount;
 
 	UPROPERTY(Transient, meta = (BindWidgetAnim, OptionalWidget = true))
 	TObjectPtr<UWidgetAnimation> FadeUpAnimation;
@@ -43,7 +43,7 @@ protected:
 	FLinearColor DefaultColor = FLinearColor::White;
 
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UImage> CriticalIcon;  
+	TObjectPtr<UImage> Image_Critical;  
 
 	UPROPERTY(EditDefaultsOnly, Category = "Damage Number")
 	float CriticalBrightnessMultiplier = 1.3f;

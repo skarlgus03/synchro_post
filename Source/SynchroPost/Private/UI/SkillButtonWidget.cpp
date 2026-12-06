@@ -6,18 +6,18 @@
 void USkillButtonWidget::SetSkillInfo(FGameplayTag InSkillSlotTag, UTexture2D* InSkillIcon)
 {
 	SkillSlotTag = InSkillSlotTag;
-	if (SkillIcon && InSkillIcon)
+	if (Image_SkillIcon && InSkillIcon)
 	{
-		SkillIcon->SetBrushFromTexture(InSkillIcon);
+		Image_SkillIcon->SetBrushFromTexture(InSkillIcon);
 	}
 }
 
 void USkillButtonWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
-	if (Button)
+	if (Button_Skill)
 	{
-		Button->OnClicked.AddDynamic(this, &USkillButtonWidget::HandleClicked);
+		Button_Skill->OnClicked.AddDynamic(this, &USkillButtonWidget::HandleClicked);
 	}
 }
 

@@ -35,13 +35,13 @@ protected:
 
 	// ======================================== PROPERTIES ========================================
 protected:
-	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> UnitSkillButton;
-	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> PartySkillButton;
-	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> ItemButton;
-	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> UtilityButton;
-	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> EndTurnButton;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> Button_UnitSkill;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> Button_PartySkill;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> Button_Item;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> Button_Utility;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> Button_EndTurn;
 
-	UPROPERTY(meta = (BindWidget)) TObjectPtr<UNamedSlot> FlyoutSlot;
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UNamedSlot> NamedSlot_Flyout;
 
 	// 카테고리별 플라이아웃 클래스
 	UPROPERTY(EditDefaultsOnly, Category = "Combat UI") TSubclassOf<UUserWidget> SkillFlyoutClass;

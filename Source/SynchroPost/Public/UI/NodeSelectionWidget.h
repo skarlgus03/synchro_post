@@ -48,18 +48,18 @@ private:
 	// ======================================== PROPERTIES ========================================
 protected:
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UHorizontalBox> NodeButtonContainer;
+	TObjectPtr<UHorizontalBox> HorizontalBox_NodeButtons;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Node Selection")
 	TSubclassOf<UNodeButtonWidget> NodeButtonWidgetClass;
 
 	// (선택) 투표 상태 안내. BP에 없으면 무시됨
 	UPROPERTY(meta = (BindWidgetOptional))
-	TObjectPtr<class UTextBlock> WaitingText;
+	TObjectPtr<class UTextBlock> TextBlock_Waiting;
 
 	// (선택) 룰렛 중 "○○의 표", 끝나면 "○○의 선택!"
 	UPROPERTY(meta = (BindWidgetOptional))
-	TObjectPtr<UTextBlock> RevealText;
+	TObjectPtr<UTextBlock> TextBlock_Reveal;
 
 	// 룰렛이 VoteRevealDuration 중 몇 %를 쓰는가 (나머지는 결과 표시. 네트워크 지연 여유)
 	UPROPERTY(EditDefaultsOnly, Category = "Node Selection|Reveal", meta = (ClampMin = "0.1", ClampMax = "0.95"))

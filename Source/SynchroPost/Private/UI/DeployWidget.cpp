@@ -12,9 +12,9 @@
 void UDeployWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
-	if (ReadyButton)
+	if (Button_Ready)
 	{
-		ReadyButton->OnClicked.AddDynamic(this, &UDeployWidget::HandleReadyClicked);
+		Button_Ready->OnClicked.AddDynamic(this, &UDeployWidget::HandleReadyClicked);
 	}
 }
 
@@ -70,13 +70,13 @@ void UDeployWidget::RefreshAll()
 	const bool bCanReady = RunProgress->CanLocalPlayerReady();
 	const bool bReady = IsLocalPlayerReady();
 
-	if (ReadyButton)
+	if (Button_Ready)
 	{
-		ReadyButton->SetIsEnabled(bCanReady);
+		Button_Ready->SetIsEnabled(bCanReady);
 	}
-	if (ReadyButtonText)
+	if (TextBlock_Ready)
 	{
-		ReadyButtonText->SetText(bCanReady == false
+		TextBlock_Ready->SetText(bCanReady == false
 			? NSLOCTEXT("Deploy", "Loading", "불러오는 중…")
 			: (bReady ? NSLOCTEXT("Deploy", "Cancel", "준비 취소") : NSLOCTEXT("Deploy", "Ready", "준비")));
 	}

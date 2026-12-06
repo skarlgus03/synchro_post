@@ -16,13 +16,13 @@ void UPlayerMarkerWidget::SetPlayer(const ASPPlayerState* PlayerState)
 	const FLinearColor Color = PlayerState ? PlayerState->GetPlayerColor() : FLinearColor::Gray;
 	const int32 DisplayNumber = Number == INDEX_NONE ? 0 : Number + 1;
 
-	if (ColorImage)
+	if (Image_Color)
 	{
-		ColorImage->SetColorAndOpacity(Color);
+		Image_Color->SetColorAndOpacity(Color);
 	}
-	if (NumberText)
+	if (TextBlock_Number)
 	{
-		NumberText->SetText(DisplayNumber > 0
+		TextBlock_Number->SetText(DisplayNumber > 0
 			? FText::Format(NSLOCTEXT("PlayerMarker", "Number", "{0}P"), FText::AsNumber(DisplayNumber))
 			: FText::GetEmpty());
 	}

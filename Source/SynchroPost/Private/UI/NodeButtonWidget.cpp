@@ -13,9 +13,9 @@ void UNodeButtonWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 
-	if (Button)
+	if (Button_Node)
 	{
-		Button->OnClicked.AddDynamic(this, &UNodeButtonWidget::HandleClicked);
+		Button_Node->OnClicked.AddDynamic(this, &UNodeButtonWidget::HandleClicked);
 	}
 }
 
@@ -26,19 +26,19 @@ void UNodeButtonWidget::HandleClicked()
 
 void UNodeButtonWidget::SetVoters(const TArray<const ASPPlayerState*>& Voters, bool bIsMyVote)
 {
-	if (VoterList && VoterMarkerClass)
+	if (Panel_Voters && VoterMarkerClass)
 	{
-		while (VoterList->GetChildrenCount() < Voters.Num())
+		while (Panel_Voters->GetChildrenCount() < Voters.Num())
 		{
-			VoterList->AddChild(CreateWidget<UPlayerMarkerWidget>(this, VoterMarkerClass));
+			Panel_Voters->AddChild(CreateWidget<UPlayerMarkerWidget>(this, VoterMarkerClass));
 		}
-		while (VoterList->GetChildrenCount() > Voters.Num())
+		while (Panel_Voters->GetChildrenCount() > Voters.Num())
 		{
-			VoterList->RemoveChildAt(VoterList->GetChildrenCount() - 1);
+			Panel_Voters->RemoveChildAt(Panel_Voters->GetChildrenCount() - 1);
 		}
 		for (int32 Index = 0; Index < Voters.Num(); ++Index)
 		{
-			if (UPlayerMarkerWidget* Marker = Cast<UPlayerMarkerWidget>(VoterList->GetChildAt(Index)))
+			if (UPlayerMarkerWidget* Marker = Cast<UPlayerMarkerWidget>(Panel_Voters->GetChildAt(Index)))
 			{
 				Marker->SetPlayer(Voters[Index]);
 			}
@@ -55,5 +55,5 @@ void UNodeButtonWidget::SetVoters(const TArray<const ASPPlayerState*>& Voters, b
 
 UPlayerMarkerWidget* UNodeButtonWidget::GetVoterMarker(int32 Index) const
 {
-	return VoterList ? Cast<UPlayerMarkerWidget>(VoterList->GetChildAt(Index)) : nullptr;
+	return Panel_Voters ? Cast<UPlayerMarkerWidget>(Panel_Voters->GetChildAt(Index)) : nullptr;
 }

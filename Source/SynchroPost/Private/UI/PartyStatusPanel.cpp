@@ -45,7 +45,7 @@ void UPartyStatusPanel::RefreshAll()
 {
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
 	const AGameStateBase* GameState = GetWorld() ? GetWorld()->GetGameState() : nullptr;
-	if (RunProgress == nullptr || GameState == nullptr || PlayerList == nullptr || PlayerRowClass == nullptr)
+	if (RunProgress == nullptr || GameState == nullptr || Panel_PlayerList == nullptr || PlayerRowClass == nullptr)
 	{
 		return;
 	}
@@ -61,13 +61,13 @@ void UPartyStatusPanel::RefreshAll()
 	// PlayerArray 순서는 도착 순이라 기기마다 다를 수 있다. 서버가 매긴 PlayerId로 모두 같은 순서로
 	Players.Sort([](const ASPPlayerState& A, const ASPPlayerState& B) { return A.GetPlayerId() < B.GetPlayerId(); });
 
-	while (PlayerList->GetChildrenCount() < Players.Num())
+	while (Panel_PlayerList->GetChildrenCount() < Players.Num())
 	{
-		PlayerList->AddChild(CreateWidget<UPlayerStatusRow>(this, PlayerRowClass));
+		Panel_PlayerList->AddChild(CreateWidget<UPlayerStatusRow>(this, PlayerRowClass));
 	}
-	while (PlayerList->GetChildrenCount() > Players.Num())
+	while (Panel_PlayerList->GetChildrenCount() > Players.Num())
 	{
-		PlayerList->RemoveChildAt(PlayerList->GetChildrenCount() - 1);
+		Panel_PlayerList->RemoveChildAt(Panel_PlayerList->GetChildrenCount() - 1);
 	}
 
 
@@ -75,7 +75,7 @@ void UPartyStatusPanel::RefreshAll()
 	const APlayerState* LocalPS = GetOwningPlayerState<APlayerState>();
 	for (int32 Index = 0; Index < Players.Num(); ++Index)
 	{
-		if (UPlayerStatusRow* Row = Cast<UPlayerStatusRow>(PlayerList->GetChildAt(Index)))
+		if (UPlayerStatusRow* Row = Cast<UPlayerStatusRow>(Panel_PlayerList->GetChildAt(Index)))
 		{
 			const ASPPlayerState* PS = Players[Index];
 			Row->SetPlayer(*PS, RunProgress->GetPlayerActivity(PS), PS == LocalPS);

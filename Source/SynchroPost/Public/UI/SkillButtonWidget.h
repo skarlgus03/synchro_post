@@ -35,10 +35,10 @@ protected:
 	// ======================================== PROPERTIES ========================================
 protected:
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UButton> Button;
+	TObjectPtr<UButton> Button_Skill;
 
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UImage> SkillIcon;
+	TObjectPtr<UImage> Image_SkillIcon;
 
 	FGameplayTag SkillSlotTag;
 };

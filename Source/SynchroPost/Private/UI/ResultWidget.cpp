@@ -8,9 +8,9 @@
 void UResultWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
-	if (ConfirmButton)
+	if (Button_Confirm)
 	{
-		ConfirmButton->OnClicked.AddDynamic(this, &UResultWidget::HandleConfirmClicked);
+		Button_Confirm->OnClicked.AddDynamic(this, &UResultWidget::HandleConfirmClicked);
 	}
 }
 
@@ -49,10 +49,10 @@ void UResultWidget::RefreshAll()
 	const APlayerController* PC = GetOwningPlayer();
 	const ASPPlayerState* MyPS = PC ? PC->GetPlayerState<ASPPlayerState>() : nullptr;
 
-	if (ConfirmButton)
+	if (Button_Confirm)
 	{
 		// 이미 확인했으면 잠금 (창은 PC가 투표 창으로 바꿔준다)
-		ConfirmButton->SetIsEnabled(RunProgress->IsRewardDone(MyPS) == false);
+		Button_Confirm->SetIsEnabled(RunProgress->IsRewardDone(MyPS) == false);
 	}
 
 }
@@ -66,8 +66,8 @@ void UResultWidget::HandleConfirmClicked()
 		PC->Server_FinishReward(RunProgress->GetStageLoadSerial());
 	}
 	// 연타 방지. 서버가 완료를 복제하면 창이 바뀐다
-	if (ConfirmButton)
+	if (Button_Confirm)
 	{
-		ConfirmButton->SetIsEnabled(false);
+		Button_Confirm->SetIsEnabled(false);
 	}
 }

@@ -12,11 +12,11 @@ void USkillFlyoutWidget::SetUnit(AUnit* Unit)
 
 void USkillFlyoutWidget::RefreshSkillButtons(AUnit* Unit)
 {
-	if (SkillButtonContainer == nullptr || SkillButtonClass == nullptr)
+	if (Panel_SkillButtons == nullptr || SkillButtonClass == nullptr)
 	{
 		return;
 	}
-	SkillButtonContainer->ClearChildren();
+	Panel_SkillButtons->ClearChildren();
 
 	if (Unit == nullptr || Unit->GetSkillComponent() == nullptr)
 	{
@@ -37,7 +37,7 @@ void USkillFlyoutWidget::RefreshSkillButtons(AUnit* Unit)
 			SkillButton->SetSkillInfo(Entry.SkillSlotTag, SkillData.SkillIcon);
 			SkillButton->OnSkillSelectedEvent.AddDynamic(this, &USkillFlyoutWidget::HandleSkillSelected);
 
-			SkillButtonContainer->AddChild(SkillButton);
+			Panel_SkillButtons->AddChild(SkillButton);
 		}
 	}
 }

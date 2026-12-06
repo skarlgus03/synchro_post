@@ -22,14 +22,14 @@ class SYNCHROPOST_API UHUDLayoutWidget : public UUserWidget
 	// ======================================== PROPERTIES ========================================
 public:
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
-	TObjectPtr<UCombatActionWidget> CombatAction;
+	TObjectPtr<UCombatActionWidget> CombatAction_Bar;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
-	TObjectPtr<UDeployWidget> DeployWindow;
+	TObjectPtr<UDeployWidget> Deploy_Window;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
-	TObjectPtr<UResultWidget> ResultWindow;
+	TObjectPtr<UResultWidget> Result_Window;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
-	TObjectPtr<UNodeSelectionWidget> NodeWindow;
+	TObjectPtr<UNodeSelectionWidget> NodeSelection_Window;
 };

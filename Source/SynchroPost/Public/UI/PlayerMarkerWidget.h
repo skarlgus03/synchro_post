@@ -41,11 +41,11 @@ protected:
 protected:
 	// 플레이어 색으로 칠할 이미지 (동그라미)
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional))
-	TObjectPtr<UImage> ColorImage;
+	TObjectPtr<UImage> Image_Color;
 
 	// "1P"
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional))
-	TObjectPtr<UTextBlock> NumberText;
+	TObjectPtr<UTextBlock> TextBlock_Number;
 
 private:
 	TWeakObjectPtr<const ASPPlayerState> Player;

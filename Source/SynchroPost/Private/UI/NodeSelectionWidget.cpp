@@ -13,12 +13,12 @@
 
 void UNodeSelectionWidget::RefreshNodeButtons()
 {
-	if (NodeButtonContainer == nullptr || NodeButtonWidgetClass == nullptr)
+	if (HorizontalBox_NodeButtons == nullptr || NodeButtonWidgetClass == nullptr)
 	{
 		return;
 	}
 	StopReveal();
-	NodeButtonContainer->ClearChildren();
+	HorizontalBox_NodeButtons->ClearChildren();
 
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
 	if (RunProgress == nullptr)
@@ -36,7 +36,7 @@ void UNodeSelectionWidget::RefreshNodeButtons()
 		}
 		NodeButton->SetNodeChoice(Choice);
 		NodeButton->OnNodeSelectedEvent.AddDynamic(this, &UNodeSelectionWidget::HandleNodeSelected);
-		NodeButtonContainer->AddChild(NodeButton);
+		HorizontalBox_NodeButtons->AddChild(NodeButton);
 	}
 
 	// 창을 여는 순간 이미 추첨이 끝나 있으면 (발표 중 접속 등) 룰렛 없이 결과만
@@ -77,14 +77,14 @@ void UNodeSelectionWidget::NativeDestruct()
 void UNodeSelectionWidget::RefreshVoteState()
 {
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
-	if (RunProgress == nullptr || NodeButtonContainer == nullptr)
+	if (RunProgress == nullptr || HorizontalBox_NodeButtons == nullptr)
 	{
 		return;
 	}
 
 	// 추첨 전에는 언제든 표를 바꿀 수 있다
 	const bool bResolved = RunProgress->IsVoteResolved();
-	NodeButtonContainer->SetIsEnabled(bResolved == false);
+	HorizontalBox_NodeButtons->SetIsEnabled(bResolved == false);
 
 	const APlayerController* PC = GetOwningPlayer();
 	const int32 MyVote = RunProgress->GetVotedNode(PC ? PC->GetPlayerState<ASPPlayerState>() : nullptr);
@@ -120,7 +120,7 @@ void UNodeSelectionWidget::RefreshVoteState()
 		}
 	}
 
-	for (UWidget* Child : NodeButtonContainer->GetAllChildren())
+	for (UWidget* Child : HorizontalBox_NodeButtons->GetAllChildren())
 	{
 		if (UNodeButtonWidget* NodeButton = Cast<UNodeButtonWidget>(Child))
 		{
@@ -134,24 +134,24 @@ void UNodeSelectionWidget::RefreshVoteState()
 		RevealedSerial = RunProgress->GetVoteResult().StageSerial;
 		StartReveal();
 	}
-	else if (bResolved == false && RevealText)
+	else if (bResolved == false && TextBlock_Reveal)
 	{
-		RevealText->SetVisibility(ESlateVisibility::Collapsed);
+		TextBlock_Reveal->SetVisibility(ESlateVisibility::Collapsed);
 	}
 
 
-	if (WaitingText)
+	if (TextBlock_Waiting)
 	{
 		const bool bVoted = MyVote != INDEX_NONE;
 		if (bResolved)
 		{
-			WaitingText->SetText(NSLOCTEXT("NodeSelect", "Resolved", "추첨 완료"));
+			TextBlock_Waiting->SetText(NSLOCTEXT("NodeSelect", "Resolved", "추첨 완료"));
 		}
 		else if (bVoted)
 		{
-			WaitingText->SetText(NSLOCTEXT("NodeSelect", "Voted", "투표함 · 다른 플레이어를 기다리는 중 (다시 누르면 변경)"));
+			TextBlock_Waiting->SetText(NSLOCTEXT("NodeSelect", "Voted", "투표함 · 다른 플레이어를 기다리는 중 (다시 누르면 변경)"));
 		}
-		WaitingText->SetVisibility(bResolved || bVoted ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+		TextBlock_Waiting->SetVisibility(bResolved || bVoted ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	}
 }
 
@@ -176,13 +176,13 @@ void UNodeSelectionWidget::CollectRevealMarkers()
 	RevealMarkers.Reset();
 
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
-	if (RunProgress == nullptr || NodeButtonContainer == nullptr)
+	if (RunProgress == nullptr || HorizontalBox_NodeButtons == nullptr)
 	{
 		return;
 	}
 
 	TMap<int32, UNodeButtonWidget*> ButtonByNode;
-	for (UWidget* Child : NodeButtonContainer->GetAllChildren())
+	for (UWidget* Child : HorizontalBox_NodeButtons->GetAllChildren())
 	{
 		if (UNodeButtonWidget* NodeButton = Cast<UNodeButtonWidget>(Child))
 		{
@@ -260,10 +260,10 @@ void UNodeSelectionWidget::HandleRevealStep()
 	RevealCurrent = Next;
 	SetBallotHighlight(RevealCurrent, true, false);
 
-	if (RevealText)
+	if (TextBlock_Reveal)
 	{
-		RevealText->SetText(FText::Format(NSLOCTEXT("NodeSelect", "BallotOf", "{0}의 표"), GetBallotOwnerName(RevealCurrent)));
-		RevealText->SetVisibility(ESlateVisibility::HitTestInvisible);
+		TextBlock_Reveal->SetText(FText::Format(NSLOCTEXT("NodeSelect", "BallotOf", "{0}의 표"), GetBallotOwnerName(RevealCurrent)));
+		TextBlock_Reveal->SetVisibility(ESlateVisibility::HitTestInvisible);
 	}
 
 	RevealInterval *= RevealIntervalGrowth;
@@ -286,10 +286,10 @@ void UNodeSelectionWidget::ShowRevealResult()
 	RevealCurrent = Winner;
 	SetBallotHighlight(Winner, true, true);
 
-	if (RevealText)
+	if (TextBlock_Reveal)
 	{
-		RevealText->SetText(FText::Format(NSLOCTEXT("NodeSelect", "ChoiceOf", "{0}의 선택!"), GetBallotOwnerName(Winner)));
-		RevealText->SetVisibility(ESlateVisibility::HitTestInvisible);
+		TextBlock_Reveal->SetText(FText::Format(NSLOCTEXT("NodeSelect", "ChoiceOf", "{0}의 선택!"), GetBallotOwnerName(Winner)));
+		TextBlock_Reveal->SetVisibility(ESlateVisibility::HitTestInvisible);
 	}
 }
 

@@ -28,7 +28,7 @@ protected:
 	// ======================================== PROPERTIES ========================================
 protected:
 	UPROPERTY(meta = (BindWidget)) 
-	TObjectPtr<UPanelWidget> SkillButtonContainer;
+	TObjectPtr<UPanelWidget> Panel_SkillButtons;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Combat UI") 
 	TSubclassOf<USkillButtonWidget> SkillButtonClass;

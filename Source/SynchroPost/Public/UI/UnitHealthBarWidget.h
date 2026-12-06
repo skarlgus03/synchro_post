@@ -31,10 +31,10 @@ protected:
 	// ======================================== PROPERTIES ========================================
 protected:
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UProgressBar> HealthProgressBar;
+	TObjectPtr<UProgressBar> ProgressBar_Health;
 
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UPanelWidget> DamageNumberContainer;
+	TObjectPtr<UPanelWidget> Panel_DamageNumbers;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Damage Number")
 	TSubclassOf<UDamageNumberWidget> DamageNumberWidgetClass;

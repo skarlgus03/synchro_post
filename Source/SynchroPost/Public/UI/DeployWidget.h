@@ -43,9 +43,9 @@ private:
 	// ======================================== PROPERTIES ========================================
 protected:
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UButton> ReadyButton;
+	TObjectPtr<UButton> Button_Ready;
 
 	// "준비" / "준비 취소" / "불러오는 중…"
 	UPROPERTY(meta = (BindWidgetOptional))
-	TObjectPtr<UTextBlock> ReadyButtonText;
+	TObjectPtr<UTextBlock> TextBlock_Ready;
 };

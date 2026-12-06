@@ -76,9 +76,9 @@ void ASPHUD::TryInitialize()
 	LayoutWidget->AddToViewport();	// 이 순간 자식 창들의 NativeConstruct가 돌며 RunProgress를 구독한다
 
 	// 디자이너에서 뭘로 두었든 닫힌 상태에서 시작 → 첫 RefreshLayout이 "열림"을 정확히 감지
-	SPHUDPrivate::SetWindowShown(LayoutWidget->DeployWindow, false);
-	SPHUDPrivate::SetWindowShown(LayoutWidget->ResultWindow, false);
-	SPHUDPrivate::SetWindowShown(LayoutWidget->NodeWindow, false);
+	SPHUDPrivate::SetWindowShown(LayoutWidget->Deploy_Window, false);
+	SPHUDPrivate::SetWindowShown(LayoutWidget->Result_Window, false);
+	SPHUDPrivate::SetWindowShown(LayoutWidget->NodeSelection_Window, false);
 
 	RunProgress->OnRunPhaseChangedEvent.AddDynamic(this, &ASPHUD::HandleRunPhaseChanged);
 	RunProgress->OnPlayerProgressChangedEvent.AddDynamic(this, &ASPHUD::HandlePlayerProgressChanged);
@@ -111,9 +111,9 @@ void ASPHUD::RefreshLayout()
 	}
 
 	// ── 행동 패널: 항상 보이고 상태만 바뀐다 ──
-	if (LayoutWidget->CombatAction)
+	if (LayoutWidget->CombatAction_Bar)
 	{
-		LayoutWidget->CombatAction->SetPanelState(PC->GetPanelUnit(), PC->GetPanelBlockReason());
+		LayoutWidget->CombatAction_Bar->SetPanelState(PC->GetPanelUnit(), PC->GetPanelBlockReason());
 	}
 
 	// ── 단계별 창 ──
@@ -121,17 +121,17 @@ void ASPHUD::RefreshLayout()
 	const bool bPostCombat = Phase == ERunPhase::NodeSelect;
 	const bool bMyRewardDone = bPostCombat && RunProgress->IsRewardDone(PC->GetPlayerState<ASPPlayerState>());
 
-	if (SPHUDPrivate::SetWindowShown(LayoutWidget->DeployWindow, Phase == ERunPhase::Deploy))
+	if (SPHUDPrivate::SetWindowShown(LayoutWidget->Deploy_Window, Phase == ERunPhase::Deploy))
 	{
-		LayoutWidget->DeployWindow->RefreshAll();
+		LayoutWidget->Deploy_Window->RefreshAll();
 	}
-	if (SPHUDPrivate::SetWindowShown(LayoutWidget->ResultWindow, bPostCombat && bMyRewardDone == false))
+	if (SPHUDPrivate::SetWindowShown(LayoutWidget->Result_Window, bPostCombat && bMyRewardDone == false))
 	{
-		LayoutWidget->ResultWindow->RefreshAll();
+		LayoutWidget->Result_Window->RefreshAll();
 	}
-	if (SPHUDPrivate::SetWindowShown(LayoutWidget->NodeWindow, bPostCombat && bMyRewardDone))
+	if (SPHUDPrivate::SetWindowShown(LayoutWidget->NodeSelection_Window, bPostCombat && bMyRewardDone))
 	{
-		LayoutWidget->NodeWindow->RefreshNodeButtons();
+		LayoutWidget->NodeSelection_Window->RefreshNodeButtons();
 		UE_LOG(LogSP, Log, TEXT("[NodeSelect] 창 표시 (버튼 %d개)"), RunProgress->GetReachableNodes().Num());
 	}
 }

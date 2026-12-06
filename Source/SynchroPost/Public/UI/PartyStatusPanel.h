@@ -38,7 +38,7 @@ private:
 protected:
 	// 줄을 담는 상자 (VerticalBox 등)
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UPanelWidget> PlayerList;
+	TObjectPtr<UPanelWidget> Panel_PlayerList;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Party")
 	TSubclassOf<UPlayerStatusRow> PlayerRowClass;

@@ -11,9 +11,9 @@ void UUnitHealthBarWidget::InitializeHealthBar(int32 InitialHealth, int32 InMaxH
 	DisplayedHealth = static_cast<float>(InitialHealth);
 	TargetHealth = DisplayedHealth;
 
-	if (HealthProgressBar)
+	if (ProgressBar_Health)
 	{
-		HealthProgressBar->SetPercent(DisplayedHealth / MaxHealth);
+		ProgressBar_Health->SetPercent(DisplayedHealth / MaxHealth);
 	}
 }
 
@@ -24,7 +24,7 @@ void UUnitHealthBarWidget::AnimateToHealth(int32 NewHealth)
 
 void UUnitHealthBarWidget::ShowDamageNumber(int32 Amount, bool bIsCritical, const FGameplayTagContainer& TypeTags)
 {
-	if (DamageNumberWidgetClass == nullptr || DamageNumberContainer == nullptr)
+	if (DamageNumberWidgetClass == nullptr || Panel_DamageNumbers == nullptr)
 	{
 		return;
 	}
@@ -37,7 +37,7 @@ void UUnitHealthBarWidget::ShowDamageNumber(int32 Amount, bool bIsCritical, cons
 
 	NewNumber->SetupDamageNumber(Amount, bIsCritical, TypeTags);
 
-	if (UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(DamageNumberContainer->AddChild(NewNumber)))
+	if (UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(Panel_DamageNumbers->AddChild(NewNumber)))
 	{
 		const float RandomOffsetX = FMath::RandRange(-RandomOffsetRangeX, RandomOffsetRangeX);
 		CanvasSlot->SetPosition(FVector2D(RandomOffsetX, 0.f));
@@ -49,9 +49,9 @@ void UUnitHealthBarWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
-	if (FMath::IsNearlyEqual(DisplayedHealth, TargetHealth) == false && HealthProgressBar)
+	if (FMath::IsNearlyEqual(DisplayedHealth, TargetHealth) == false && ProgressBar_Health)
 	{
 		DisplayedHealth = FMath::FInterpTo(DisplayedHealth, TargetHealth, InDeltaTime, InterpSpeed);
-		HealthProgressBar->SetPercent(DisplayedHealth / MaxHealth);
+		ProgressBar_Health->SetPercent(DisplayedHealth / MaxHealth);
 	}
 }

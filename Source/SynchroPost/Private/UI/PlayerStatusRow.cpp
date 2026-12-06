@@ -23,27 +23,27 @@ namespace PlayerStatusRowPrivate
 
 void UPlayerStatusRow::SetPlayer(const ASPPlayerState& PlayerState, EPlayerActivity Activity, bool bIsLocalPlayer)
 {
-	if (NameText)
+	if (TextBlock_PlayerName)
 	{
-		NameText->SetText(FText::FromString(PlayerState.GetPlayerName()));
+		TextBlock_PlayerName->SetText(FText::FromString(PlayerState.GetPlayerName()));
 	}
-	if (PingText)
+	if (TextBlock_Ping)
 	{
-		PingText->SetText(FText::Format(NSLOCTEXT("PlayerStatus", "Ping", "{0}ms"),
+		TextBlock_Ping->SetText(FText::Format(NSLOCTEXT("PlayerStatus", "Ping", "{0}ms"),
 			FText::AsNumber(FMath::RoundToInt(PlayerState.GetPingInMilliseconds()))));
 	}
-	if (Marker)
+	if (PlayerMarker_Player)
 	{
-		Marker->SetPlayer(&PlayerState);
+		PlayerMarker_Player->SetPlayer(&PlayerState);
 	}
 
 	if (bHasShown == false || Activity != ShownActivity)
 	{
 		ShownActivity = Activity;
-		if (StatusText)
+		if (TextBlock_Status)
 		{
-			StatusText->SetText(PlayerStatusRowPrivate::GetActivityText(Activity));
-			StatusText->SetVisibility(Activity == EPlayerActivity::None ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+			TextBlock_Status->SetText(PlayerStatusRowPrivate::GetActivityText(Activity));
+			TextBlock_Status->SetVisibility(Activity == EPlayerActivity::None ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 		}
 		BP_OnActivitySet(Activity);
 	}

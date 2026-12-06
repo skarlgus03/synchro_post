@@ -50,11 +50,11 @@ protected:
 	// ======================================== PROPERTIES ========================================
 protected:
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UButton> Button;
+	TObjectPtr<UButton> Button_Node;
 
 	// 노드 밑 투표자 마커를 담는 상자임.
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional))
-	TObjectPtr<UPanelWidget> VoterList;
+	TObjectPtr<UPanelWidget> Panel_Voters;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Node Selection")
 	TSubclassOf<UPlayerMarkerWidget> VoterMarkerClass;

@@ -9,25 +9,25 @@ void UCombatActionWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 
-	if(UnitSkillButton)
+	if(Button_UnitSkill)
 	{
-		UnitSkillButton->OnClicked.AddDynamic(this, &UCombatActionWidget::HandleUnitSkillClicked);
+		Button_UnitSkill->OnClicked.AddDynamic(this, &UCombatActionWidget::HandleUnitSkillClicked);
 	}
-	if (PartySkillButton)
+	if (Button_PartySkill)
 	{
-		PartySkillButton->OnClicked.AddDynamic(this, &UCombatActionWidget::HandlePartySkillClicked);
+		Button_PartySkill->OnClicked.AddDynamic(this, &UCombatActionWidget::HandlePartySkillClicked);
 	}
-	if (ItemButton)
+	if (Button_Item)
 	{
-		ItemButton->OnClicked.AddDynamic(this, &UCombatActionWidget::HandleItemClicked);
+		Button_Item->OnClicked.AddDynamic(this, &UCombatActionWidget::HandleItemClicked);
 	}
-	if (UtilityButton)
+	if (Button_Utility)
 	{
-		UtilityButton->OnClicked.AddDynamic(this, &UCombatActionWidget::HandleUtilityClicked);
+		Button_Utility->OnClicked.AddDynamic(this, &UCombatActionWidget::HandleUtilityClicked);
 	}
-	if (EndTurnButton)
+	if (Button_EndTurn)
 	{
-		EndTurnButton->OnClicked.AddDynamic(this, &UCombatActionWidget::HandleEndTurnClicked);
+		Button_EndTurn->OnClicked.AddDynamic(this, &UCombatActionWidget::HandleEndTurnClicked);
 	}
 
 	ClearFlyout();
@@ -69,7 +69,7 @@ void UCombatActionWidget::HandleEndTurnClicked()
 
 UUserWidget* UCombatActionWidget::ShowFlyout(TSubclassOf<UUserWidget> FlyoutClass)
 {
-	if (FlyoutSlot == nullptr || FlyoutClass == nullptr)
+	if (NamedSlot_Flyout == nullptr || FlyoutClass == nullptr)
 	{
 		return nullptr;
 	}
@@ -83,16 +83,16 @@ UUserWidget* UCombatActionWidget::ShowFlyout(TSubclassOf<UUserWidget> FlyoutClas
 			FlyoutCache.Add(FlyoutClass, FlyoutWidget);
 		}
 	}
-	FlyoutSlot->ClearChildren();
-	FlyoutSlot->AddChild(FlyoutWidget);
+	NamedSlot_Flyout->ClearChildren();
+	NamedSlot_Flyout->AddChild(FlyoutWidget);
 	return FlyoutWidget;
 }
 
 void UCombatActionWidget::ClearFlyout()
 {
-	if (FlyoutSlot)
+	if (NamedSlot_Flyout)
 	{
-		FlyoutSlot->ClearChildren();
+		NamedSlot_Flyout->ClearChildren();
 	}
 }
 
