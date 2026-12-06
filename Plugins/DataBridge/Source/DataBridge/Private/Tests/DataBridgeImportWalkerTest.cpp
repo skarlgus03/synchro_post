@@ -72,15 +72,15 @@ namespace DataBridgeImportTest
 		}
 		case EJson::Object:
 		{
-			const TMap<FString, TSharedPtr<FDataBridgeValue>>& MapA = A->AsObject()->Values;
-			const TMap<FString, TSharedPtr<FDataBridgeValue>>& MapB = B->AsObject()->Values;
+			const auto& MapA = A->AsObject()->Values;
+			const auto& MapB = B->AsObject()->Values;
 			for (const TPair<FString, TSharedPtr<FDataBridgeValue>>& Pair : MapA)
 			{
-				CollectDiffs(Pair.Value, MapB.FindRef(Pair.Key), Path + TEXT(".") + Pair.Key, OutDiffs);
+				CollectDiffs(Pair.Value, B->AsObject()->TryGetField(Pair.Key), Path + TEXT(".") + Pair.Key, OutDiffs);
 			}
 			for (const TPair<FString, TSharedPtr<FDataBridgeValue>>& Pair : MapB)
 			{
-				if (!MapA.Contains(Pair.Key))
+				if (!A->AsObject()->HasField(Pair.Key))
 				{
 					OutDiffs.Add(Path + TEXT(".") + Pair.Key + TEXT(": present on one side only"));
 				}

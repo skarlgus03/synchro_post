@@ -101,15 +101,15 @@ namespace DataBridgeDiff
 
 		case EJson::Object:
 		{
-			const TMap<FString, TSharedPtr<FDataBridgeValue>>& A = Before->AsObject()->Values;
-			const TMap<FString, TSharedPtr<FDataBridgeValue>>& B = After->AsObject()->Values;
+			const auto& A = Before->AsObject()->Values;
+			const auto& B = After->AsObject()->Values;
 			for (const TPair<FString, TSharedPtr<FDataBridgeValue>>& Pair : A)
 			{
-				Collect(Pair.Value, B.FindRef(Pair.Key), Path + DataBridge::MakeKeySegment(Pair.Key), OutChanges, Tolerance);
+				Collect(Pair.Value, After->AsObject()->TryGetField(Pair.Key), Path + DataBridge::MakeKeySegment(Pair.Key), OutChanges, Tolerance);
 			}
 			for (const TPair<FString, TSharedPtr<FDataBridgeValue>>& Pair : B)
 			{
-				if (!A.Contains(Pair.Key))
+				if (!Before->AsObject()->HasField(Pair.Key))
 				{
 					Collect(nullptr, Pair.Value, Path + DataBridge::MakeKeySegment(Pair.Key), OutChanges, Tolerance);
 				}
