@@ -21,7 +21,10 @@ namespace
 		}
 
 		const UPackage* Package = Object->GetPackage();
-		if (Package == GetTransientPackage() || Object->HasAnyFlags(RF_Transient))
+		// 네이티브 타입(/Script 패키지의 UClass·UEnum 등)은 원래 RF_Transient로 만들어진다
+		// (UObjectConstructInternal.h: RF_Public|RF_Standalone|RF_Transient|...). 저장은 경로로만 되므로 허용한다.
+		const bool bIsCompiledIn = Package->HasAnyPackageFlags(PKG_CompiledIn);
+		if (Package == GetTransientPackage() || (!bIsCompiledIn && Object->HasAnyFlags(RF_Transient)))
 		{
 			OutReason = TEXT("it is a temporary object and would be lost on save");
 			return false;
