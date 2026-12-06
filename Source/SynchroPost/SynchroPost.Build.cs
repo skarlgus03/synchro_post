@@ -27,7 +27,6 @@ public class SynchroPost : ModuleRules
 			"NetCore",
 			"Niagara",
 			"NiagaraAnimNotifies",
-			"StructUtils",
 			"LevelSequence",
 			"ProceduralMeshComponent",
 
