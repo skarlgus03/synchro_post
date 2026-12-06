@@ -4,16 +4,21 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
-#include "NativeGameplayTags.h"
+#include "GameplayTagContainer.h"
 
 class UDataBridgeTestAllTypes;
 
 // 테스트 전용 태그 (프로젝트 태그에 의존하지 않기 위해 플러그인 안에서 정의)
-UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_DataBridgeTest_A);
-UE_DECLARE_GAMEPLAY_TAG_EXTERN(TAG_DataBridgeTest_B);
+// UE_DEFINE_GAMEPLAY_TAG는 Editor 모듈에서 쓰면 5.8부터 ensure가 난다 (NativeGameplayTags.cpp
+// VerifyModuleCanContainGameplayTag: Runtime 모듈만 허용). 그래서 모듈 시작 시 이름으로 등록한다.
+extern FGameplayTag TAG_DataBridgeTest_A;
+extern FGameplayTag TAG_DataBridgeTest_B;
 
 namespace DataBridgeTestFixtures
 {
+	// 모듈 StartupModule에서 한 번 호출
+	void RegisterTestTags();
+
 	// /Temp/<Folder>/<Prefix>_<Guid>
 	FString UniqueTempPackageName(const TCHAR* Folder, const TCHAR* Prefix);
 

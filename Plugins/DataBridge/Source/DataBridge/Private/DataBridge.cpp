@@ -6,6 +6,7 @@
 #include "Formatters/DataBridgeGameplayTagFormatters.h"
 #include "Formatters/DataBridgeTransformFormatter.h"
 #include "Handlers/DataBridgeReflectionHandler.h"
+#include "Tests/DataBridgeTestFixtures.h"
 
 void FDataBridgeModule::StartupModule()
 {
@@ -23,6 +24,10 @@ void FDataBridgeModule::StartupModule()
 	{
 		FDataBridgeRegistry::Register(*Formatter);
 	}
+
+#if WITH_DEV_AUTOMATION_TESTS
+	DataBridgeTestFixtures::RegisterTestTags();
+#endif
 }
 
 void FDataBridgeModule::ShutdownModule()

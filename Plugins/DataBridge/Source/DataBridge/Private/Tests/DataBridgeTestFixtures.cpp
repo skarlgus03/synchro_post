@@ -4,14 +4,23 @@
 
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
+#include "GameplayTagsManager.h"
 #include "Tests/DataBridgeTestTypes.h"
 #include "UObject/Package.h"
 
-UE_DEFINE_GAMEPLAY_TAG(TAG_DataBridgeTest_A, "DataBridge.Test.A");
-UE_DEFINE_GAMEPLAY_TAG(TAG_DataBridgeTest_B, "DataBridge.Test.B");
+FGameplayTag TAG_DataBridgeTest_A;
+FGameplayTag TAG_DataBridgeTest_B;
 
 namespace DataBridgeTestFixtures
 {
+	void RegisterTestTags()
+	{
+		// FName 버전 AddNativeGameplayTag는 모듈 타입 검사를 하지 않는다 (GameplayTagsManager.cpp)
+		UGameplayTagsManager& Manager = UGameplayTagsManager::Get();
+		TAG_DataBridgeTest_A = Manager.AddNativeGameplayTag(TEXT("DataBridge.Test.A"), TEXT("DataBridge 자동화 테스트 전용"));
+		TAG_DataBridgeTest_B = Manager.AddNativeGameplayTag(TEXT("DataBridge.Test.B"), TEXT("DataBridge 자동화 테스트 전용"));
+	}
+
 	FString UniqueTempPackageName(const TCHAR* Folder, const TCHAR* Prefix)
 	{
 		return FString::Printf(TEXT("/Temp/%s/%s_%s"), Folder, Prefix, *FGuid::NewGuid().ToString(EGuidFormats::Digits));
