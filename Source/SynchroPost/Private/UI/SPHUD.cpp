@@ -120,16 +120,18 @@ void ASPHUD::RefreshLayout()
 	const ERunPhase Phase = RunProgress->GetDisplayPhase();
 	const bool bPostCombat = Phase == ERunPhase::NodeSelect;
 	const bool bMyRewardDone = bPostCombat && RunProgress->IsRewardDone(PC->GetPlayerState<ASPPlayerState>());
+	// 추첨 뒤에 들어온 사람(재접속 = 새 PlayerState)은 보상 기록이 없다. 추첨이 끝났으면 보상은 건너뛰고 결과를 보여준다
+	const bool bShowNodeSelection = bPostCombat && (bMyRewardDone || RunProgress->IsVoteResolved());
 
 	if (SPHUDPrivate::SetWindowShown(LayoutWidget->Deploy_Window, Phase == ERunPhase::Deploy))
 	{
 		LayoutWidget->Deploy_Window->RefreshAll();
 	}
-	if (SPHUDPrivate::SetWindowShown(LayoutWidget->Result_Window, bPostCombat && bMyRewardDone == false))
+	if (SPHUDPrivate::SetWindowShown(LayoutWidget->Result_Window, bPostCombat && bShowNodeSelection == false))
 	{
 		LayoutWidget->Result_Window->RefreshAll();
 	}
-	if (SPHUDPrivate::SetWindowShown(LayoutWidget->NodeSelection_Window, bPostCombat && bMyRewardDone))
+	if (SPHUDPrivate::SetWindowShown(LayoutWidget->NodeSelection_Window, bShowNodeSelection))
 	{
 		LayoutWidget->NodeSelection_Window->RefreshNodeButtons();
 		UE_LOG(LogSP, Log, TEXT("[NodeSelect] 창 표시 (버튼 %d개)"), RunProgress->GetReachableNodes().Num());
