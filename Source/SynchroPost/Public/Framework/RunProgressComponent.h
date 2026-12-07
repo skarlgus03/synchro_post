@@ -128,6 +128,12 @@ public:
 	// 서버에서만 호출. 클라에서는 OnRep_RunPhase()로 RunPhase를 갱신한다.
 	void S_SetRunPhase(ERunPhase NewPhase);
 
+	// 서버 전용. 런을 끝낸다 (패배, 또는 다음 노드가 없는 노드에서 승리)
+	void S_EndRun(ECombatResult Result);
+
+	// 런이 어떻게 끝났나. RunEnd 단계에서만 의미 있다
+	ECombatResult GetRunResult() const { return RunResult; }
+
 	// 현재 스테이지 서브레벨을 반환한다. 없으면 nullptr 반환
 	ULevel* GetCurrentStageLevel() const;
 
@@ -224,6 +230,10 @@ private:
 	// 현재 RunPhase. 복제됨. 서버만 S_SetRunPhase()로 바꿈 클라는 OnRep_RunPhase() 호출
 	UPROPERTY(ReplicatedUsing = OnRep_RunPhase)
 	ERunPhase RunPhase = ERunPhase::None;
+
+	// 런 결과. S_EndRun이 RunPhase보다 먼저 쓴다 (같은 컴포넌트라 같은 번들로 도착)
+	UPROPERTY(Replicated)
+	ECombatResult RunResult = ECombatResult::Defeat;
 
 	// 서버가 스테이지를 불러올 때마다 1씩 올림.
 	UPROPERTY(ReplicatedUsing = OnRep_StageLoadSerial)

@@ -33,6 +33,7 @@ void URunProgressComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(URunProgressComponent, RunPhase);
+	DOREPLIFETIME(URunProgressComponent, RunResult);
 	DOREPLIFETIME(URunProgressComponent, StageLoadSerial);
 	DOREPLIFETIME(URunProgressComponent, StageLevel);
 	DOREPLIFETIME(URunProgressComponent, ReachableNodes);
@@ -63,6 +64,16 @@ void URunProgressComponent::S_SetRunPhase(ERunPhase NewPhase)
 
 	// 서버는 직접 호출함
 	OnRep_RunPhase();
+}
+
+void URunProgressComponent::S_EndRun(ECombatResult Result)
+{
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
+	{
+		return;
+	}
+	RunResult = Result;
+	S_SetRunPhase(ERunPhase::RunEnd);
 }
 
 void URunProgressComponent::S_GenerateFloor(UFloorDataAsset* Floor)

@@ -358,6 +358,14 @@ void AStageGameMode::HandleCombatEnd(ECombatResult Result)
 
 	if (RunProgress)
 	{
-		RunProgress->S_SetRunPhase(Result == ECombatResult::Victory ? ERunPhase::NodeSelect : ERunPhase::RunEnd);
+		// 보스처럼 다음 노드가 없는 노드에서 이기면 런 클리어. (보스 여부가 아니라 "갈 곳이 있나"로 판단)
+		if (Result == ECombatResult::Victory && RunProgress->GetReachableNodeIndices().IsEmpty() == false)
+		{
+			RunProgress->S_SetRunPhase(ERunPhase::NodeSelect);
+		}
+		else
+		{
+			RunProgress->S_EndRun(Result);
+		}
 	}
 }

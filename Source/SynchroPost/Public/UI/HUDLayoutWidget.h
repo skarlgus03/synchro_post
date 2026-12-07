@@ -8,6 +8,7 @@ class UCombatActionWidget;
 class UDeployWidget;
 class UResultWidget;
 class UNodeSelectionWidget;
+class URunEndWidget;
 
 /**
  * 화면 전체 틀 (WBP_HUD의 부모).
@@ -32,4 +33,7 @@ public:
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
 	TObjectPtr<UNodeSelectionWidget> NodeSelection_Window;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
+	TObjectPtr<URunEndWidget> RunEnd_Window;
 };

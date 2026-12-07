@@ -4,6 +4,7 @@
 #include "UI/DeployWidget.h"
 #include "UI/ResultWidget.h"
 #include "UI/NodeSelectionWidget.h"
+#include "UI/RunEndWidget.h"
 #include "Framework/SPGameState.h"
 #include "Framework/SPPlayerController.h"
 #include "Framework/SPPlayerState.h"
@@ -79,6 +80,7 @@ void ASPHUD::TryInitialize()
 	SPHUDPrivate::SetWindowShown(LayoutWidget->Deploy_Window, false);
 	SPHUDPrivate::SetWindowShown(LayoutWidget->Result_Window, false);
 	SPHUDPrivate::SetWindowShown(LayoutWidget->NodeSelection_Window, false);
+	SPHUDPrivate::SetWindowShown(LayoutWidget->RunEnd_Window, false);
 
 	RunProgress->OnRunPhaseChangedEvent.AddDynamic(this, &ASPHUD::HandleRunPhaseChanged);
 	RunProgress->OnPlayerProgressChangedEvent.AddDynamic(this, &ASPHUD::HandlePlayerProgressChanged);
@@ -135,6 +137,11 @@ void ASPHUD::RefreshLayout()
 	{
 		LayoutWidget->NodeSelection_Window->RefreshNodeButtons();
 		UE_LOG(LogSP, Log, TEXT("[NodeSelect] 창 표시 (버튼 %d개)"), RunProgress->GetReachableNodes().Num());
+	}
+	// GetDisplayPhase라서 패배·보스 처치 연출이 끝난 뒤에 열린다
+	if (SPHUDPrivate::SetWindowShown(LayoutWidget->RunEnd_Window, Phase == ERunPhase::RunEnd))
+	{
+		LayoutWidget->RunEnd_Window->RefreshAll();
 	}
 }
 
