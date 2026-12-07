@@ -413,8 +413,8 @@ void URunProgressComponent::ValidateFloorGraph() const
 			UE_LOG(LogSP, Error, TEXT("[검증 실패] Depth %d 노드에 나가는 간선이 없음"), Node.Depth);
 		}
 
-		// 마지막 층은 전부 Rest여야 함
-		if (Node.Depth == LastDepth && Node.StageType != EStageType::Rest)
+		// 보스 앞 휴식 보장이면 마지막 층은 전부 Rest여야 함
+		if (CurrentFloor->GenerationConfig.bGuaranteeRestBeforeBoss && Node.Depth == LastDepth && Node.StageType != EStageType::Rest)
 		{
 			UE_LOG(LogSP, Error, TEXT("[검증 실패] 마지막 층인데 Rest가 아님: %s"),
 				*UEnum::GetValueAsString(Node.StageType));
@@ -617,15 +617,25 @@ TArray<FStageNode> URunProgressComponent::GenerateTopology(const FFloorGeneratio
 
 void URunProgressComponent::AssignStageTypes(TArray<FStageNode>& Nodes, const FFloorGenerationConfig& Config)
 {
-	const int32 RestDepth = Config.StageCount - 1;
+	const int32 RestDepth = Config.bGuaranteeRestBeforeBoss ? Config.StageCount - 1 : INDEX_NONE;
 	const bool bForceDraftAtStart = (CurrentFloorIndex > 0);
 
-	int32 UpgradeDepth;
-
-	do
+	// 강화 깊이: 휴식·시작 드래프트 자리를 뺀 깊이에서 GuaranteedUpgradeCount개 (자리가 모자라면 있는 만큼)
+	TArray<int32> FreeDepths;
+	for (int32 Depth = 0; Depth < Config.StageCount; ++Depth)
 	{
-		UpgradeDepth = FMath::RandRange(0, Config.StageCount - 1);
-	} while (UpgradeDepth == RestDepth || (bForceDraftAtStart && UpgradeDepth == 0));
+		if (Depth != RestDepth && (bForceDraftAtStart && Depth == 0) == false)
+		{
+			FreeDepths.Add(Depth);
+		}
+	}
+	TArray<int32> UpgradeDepths;
+	while (UpgradeDepths.Num() < Config.GuaranteedUpgradeCount && FreeDepths.Num() > 0)
+	{
+		const int32 Pick = FMath::RandRange(0, FreeDepths.Num() - 1);
+		UpgradeDepths.Add(FreeDepths[Pick]);
+		FreeDepths.RemoveAtSwap(Pick);
+	}
 
 	for (FStageNode& Node : Nodes)
 	{
@@ -637,7 +647,7 @@ void URunProgressComponent::AssignStageTypes(TArray<FStageNode>& Nodes, const FF
 		{
 			Node.StageType = EStageType::Rest;
 		}
-		else if (Node.Depth == UpgradeDepth)
+		else if (UpgradeDepths.Contains(Node.Depth))
 		{
 			Node.StageType = EStageType::Upgrade;
 		}
