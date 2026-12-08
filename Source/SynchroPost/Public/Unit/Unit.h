@@ -242,7 +242,8 @@ protected:
 	UPROPERTY(ReplicatedUsing = OnRep_Faction, EditAnywhere, BlueprintReadOnly, Category = "Unit")
 	EFaction Faction = EFaction::Neutral;
 
-	UPROPERTY(BlueprintReadOnly, Category = "Unit")
+	// 판정은 서버만 (HandleHealthChanged). 클라는 복제값을 받는다
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Unit")
 	bool bIsDead = false;
 
 	// Current grid position of the unit on the map

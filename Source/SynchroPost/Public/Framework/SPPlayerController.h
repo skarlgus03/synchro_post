@@ -127,7 +127,8 @@ protected:
 	virtual void OnRep_PlayerState() override;
 
 	// 커서 아래의 좌표와 유닛을 추적한다. 액션 모드와 무관함
-	void UpdateCursorTarget();
+	// 마우스와 카메라가 그대로면 건너뛴다. bForce면 무조건 다시 잰다 (클릭 직전)
+	void UpdateCursorTarget(bool bForce = false);
 
 	// 액션 모드가 미리보기를 채우고 GridVisualizer가 그린다. 모드가 있을 때만 의미 있음
 	void RefreshActionModePreview();
@@ -156,6 +157,10 @@ protected:
 	TObjectPtr<AGridVisualizer> GridVisualizer;
 
 	FVector2D LastMouseScreenPosition = FVector2D(-1.0f, -1.0f);
+
+	// 마우스가 가만히 있어도 카메라가 움직이면 커서 아래 칸이 바뀐다
+	FVector LastCameraLocation = FVector::ZeroVector;
+	FRotator LastCameraRotation = FRotator::ZeroRotator;
 
 	UPROPERTY()
 	TObjectPtr<UGridActionMode> ActiveActionMode;

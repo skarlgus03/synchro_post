@@ -2,7 +2,6 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Net/Serialization/FastArraySerializer.h"
 #include "Types/SPGameplayTags.h"
 #include "Types/SynchroPostTypes.h"
 #include "SPSkillStructure.generated.h"
@@ -14,8 +13,10 @@ class ULevelSequence;
 class UStatusEffectDataAsset;
 class AActor;
 
+// 슬롯 하나의 스킬. 복제하지 않는다 — 서버·클라가 같은 UnitDataAsset으로 각자 만든다.
+// 쿨다운 등을 복제해야 하면 {SlotTag, SkillAsset, Cooldown} 같은 복제용 구조를 따로 만든다 (USkillBase 포인터는 복제해도 null)
 USTRUCT()
-struct FSkillEntry : public FFastArraySerializerItem
+struct FSkillEntry
 {
 	GENERATED_BODY()
 
@@ -24,50 +25,6 @@ struct FSkillEntry : public FFastArraySerializerItem
 
 	UPROPERTY()
 	TObjectPtr<USkillBase> Skill;
-
-};
-
-USTRUCT()
-struct FSkillList : public FFastArraySerializer
-{
-	GENERATED_BODY()
-
-	UPROPERTY()
-	TArray<FSkillEntry> Entries;
-
-	bool NetDeltaSerialize(FNetDeltaSerializeInfo& DeltaParams)
-	{
-		return FFastArraySerializer::FastArrayDeltaSerialize<FSkillEntry, FSkillList>(Entries, DeltaParams, *this);
-	}
-
-	void AddSkill(FGameplayTag SkillSlotTag, USkillBase* NewSkill)
-	{
-		if (NewSkill)
-		{
-			FSkillEntry& RealEntry = Entries.Add_GetRef(FSkillEntry());
-			RealEntry.SkillSlotTag = SkillSlotTag;
-			RealEntry.Skill = NewSkill;
-
-			MarkItemDirty(RealEntry);
-		}
-	}
-
-	void RemoveSkill(FGameplayTag SkillSlotTag)
-	{
-		Entries.RemoveAll([SkillSlotTag](const FSkillEntry& Entry) {
-			return Entry.SkillSlotTag == SkillSlotTag;
-		});
-		MarkArrayDirty();
-	}
-};
-
-template<>
-struct TStructOpsTypeTraits<FSkillList> : public TStructOpsTypeTraitsBase2<FSkillList>
-{
-	enum
-	{
-		WithNetDeltaSerializer = true,
-	};
 };
 
 

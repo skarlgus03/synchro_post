@@ -276,12 +276,14 @@ void UUnitPresentation::TickPresentation(AUnit* Owner, float DeltaTime)
 	Owner->SetActorRotation(FMath::RInterpTo(Owner->GetActorRotation(), Facing, DeltaTime, RotationInterpSpeed));
 
 	/*
-	* 마지막 칸에 정확히 스냅하고, 회전도 맞춘 후 연출 종료 통보
+	* 마지막 칸에 정확히 스냅하고 연출 종료 통보. 남은 회전은 TickFace가 부드럽게 마무리한다
+	* (대각선으로 끝나면 최대 45° 남는다. 바로 맞추면 툭 돈다)
 	*/
 	if (Alpha >= 1.f)
 	{
 		Owner->SnapToTile(MoveEndCoord);
-		Owner->SetActorRotation(MoveFinalRotation);
+		FaceTargetRotation = MoveFinalRotation;
+		bIsFacing = true;
 
 		MoveDuration = 0.f;
 		MoveElapsedTime = 0.f;

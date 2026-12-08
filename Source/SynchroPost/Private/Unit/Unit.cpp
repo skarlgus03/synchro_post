@@ -120,6 +120,7 @@ void AUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimePro
 	DOREPLIFETIME(AUnit, ReplicatedUnitData);
 	DOREPLIFETIME(AUnit, Faction);
 	DOREPLIFETIME(AUnit, Placement);
+	DOREPLIFETIME(AUnit, bIsDead);
 }
 
 
@@ -292,6 +293,12 @@ void AUnit::S_PlaceForStage(int32 StageSerial, const FIntPoint& Coord)
 
 void AUnit::HandleHealthChanged(int32 NewHealth, const FSPHealthActionData& ActionData)
 {
+	// 사망/부활 판정은 서버만. 클라는 체력 OnRep의 마지막 값만 받아서
+	// 한 행동 안의 50 → 0 → 30(사망 후 부활)을 놓친다. 클라 화면은 서버가 넣은 사망·부활 이벤트로 그린다
+	if (HasAuthority() == false)
+	{
+		return;
+	}
 
 	const bool bWasDead = bIsDead;
 	bIsDead = (NewHealth <= 0);

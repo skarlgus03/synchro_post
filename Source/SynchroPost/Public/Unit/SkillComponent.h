@@ -40,7 +40,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Skill")
 	USkillBase* FindSkillByTag(const FGameplayTag& SkillSlotTag) const;
 
-	const TArray<FSkillEntry>& GetSkillEntries() const { return SkillList.Entries; }
+	const TArray<FSkillEntry>& GetSkillEntries() const { return SkillEntries; }
 
 	// Check if the skill can be executed.
 	bool CanExecuteSkill(const FGameplayTag& SkillSlotTag) const;
@@ -129,7 +129,7 @@ protected:
 	// ======================================== PROPERTIES ========================================
 protected:
 	UPROPERTY()
-	FSkillList SkillList;
+	TArray<FSkillEntry> SkillEntries;
 
 	UPROPERTY()
 	TMap<TObjectPtr<USkillDataAsset>, TObjectPtr<USkillBase>> SkillInstanceByAsset;

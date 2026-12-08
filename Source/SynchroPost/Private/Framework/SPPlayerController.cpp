@@ -21,6 +21,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Framework/SPPlayerState.h"
 #include "UI/SPHUD.h"
+#include "Camera/PlayerCameraManager.h"
 
 static TAutoConsoleVariable<int32> CVarDeployAutoReady(
 	TEXT("sp.Deploy.AutoReady"),
@@ -76,6 +77,9 @@ void ASPPlayerController::BeginPlay()
 
 void ASPPlayerController::HandlePrimaryClick()
 {
+	// 이번 틱에 카메라가 움직였을 수 있다. 클릭은 지금 커서 아래 칸 기준
+	UpdateCursorTarget(true);
+
 	// 좌클릭의 의미는 모드가 정함
 	if (ActiveActionMode)
 	{
@@ -309,7 +313,7 @@ void ASPPlayerController::Tick(float DeltaSeconds)
 	}
 }
 
-void ASPPlayerController::UpdateCursorTarget()
+void ASPPlayerController::UpdateCursorTarget(bool bForce)
 {
 	float MouseX, MouseY;
 	if (GetMousePosition(MouseX, MouseY) == false)
@@ -317,11 +321,19 @@ void ASPPlayerController::UpdateCursorTarget()
 		return;
 	}
 	const FVector2D CurrentMousePos(MouseX, MouseY);
-	if (CurrentMousePos.Equals(LastMouseScreenPosition, 0.5f))
+	const FVector CameraLocation = PlayerCameraManager ? PlayerCameraManager->GetCameraLocation() : FVector::ZeroVector;
+	const FRotator CameraRotation = PlayerCameraManager ? PlayerCameraManager->GetCameraRotation() : FRotator::ZeroRotator;
+
+	const bool bUnchanged = CurrentMousePos.Equals(LastMouseScreenPosition, 0.5f)
+		&& CameraLocation.Equals(LastCameraLocation, 0.1f)
+		&& CameraRotation.Equals(LastCameraRotation, 0.01f);
+	if (bUnchanged && bForce == false)
 	{
 		return;
 	}
 	LastMouseScreenPosition = CurrentMousePos;
+	LastCameraLocation = CameraLocation;
+	LastCameraRotation = CameraRotation;
 
 	FHitResult Hit;
 	if (GetHitResultUnderCursor(ECC_Visibility, false, Hit) == false)

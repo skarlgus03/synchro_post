@@ -39,7 +39,7 @@ void USkillComponent::InitializeSkillComponent(const UUnitDataAsset* UnitDataAss
 		return;
 	}
 
-	SkillList.Entries.Empty();
+	SkillEntries.Empty();
 	CurrentResources.Empty();
 	SkillInstanceByAsset.Empty();
 
@@ -58,7 +58,9 @@ void USkillComponent::InitializeSkillComponent(const UUnitDataAsset* UnitDataAss
 		USkillBase* SkillInstance = GetOrCreateInstance(SkillDataAsset);
 		if (SkillInstance)
 		{
-			SkillList.AddSkill(SkillSlotTag, SkillInstance);
+			FSkillEntry& Entry = SkillEntries.AddDefaulted_GetRef();
+			Entry.SkillSlotTag = SkillSlotTag;
+			Entry.Skill = SkillInstance;
 		}
 				
 	}
@@ -78,7 +80,7 @@ void USkillComponent::InitializeSkillComponent(const UUnitDataAsset* UnitDataAss
 USkillBase* USkillComponent::FindSkillByTag(const FGameplayTag& SkillSlotTag) const
 {
 	
-	for (const FSkillEntry& Entry : SkillList.Entries)
+	for (const FSkillEntry& Entry : SkillEntries)
 	{
 		if (Entry.SkillSlotTag == SkillSlotTag)
 		{
@@ -99,7 +101,7 @@ USkillBase* USkillComponent::FindSkillByTag(const FGameplayTag& SkillSlotTag) co
 		*GetNameSafe(GetOwner()),
 		GetOwnerRole() == ROLE_Authority ? 1 : 0,
 		*SkillSlotTag.ToString(),
-		SkillList.Entries.Num());
+		SkillEntries.Num());
 	return nullptr;
 }
 
