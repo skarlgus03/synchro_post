@@ -96,6 +96,25 @@ void UUnitPresentation::FinishDeath(TWeakObjectPtr<AUnit> WeakOwner, int32 Seria
 }
 
 
+void UUnitPresentation::FinalizeDeath(AUnit* Owner)
+{
+	// 사망 타이머가 나중에 또 숨기고 완료를 알리지 않게 끊는다
+	if (Owner)
+	{
+		Owner->GetWorldTimerManager().ClearTimer(DeathTimerHandle);
+	}
+	Super::FinalizeDeath(Owner);
+}
+
+void UUnitPresentation::FinalizeMoveSegment(AUnit* Owner, const TArray<FIntPoint>& Waypoints)
+{
+	// 진행 중인 이동을 멈춘다 (안 멈추면 다음 Tick에 경로 중간으로 다시 끌고 간다)
+	MoveDuration = 0.f;
+	MoveElapsedTime = 0.f;
+	bIsFacing = false;
+	Super::FinalizeMoveSegment(Owner, Waypoints);
+}
+
 FVector UUnitPresentation::SamplePath(float Distance) const
 {
 	int32 Seg = 1;

@@ -48,6 +48,9 @@ public:
 	void PresentSkillEffect(const FCombatEvent& Event);
 	virtual void PresentSkillEffect_Implementation(const FCombatEvent& Event);
 
+	// 타임아웃으로 잘린 스킬 연출을 마무리한다: 대본을 멈추고, 대상 체력바를 결과 값으로 맞춘다. 완료 통보는 하지 않는다
+	void FinalizeSkillEffect(const FCombatEvent& Event);
+
 	// Serial = 연출을 시작한 이벤트의 번호 (FCombatEvent::Serial)
 	UFUNCTION(BlueprintCallable, Category = "Skill")
 	void NotifySkillEffectPresentationFinished(int32 Serial) const;

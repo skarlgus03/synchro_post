@@ -178,6 +178,33 @@ bool USkillBase::IsTileAllowed(const FIntPoint& Coord, int32 Mask, const FSkillE
 	return SkillTargetRules::Allows(Mask, Relation);
 }
 
+void USkillBase::FinalizeSkillEffect(const FCombatEvent& Event)
+{
+	// 완료 델리게이트를 먼저 끊는다 — Abort가 FinishPresentation으로 완료를 부르기 때문
+	if (ActivePresentation)
+	{
+		ActivePresentation->OnFinishedEvent.Unbind();
+		ActivePresentation->Abort();
+		ActivePresentation = nullptr;
+	}
+
+	// 결과 표시 단계에 닿기 전에 잘렸으면 체력바가 그대로다. 숫자 없이 결과 값으로만 맞춘다
+	// (이미 표시됐으면 같은 값이라 변화 없음)
+	const FSkillEventPayload* SkillPayload = Event.Payload.GetPtr<FSkillEventPayload>();
+	if (SkillPayload == nullptr)
+	{
+		return;
+	}
+	for (const FCombatEventTarget& Target : SkillPayload->Targets)
+	{
+		AUnit* Unit = Cast<AUnit>(Target.Target.Get());
+		if (Unit && Target.HealthAfterChange != Target.HealthBeforeChange)
+		{
+			Unit->FinalizePresentedHealth(Target.HealthAfterChange);
+		}
+	}
+}
+
 void USkillBase::HandlePresentationFinished(int32 Serial)
 {
 	ActivePresentation = nullptr;

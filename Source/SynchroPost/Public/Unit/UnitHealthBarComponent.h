@@ -52,6 +52,9 @@ public:
 	void NotifyHealthPresented(int32 DisplayAmount, int32 NewTargetHealth,
 		bool bIsCritical, const FGameplayTagContainer& TypeTags);
 
+	/** 게이지만 이 값으로 맞춘다 (숫자·붙잡기 없음). 잘린 스킬 연출을 마무리할 때 */
+	void SetPresentedHealth(int32 NewHealth);
+
 	void SetHovered(bool bHovered);
 	void SetSelected(bool bSelected);
 

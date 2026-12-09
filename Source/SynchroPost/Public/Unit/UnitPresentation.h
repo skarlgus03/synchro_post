@@ -24,6 +24,9 @@ public:
 	virtual void PresentMoveSegment_Implementation(AUnit* Owner, const TArray<FIntPoint>& Waypoints) override;
 	virtual void PresentFace_Implementation(AUnit* Owner, const FIntPoint& From, const FIntPoint& Toward) override;
 
+	virtual void FinalizeDeath(AUnit* Owner) override;
+	virtual void FinalizeMoveSegment(AUnit* Owner, const TArray<FIntPoint>& Waypoints) override;
+
 	virtual void TickPresentation(AUnit* Owner, float DeltaTime) override;
 	virtual bool IsPresentingMove() const override { return MoveDuration > 0.f; }
 	virtual bool NeedsTick() const override;

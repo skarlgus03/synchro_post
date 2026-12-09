@@ -53,6 +53,39 @@ void UUnitPresentationBase::PresentFace_Implementation(AUnit* Owner, const FIntP
 	}
 }
 
+void UUnitPresentationBase::FinalizeDeath(AUnit* Owner)
+{
+	if (Owner)
+	{
+		Owner->SetActorHiddenInGame(true);
+		Owner->SetActorEnableCollision(false);
+	}
+}
+
+void UUnitPresentationBase::FinalizeRevive(AUnit* Owner)
+{
+	if (Owner)
+	{
+		Owner->SetActorHiddenInGame(false);
+		Owner->SetActorEnableCollision(true);
+	}
+}
+
+void UUnitPresentationBase::FinalizeMoveSegment(AUnit* Owner, const TArray<FIntPoint>& Waypoints)
+{
+	if (Owner == nullptr || Waypoints.Num() == 0)
+	{
+		return;
+	}
+	Owner->SnapToTile(Waypoints.Last());
+
+	FRotator FinalRotation;
+	if (Waypoints.Num() >= 2 && CalcFacingRotation(Waypoints[Waypoints.Num() - 2], Waypoints.Last(), FinalRotation))
+	{
+		Owner->SetActorRotation(FinalRotation);
+	}
+}
+
 bool UUnitPresentationBase::CalcFacingRotation(const FIntPoint& From, const FIntPoint& Toward, FRotator& OutRotation)
 {
 	if (From == Toward)

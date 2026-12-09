@@ -147,6 +147,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Unit")
 	void PresentFace(const FIntPoint& From, const FIntPoint& Toward);
 
+	// 타임아웃으로 잘린 연출을 끝난 모습으로 즉시 맞춘다 (큐의 Finalize가 부른다)
+	void FinalizeDeath();
+	void FinalizeRevive();
+	void FinalizeMoveSegment(const TArray<FIntPoint>& Waypoints);
+
+	// 체력바만 이 값으로 맞춘다 (피해 숫자 없음). 스킬 Finalize용
+	void FinalizePresentedHealth(int32 NewHealth);
+
 	// 연출이 끝났음을 큐에 알린다. Serial = 그 연출을 시작할 때의 GetPresentationSerial() 값
 	UFUNCTION(BlueprintCallable, Category = "Unit")
 	void NotifyMyPresentationFinished(int32 Serial);

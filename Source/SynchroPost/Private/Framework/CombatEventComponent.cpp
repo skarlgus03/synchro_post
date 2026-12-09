@@ -5,6 +5,22 @@
 #include "SynchroPost.h"
 #include "Framework/RunProgressComponent.h"
 #include "Framework/SPGameState.h"
+#include "HAL/IConsoleManager.h"
+
+static TAutoConsoleVariable<float> CVarPresentationTimeoutOverride(
+	TEXT("sp.CombatEvent.TimeoutOverride"),
+	0.f,
+	TEXT("0보다 크면 모든 연출 타임아웃을 이 초로 고정하고 연장(ExtendTimeout)을 무시한다. 타임아웃·Finalize 테스트용"),
+	ECVF_Cheat);
+
+namespace CombatEventPrivate
+{
+	float GetTimeoutSeconds(float Default)
+	{
+		const float Override = CVarPresentationTimeoutOverride.GetValueOnGameThread();
+		return Override > 0.f ? Override : Default;
+	}
+}
 
 UCombatEventComponent* UCombatEventComponent::Get(const UObject* WorldContext)
 {
@@ -51,6 +67,7 @@ void UCombatEventComponent::ProcessNextQueuedEvent()
 	if (LocalPresentationQueue.Num() == 0)
 	{
 		PresentingSerial = 0;
+		PresentingEvent = FCombatEvent();
 		SetProcessing(false);
 		return;
 	}
@@ -63,12 +80,13 @@ void UCombatEventComponent::ProcessNextQueuedEvent()
 		World->GetTimerManager().SetTimer(
 			PresentationTimeoutHandle, this,
 			&UCombatEventComponent::ForceFinishPresentation,
-			PresentationTimeoutSeconds, false);
+			CombatEventPrivate::GetTimeoutSeconds(PresentationTimeoutSeconds), false);
 	}
 
 	FCombatEvent Event = LocalPresentationQueue[0];
 	LocalPresentationQueue.RemoveAt(0);
 	PresentingSerial = Event.Serial;
+	PresentingEvent = Event;
 
 	// 연출 분기
 	UE_LOG(LogTemp, Verbose, TEXT("[Q] 처리 #%d: %s | Source=%s | 남은 %d개"),
@@ -78,6 +96,7 @@ void UCombatEventComponent::ProcessNextQueuedEvent()
 		LocalPresentationQueue.Num());
 
 	// 이벤트 종류를 고르기만 한다. 보여주는 방법은 각 Present 함수가 맡는다
+	// 새 이벤트 종류를 추가하면 여기와 FinalizeEvent 둘 다 분기를 넣는다 (끝난 모습이 없으면 Finalize는 생략 가능)
 	if (const FSkillEventPayload* SkillPayload = Event.Payload.GetPtr<FSkillEventPayload>())
 	{
 		PresentSkill(Event, *SkillPayload);
@@ -111,9 +130,77 @@ void UCombatEventComponent::ProcessNextQueuedEvent()
 
 void UCombatEventComponent::ForceFinishPresentation()
 {
-	UE_LOG(LogTemp, Warning, TEXT("[CombatEvent] 연출 타임아웃 #%d - 강제 진행 (남은 동시 연출 %d)"), PresentingSerial, PendingFinishCount);
-	// 타임아웃은 카운터를 무시하고 넘긴다. 이 연출의 완료가 나중에 와도 번호가 달라 무시된다
+	UE_LOG(LogTemp, Warning, TEXT("[CombatEvent] 연출 타임아웃 #%d - 마무리하고 진행 (남은 동시 연출 %d)"), PresentingSerial, PendingFinishCount);
+
+	// 번호를 먼저 비운다: Finalize 도중 누가 완료를 알려도(스킬 Abort 등) 무시되어 두 칸 넘어가지 않는다.
+	// 잘린 연출의 완료가 나중에 와도 마찬가지로 무시된다
+	const FCombatEvent Event = PresentingEvent;
+	PresentingSerial = 0;
+	FinalizeEvent(Event);
+
+	// 타임아웃은 카운터를 무시하고 넘긴다
 	FinishCurrentPresentation();
+}
+
+// ProcessNextQueuedEvent의 분기와 짝. 새 이벤트 종류를 추가하면 여기도 확인할 것
+void UCombatEventComponent::FinalizeEvent(const FCombatEvent& Event)
+{
+	if (const FSkillEventPayload* SkillPayload = Event.Payload.GetPtr<FSkillEventPayload>())
+	{
+		if (USkillBase* Skill = FindSkillForEvent(Event, *SkillPayload))
+		{
+			Skill->FinalizeSkillEffect(Event);
+		}
+	}
+	else if (const FUnitsDiedPayload* DeathsPayload = Event.Payload.GetPtr<FUnitsDiedPayload>())
+	{
+		for (const FUnitDeathEntry& Entry : DeathsPayload->Deaths)
+		{
+			if (AUnit* Unit = Entry.Unit.Get())
+			{
+				Unit->FinalizeDeath();
+			}
+		}
+	}
+	else if (Event.Payload.GetPtr<FUnitRevivedPayload>())
+	{
+		if (AUnit* Unit = Event.Source.Get())
+		{
+			Unit->FinalizeRevive();
+		}
+	}
+	else if (const FMoveEventPayload* MovePayload = Event.Payload.GetPtr<FMoveEventPayload>())
+	{
+		if (AUnit* Unit = Event.Source.Get())
+		{
+			Unit->FinalizeMoveSegment(MovePayload->Waypoints);
+		}
+	}
+	else if (const FCombatEndPayload* CombatEndPayload = Event.Payload.GetPtr<FCombatEndPayload>())
+	{
+		if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
+		{
+			RunProgress->MarkCombatEndPresented(CombatEndPayload->StageSerial);
+		}
+	}
+	// 트리거: 완료 방식이 미정이라 마무리할 것도 없다
+}
+
+USkillBase* UCombatEventComponent::FindSkillForEvent(const FCombatEvent& Event, const FSkillEventPayload& Payload) const
+{
+	AUnit* Caster = Event.Source.Get();
+	USkillComponent* SkillComp = Caster ? Caster->GetSkillComponent() : nullptr;
+	if (SkillComp == nullptr)
+	{
+		return nullptr;
+	}
+	if (Payload.SkillAsset)
+	{
+		return SkillComp->GetOrCreateInstance(Payload.SkillAsset);
+	}
+	UE_LOG(LogSP, Warning, TEXT("[Q] 스킬 페이로드에 SkillAsset 없음 → 슬롯 태그로 찾음 (%s)"),
+		*Payload.SkillTag.ToString());
+	return SkillComp->FindSkillByTag(Payload.SkillTag);
 }
 
 void UCombatEventComponent::NotifyPresentationFinished(int32 Serial)
@@ -155,6 +242,10 @@ void UCombatEventComponent::ExtendTimeout(int32 Serial, float Seconds)
 	if (World == nullptr || bIsProcessing == false || Serial != PresentingSerial)
 	{
 		return;
+	}
+	if (CVarPresentationTimeoutOverride.GetValueOnGameThread() > 0.f)
+	{
+		return;	// 테스트용 고정 타임아웃이면 늘리지 않는다
 	}
 	World->GetTimerManager().SetTimer(
 		PresentationTimeoutHandle, this,
@@ -283,25 +374,7 @@ void UCombatEventComponent::SetProcessing(bool bNewProcessing)
 
 void UCombatEventComponent::PresentSkill(const FCombatEvent& Event, const FSkillEventPayload& Payload)
 {
-	AUnit* Caster = Event.Source.Get();
-	USkillComponent* SkillComp = Caster ? Caster->GetSkillComponent() : nullptr;
-
-	USkillBase* Skill = nullptr;
-	if (SkillComp)
-	{
-		if (Payload.SkillAsset)
-		{
-			Skill = SkillComp->GetOrCreateInstance(Payload.SkillAsset);
-		}
-		else
-		{
-			UE_LOG(LogSP, Warning, TEXT("[Q] 스킬 페이로드에 SkillAsset 없음 → 슬롯 태그로 찾음 (%s)"),
-				*Payload.SkillTag.ToString());
-			Skill = SkillComp->FindSkillByTag(Payload.SkillTag);
-		}
-	}
-
-	if (Skill)
+	if (USkillBase* Skill = FindSkillForEvent(Event, Payload))
 	{
 		Skill->PresentSkillEffect(Event);
 	}

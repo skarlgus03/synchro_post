@@ -99,6 +99,15 @@ void UUnitHealthBarComponent::NotifyHealthPresented(int32 DisplayAmount, int32 N
 	UpdateVisibility();
 }
 
+void UUnitHealthBarComponent::SetPresentedHealth(int32 NewHealth)
+{
+	if (UUnitHealthBarWidget* BarWidget = GetBarWidget())
+	{
+		BarWidget->AnimateToHealth(NewHealth);
+		UpdateVisibility();
+	}
+}
+
 void UUnitHealthBarComponent::SetHovered(bool bHovered)
 {
 	SetReason(EHealthBarReason::Hovered, bHovered);

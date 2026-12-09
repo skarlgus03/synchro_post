@@ -487,6 +487,39 @@ void AUnit::PresentMoveSegment(const TArray<FIntPoint>& Waypoints)
 	}
 }
 
+void AUnit::FinalizeDeath()
+{
+	if (PresentationBehavior)
+	{
+		PresentationBehavior->FinalizeDeath(this);
+	}
+}
+
+void AUnit::FinalizeRevive()
+{
+	if (PresentationBehavior)
+	{
+		PresentationBehavior->FinalizeRevive(this);
+	}
+}
+
+void AUnit::FinalizeMoveSegment(const TArray<FIntPoint>& Waypoints)
+{
+	if (PresentationBehavior)
+	{
+		PresentationBehavior->FinalizeMoveSegment(this, Waypoints);
+		RefreshTickEnabled();
+	}
+}
+
+void AUnit::FinalizePresentedHealth(int32 NewHealth)
+{
+	if (HealthBarWidgetComponent)
+	{
+		HealthBarWidgetComponent->SetPresentedHealth(NewHealth);
+	}
+}
+
 void AUnit::PresentFace(const FIntPoint& From, const FIntPoint& Toward)
 {
 	if (PresentationBehavior)

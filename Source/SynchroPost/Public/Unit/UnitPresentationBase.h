@@ -38,6 +38,11 @@ public:
 	virtual bool NeedsTick() const { return false; }
 	virtual float GetPresentationMoveSpeed() const { return 0.f; }
 
+	// ── Finalize: 타임아웃으로 잘린 연출을 끝난 모습으로 즉시 맞춘다. 완료 통보는 하지 않는다 (큐가 넘긴다) ──
+	virtual void FinalizeDeath(AUnit* Owner);
+	virtual void FinalizeRevive(AUnit* Owner);
+	virtual void FinalizeMoveSegment(AUnit* Owner, const TArray<FIntPoint>& Waypoints);
+
 	/*From->Toward 를 4방향 Yaw로 바꿈. 같은칸이면 false*/
 	static bool CalcFacingRotation(const FIntPoint& From, const FIntPoint& Toward, FRotator& OutRotation);
 };

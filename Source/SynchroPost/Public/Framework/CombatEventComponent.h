@@ -86,6 +86,12 @@ protected:
 	// 번호 검사 뒤 공통 완료 처리
 	void FinishCurrentPresentation();
 
+	// 잘린 연출을 "끝났어야 할 모습"으로 즉시 맞춘다 (페이로드 기준). 완료 통보는 하지 않는다
+	void FinalizeEvent(const FCombatEvent& Event);
+
+	// 이벤트의 스킬 인스턴스를 찾는다 (재생·Finalize 공통)
+	class USkillBase* FindSkillForEvent(const FCombatEvent& Event, const FSkillEventPayload& Payload) const;
+
 	void SetProcessing(bool bNewProcessing);
 
 	// ── 이벤트 종류별 연출 ──────────────────────────────
@@ -128,6 +134,10 @@ protected:
 
 	// 이 기기에서 지금 재생 중인 이벤트 번호 (복제 안 함). 재생 중이 아니면 0
 	int32 PresentingSerial = 0;
+
+	// 지금 재생 중인 이벤트. 타임아웃 때 Finalize에 쓴다
+	UPROPERTY()
+	FCombatEvent PresentingEvent;
 };
 
 /*
