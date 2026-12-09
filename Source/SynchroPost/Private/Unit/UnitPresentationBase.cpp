@@ -11,7 +11,7 @@ void UUnitPresentationBase::PresentDeath_Implementation(AUnit* Owner)
 
 	Owner->SetActorHiddenInGame(true);
 	Owner->SetActorEnableCollision(false);
-	Owner->NotifyMyPresentationFinished();
+	Owner->NotifyMyPresentationFinished(Owner->GetPresentationSerial());
 }
 
 void UUnitPresentationBase::PresentRevive_Implementation(AUnit* Owner)
@@ -23,7 +23,7 @@ void UUnitPresentationBase::PresentRevive_Implementation(AUnit* Owner)
 
 	Owner->SetActorHiddenInGame(false);
 	Owner->SetActorEnableCollision(true);
-	Owner->NotifyMyPresentationFinished();
+	Owner->NotifyMyPresentationFinished(Owner->GetPresentationSerial());
 }
 
 void UUnitPresentationBase::PresentMoveSegment_Implementation(AUnit* Owner, const TArray<FIntPoint>& Waypoints)
@@ -36,7 +36,7 @@ void UUnitPresentationBase::PresentMoveSegment_Implementation(AUnit* Owner, cons
 	{
 		Owner->SnapToTile(Waypoints.Last());
 	}
-	Owner->NotifyMyPresentationFinished();
+	Owner->NotifyMyPresentationFinished(Owner->GetPresentationSerial());
 }
 
 void UUnitPresentationBase::PresentHit_Implementation(AUnit* Owner)

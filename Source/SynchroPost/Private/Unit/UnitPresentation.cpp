@@ -5,6 +5,7 @@
 #include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h" 
 #include "Framework/GridManager.h"
+#include "Framework/CombatEventComponent.h"
 #include "Math/GridMath.h"
 #include "Math/GridPath.h"
 
@@ -42,30 +43,28 @@ void UUnitPresentation::PlayAndNotifyWhenDone(AUnit* Owner, UAnimMontage* Montag
 		return;
 	}   // 통보할 대상 자체가 없음
 
+	const int32 Serial = Owner->GetPresentationSerial();
 	UAnimInstance* AnimInst = PlayMontageOn(Owner, Montage);
 
 	// 몽타주가 없거나 재생 실패 - 큐를 멈추지 말고 즉시 넘긴다
 	if (AnimInst == nullptr)
 	{
-		Owner->NotifyMyPresentationFinished();
+		Owner->NotifyMyPresentationFinished(Serial);
 		return;
 	}
 
-	PendingOwner = Owner;
-
 	FOnMontageEnded EndDelegate;
-	EndDelegate.BindUObject(this, &UUnitPresentation::HandleMontageEnded);
+	EndDelegate.BindUObject(this, &UUnitPresentation::HandleMontageEnded, TWeakObjectPtr<AUnit>(Owner), Serial);
 	AnimInst->Montage_SetEndDelegate(EndDelegate, Montage);
 }
 
-void UUnitPresentation::HandleMontageEnded(UAnimMontage* /*Montage*/, bool /*bInterrupted*/)
+void UUnitPresentation::HandleMontageEnded(UAnimMontage* /*Montage*/, bool /*bInterrupted*/, TWeakObjectPtr<AUnit> Owner, int32 Serial)
 {
-	// 중단되어도 큐는 진행시킨다. 여기서 멈추면 게임이 정지한다.
-	if (AUnit* Owner = PendingOwner.Get())
+	// 중단되어도 큐에 알린다. 여기서 멈추면 게임이 정지한다. 지난 연출의 번호면 큐가 무시한다
+	if (AUnit* Unit = Owner.Get())
 	{
-		Owner->NotifyMyPresentationFinished();
+		Unit->NotifyMyPresentationFinished(Serial);
 	}
-	PendingOwner.Reset();
 }
 
 void UUnitPresentation::TickFace(AUnit* Owner, float DeltaTime)
@@ -80,10 +79,9 @@ void UUnitPresentation::TickFace(AUnit* Owner, float DeltaTime)
 	}
 }
 
-void UUnitPresentation::FinishDeath()
+void UUnitPresentation::FinishDeath(TWeakObjectPtr<AUnit> WeakOwner, int32 Serial)
 {
-	AUnit* Owner = PendingOwner.Get();
-	PendingOwner.Reset();
+	AUnit* Owner = WeakOwner.Get();
 	if (Owner == nullptr)
 	{
 		return;
@@ -94,7 +92,7 @@ void UUnitPresentation::FinishDeath()
 	Owner->SetActorHiddenInGame(true);
 	Owner->SetActorEnableCollision(false);
 
-	Owner->NotifyMyPresentationFinished();
+	Owner->NotifyMyPresentationFinished(Serial);
 }
 
 
@@ -119,7 +117,7 @@ void UUnitPresentation::PresentDeath_Implementation(AUnit* Owner)
 		return;
 	}
 
-	PendingOwner = Owner;
+	const int32 Serial = Owner->GetPresentationSerial();
 
 	const UUnitAnimSetDataAsset* AnimSet = Owner->GetAnimSet();
 	UAnimMontage* Montage = AnimSet ? AnimSet->DeathMontage : nullptr;
@@ -130,11 +128,13 @@ void UUnitPresentation::PresentDeath_Implementation(AUnit* Owner)
 
 	if (Duration <= 0.f)
 	{
-		FinishDeath();
+		FinishDeath(Owner, Serial);
 		return;
 	}
 
-	Owner->GetWorldTimerManager().SetTimer(DeathTimerHandle, this, &UUnitPresentation::FinishDeath, Duration, false);
+	Owner->GetWorldTimerManager().SetTimer(DeathTimerHandle,
+		FTimerDelegate::CreateUObject(this, &UUnitPresentation::FinishDeath, TWeakObjectPtr<AUnit>(Owner), Serial),
+		Duration, false);
 
 }
 
@@ -164,6 +164,7 @@ void UUnitPresentation::PresentMoveSegment_Implementation(AUnit* Owner, const TA
 		return;
 	}
 	bIsFacing = false; // 이동이 방향을 정한다
+	MoveSerial = Owner->GetPresentationSerial();
 
 	if (Waypoints.Num() < 2)
 	{
@@ -171,7 +172,7 @@ void UUnitPresentation::PresentMoveSegment_Implementation(AUnit* Owner, const TA
 		{
 			Owner->SnapToTile(Waypoints[0]);
 		}
-		Owner->NotifyMyPresentationFinished();
+		Owner->NotifyMyPresentationFinished(MoveSerial);
 		return;
 	}
 
@@ -185,7 +186,7 @@ void UUnitPresentation::PresentMoveSegment_Implementation(AUnit* Owner, const TA
 	{
 		MoveDuration = 0.f;
 		Owner->SetActorRotation(MoveFinalRotation);
-		Owner->NotifyMyPresentationFinished();
+		Owner->NotifyMyPresentationFinished(MoveSerial);
 		return;
 	}
 	const float TileSize = GridManager->GetTileSize();
@@ -224,7 +225,14 @@ void UUnitPresentation::PresentMoveSegment_Implementation(AUnit* Owner, const TA
 		MoveDuration = 0.f;
 		Owner->SnapToTile(MoveEndCoord);
 		Owner->SetActorRotation(MoveFinalRotation);
-		Owner->NotifyMyPresentationFinished();
+		Owner->NotifyMyPresentationFinished(MoveSerial);
+		return;
+	}
+
+	// 긴 이동이 고정 타임아웃(8초)에 잘리지 않게, 예상 시간 + 여유로 늘린다
+	if (UCombatEventComponent* EventComp = Owner->GetCombatEventComponent())
+	{
+		EventComp->ExtendTimeout(MoveSerial, MoveDuration + MoveTimeoutMargin);
 	}
 }
 
@@ -288,7 +296,7 @@ void UUnitPresentation::TickPresentation(AUnit* Owner, float DeltaTime)
 		MoveDuration = 0.f;
 		MoveElapsedTime = 0.f;
 
-		Owner->NotifyMyPresentationFinished(); // 마지막 줄
+		Owner->NotifyMyPresentationFinished(MoveSerial); // 마지막 줄
 		return;
 	}
 }

@@ -147,8 +147,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Unit")
 	void PresentFace(const FIntPoint& From, const FIntPoint& Toward);
 
+	// 연출이 끝났음을 큐에 알린다. Serial = 그 연출을 시작할 때의 GetPresentationSerial() 값
 	UFUNCTION(BlueprintCallable, Category = "Unit")
-	void NotifyMyPresentationFinished();
+	void NotifyMyPresentationFinished(int32 Serial);
+
+	// 큐가 이 유닛에게 연출(사망·부활·이동)을 맡기기 직전에 번호를 넣는다.
+	// 연출 쪽은 시작할 때 이 값을 붙잡아 두고, 끝날 때 그 값으로 알린다 (끝날 때 다시 읽으면 다음 연출의 번호일 수 있다)
+	void SetPresentationSerial(int32 Serial) { PresentationSerial = Serial; }
+
+	UFUNCTION(BlueprintPure, Category = "Unit|Presentation")
+	int32 GetPresentationSerial() const { return PresentationSerial; }
 
 	// == Getter / Setter ==
 
@@ -268,4 +276,7 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_Placement)
 	FUnitPlacementState Placement;
+
+	// 이 유닛에게 마지막으로 맡겨진 연출의 이벤트 번호 (로컬, 복제 안 함)
+	int32 PresentationSerial = 0;
 };

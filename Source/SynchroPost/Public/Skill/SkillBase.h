@@ -48,8 +48,9 @@ public:
 	void PresentSkillEffect(const FCombatEvent& Event);
 	virtual void PresentSkillEffect_Implementation(const FCombatEvent& Event);
 
+	// Serial = 연출을 시작한 이벤트의 번호 (FCombatEvent::Serial)
 	UFUNCTION(BlueprintCallable, Category = "Skill")
-	void NotifySkillEffectPresentationFinished() const;
+	void NotifySkillEffectPresentationFinished(int32 Serial) const;
 
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Skill")
 	void ExecuteSkill(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context);
@@ -112,7 +113,7 @@ protected:
 	bool IsTileAllowed(const FIntPoint& Coord, int32 Mask, const FSkillExecutionContext& Context) const;
 
 private:
-	void HandlePresentationFinished();
+	void HandlePresentationFinished(int32 Serial);
 
 	// ======================================== PROPERTIES ========================================
 protected:

@@ -33,9 +33,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Combat Event")
 	void PushEvent(const FCombatEvent& NewEvent);
 
-	// 하나의 연출이 끝났을 때 호출 (연출 담당 쪽에서 콜백으로 불러줌)
+	// 하나의 연출이 끝났을 때 호출 (연출 담당 쪽에서 콜백으로 불러줌).
+	// Serial = 연출을 시작할 때 받은 이벤트 번호. 지금 재생 중인 번호와 다르면 무시한다 (타임아웃 뒤 늦은 완료, 중단된 몽타주 콜백)
 	UFUNCTION(BlueprintCallable, Category = "Combat Event")
-	void NotifyPresentationFinished();
+	void NotifyPresentationFinished(int32 Serial);
+
+	// 연출 쪽이 예상 시간을 알 때 타임아웃을 늘린다 (지금부터 Seconds 뒤). 기본 타임아웃보다 짧아지지는 않는다
+	void ExtendTimeout(int32 Serial, float Seconds);
+
+	// 지금 재생 중인 이벤트 번호. 재생 중이 아니면 0
+	int32 GetPresentingSerial() const { return PresentingSerial; }
 
 	/*
 	* 주 행동을 감싸고, 이 사이에 발생한 여파는 보류되었다가 
@@ -76,17 +83,20 @@ protected:
 
 	void ForceFinishPresentation();
 
+	// 번호 검사 뒤 공통 완료 처리
+	void FinishCurrentPresentation();
+
 	void SetProcessing(bool bNewProcessing);
 
 	// ── 이벤트 종류별 연출 ──────────────────────────────
 	// 규칙: 연출을 시작했으면 끝날 때 NotifyPresentationFinished가 불려야 하고,
 	//       시작할 수 없으면(대상 없음 등) 그 자리에서 바로 부른다. 안 그러면 큐가 타임아웃까지 멈춘다.
 	void PresentSkill(const FCombatEvent& Event, const FSkillEventPayload& Payload);
-	void PresentDeaths(const FUnitsDiedPayload& Payload);
+	void PresentDeaths(const FCombatEvent& Event, const FUnitsDiedPayload& Payload);
 	void PresentRevive(const FCombatEvent& Event);
 	void PresentMove(const FCombatEvent& Event, const FMoveEventPayload& Payload);
-	void PresentTrigger(const FTriggerEventPayload& Payload);
-	void PresentCombatEnd(const FCombatEndPayload& Payload);
+	void PresentTrigger(const FCombatEvent& Event, const FTriggerEventPayload& Payload);
+	void PresentCombatEnd(const FCombatEvent& Event, const FCombatEndPayload& Payload);
 
 	// ======================================== PROPERTIES ========================================
 protected:
@@ -112,6 +122,12 @@ protected:
 
 	// 여러 유닛이 동시에 연출할 때, 이번 이벤트에서 아직 끝나지 않은 연출 수 .
 	int32 PendingFinishCount = 0;
+
+	// 서버 전용. 마지막으로 매긴 이벤트 번호
+	int32 LastPushedSerial = 0;
+
+	// 이 기기에서 지금 재생 중인 이벤트 번호 (복제 안 함). 재생 중이 아니면 0
+	int32 PresentingSerial = 0;
 };
 
 /*

@@ -41,13 +41,14 @@ private:
 	/** 완료 통보가 필요한 연출(사망/부활)의 공통 처리 */
 	void PlayAndNotifyWhenDone(AUnit* Owner, UAnimMontage* Montage);
 
-	UFUNCTION()
-	void HandleMontageEnded(UAnimMontage* Montage, bool bInterrupted);
+	// Owner·Serial = 몽타주를 시작할 때의 대상과 연출 번호 (바인딩할 때 묶어 둔다.
+	// 멤버로 들고 있으면 다음 연출이 덮어써서, 중단된 이전 몽타주의 콜백이 새 연출의 끝으로 보고된다)
+	void HandleMontageEnded(UAnimMontage* Montage, bool bInterrupted, TWeakObjectPtr<AUnit> Owner, int32 Serial);
 
 	void TickFace(AUnit* Owner, float DeltaTime);
 
 	// 사망 연출이 끝났음을 알린다.Notify함.
-	void FinishDeath();
+	void FinishDeath(TWeakObjectPtr<AUnit> Owner, int32 Serial);
 
 	FVector SamplePath(float Distance) const;
 
@@ -57,8 +58,6 @@ private:
 
 	// ======================================== PROPERTIES ========================================
 private:
-	TWeakObjectPtr<AUnit> PendingOwner;
-
 	TArray<FVector> MovePoints; // 따라갈 꺾은 선 (월드 좌표)
 	TArray<float> MoveCumulativeDist; // MovePoints[i] 까지의 누적 거리
 	FRotator MoveFinalRotation; // 도착 시 맞출 방향.
@@ -67,6 +66,10 @@ private:
 	bool bIsFacing = false;
 	float MoveDuration = 0.f;
 	float MoveElapsedTime = 0.f;
+	int32 MoveSerial = 0; // 지금 이동 연출의 번호 (시작할 때 붙잡아 둔다)
+
+	// 이동 타임아웃 = 예상 시간 + 이만큼
+	float MoveTimeoutMargin = 2.f;
 	float RotationInterpSpeed = 10.f;
 	int32 PullMaxSkip = 2; // 한 번에 최대 n칸까지만 직선으로
 	float CornerRadiusRatio = 0.4f; // 타일 크기 대비. 0.5 미만이어야 안전

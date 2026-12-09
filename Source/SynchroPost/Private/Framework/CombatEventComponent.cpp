@@ -31,7 +31,9 @@ void UCombatEventComponent::PushEvent(const FCombatEvent& NewEvent)
 		return;
 	}
 
-	MulticastPresentCombatEvent(NewEvent);
+	FCombatEvent Stamped = NewEvent;
+	Stamped.Serial = ++LastPushedSerial;
+	MulticastPresentCombatEvent(Stamped);
 }
 
 void UCombatEventComponent::MulticastPresentCombatEvent_Implementation(const FCombatEvent& Event)
@@ -48,6 +50,7 @@ void UCombatEventComponent::ProcessNextQueuedEvent()
 {
 	if (LocalPresentationQueue.Num() == 0)
 	{
+		PresentingSerial = 0;
 		SetProcessing(false);
 		return;
 	}
@@ -65,9 +68,11 @@ void UCombatEventComponent::ProcessNextQueuedEvent()
 
 	FCombatEvent Event = LocalPresentationQueue[0];
 	LocalPresentationQueue.RemoveAt(0);
+	PresentingSerial = Event.Serial;
 
 	// 연출 분기
-	UE_LOG(LogTemp, Verbose, TEXT("[Q] 처리: %s | Source=%s | 남은 %d개"),
+	UE_LOG(LogTemp, Verbose, TEXT("[Q] 처리 #%d: %s | Source=%s | 남은 %d개"),
+		Event.Serial,
 		*GetNameSafe(Event.Payload.GetScriptStruct()),
 		*GetNameSafe(Event.Source.Get()),
 		LocalPresentationQueue.Num());
@@ -79,7 +84,7 @@ void UCombatEventComponent::ProcessNextQueuedEvent()
 	}
 	else if (const FUnitsDiedPayload* DeathsPayload = Event.Payload.GetPtr<FUnitsDiedPayload>())
 	{
-		PresentDeaths(*DeathsPayload);
+		PresentDeaths(Event, *DeathsPayload);
 	}
 	else if (Event.Payload.GetPtr<FUnitRevivedPayload>())
 	{
@@ -91,30 +96,37 @@ void UCombatEventComponent::ProcessNextQueuedEvent()
 	}
 	else if (const FTriggerEventPayload* TriggerPayload = Event.Payload.GetPtr<FTriggerEventPayload>())
 	{
-		PresentTrigger(*TriggerPayload);
+		PresentTrigger(Event, *TriggerPayload);
 	}
 	else if (const FCombatEndPayload* CombatEndPayload = Event.Payload.GetPtr<FCombatEndPayload>())
 	{
-		PresentCombatEnd(*CombatEndPayload);
+		PresentCombatEnd(Event, *CombatEndPayload);
 	}
 	else
 	{
 		// 알 수 없는 이벤트 타입 → 건너뛴다
-		NotifyPresentationFinished();
+		NotifyPresentationFinished(Event.Serial);
 	}
 }
 
 void UCombatEventComponent::ForceFinishPresentation()
 {
-	UE_LOG(LogTemp, Warning, TEXT("[CombatEvent] 연출 타임아웃 - 강제 진행 (남은 동시 연출 %d)"), PendingFinishCount);
-	PendingFinishCount = 0; // 타임아웃은 카운터를 무시하고 넘긴다
-	NotifyPresentationFinished();
+	UE_LOG(LogTemp, Warning, TEXT("[CombatEvent] 연출 타임아웃 #%d - 강제 진행 (남은 동시 연출 %d)"), PresentingSerial, PendingFinishCount);
+	// 타임아웃은 카운터를 무시하고 넘긴다. 이 연출의 완료가 나중에 와도 번호가 달라 무시된다
+	FinishCurrentPresentation();
 }
 
-void UCombatEventComponent::NotifyPresentationFinished()
+void UCombatEventComponent::NotifyPresentationFinished(int32 Serial)
 {
 	if (bIsProcessing == false)
 	{
+		return;
+	}
+
+	// 지난 연출의 완료 (타임아웃 뒤 늦게 왔거나, 다음 연출이 시작되며 중단된 몽타주 콜백)
+	if (Serial != PresentingSerial)
+	{
+		UE_LOG(LogSP, Log, TEXT("[Q] 지난 연출 #%d 의 완료 → 무시 (재생 중 #%d)"), Serial, PresentingSerial);
 		return;
 	}
 
@@ -124,13 +136,30 @@ void UCombatEventComponent::NotifyPresentationFinished()
 		--PendingFinishCount;
 		return;
 	}
-	PendingFinishCount = 0;
+	FinishCurrentPresentation();
+}
 
+void UCombatEventComponent::FinishCurrentPresentation()
+{
+	PendingFinishCount = 0;
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(PresentationTimeoutHandle);
 	}
 	ProcessNextQueuedEvent();
+}
+
+void UCombatEventComponent::ExtendTimeout(int32 Serial, float Seconds)
+{
+	UWorld* World = GetWorld();
+	if (World == nullptr || bIsProcessing == false || Serial != PresentingSerial)
+	{
+		return;
+	}
+	World->GetTimerManager().SetTimer(
+		PresentationTimeoutHandle, this,
+		&UCombatEventComponent::ForceFinishPresentation,
+		FMath::Max(Seconds, PresentationTimeoutSeconds), false);
 }
 
 void UCombatEventComponent::BeginAction()
@@ -278,11 +307,11 @@ void UCombatEventComponent::PresentSkill(const FCombatEvent& Event, const FSkill
 	}
 	else
 	{
-		NotifyPresentationFinished();
+		NotifyPresentationFinished(Event.Serial);
 	}
 }
 
-void UCombatEventComponent::PresentDeaths(const FUnitsDiedPayload& Payload)
+void UCombatEventComponent::PresentDeaths(const FCombatEvent& Event, const FUnitsDiedPayload& Payload)
 {
 	TArray<AUnit*> DyingUnits;
 	for (const FUnitDeathEntry& Entry : Payload.Deaths)
@@ -295,7 +324,7 @@ void UCombatEventComponent::PresentDeaths(const FUnitsDiedPayload& Payload)
 
 	if (DyingUnits.Num() == 0)
 	{
-		NotifyPresentationFinished();
+		NotifyPresentationFinished(Event.Serial);
 		return;
 	}
 
@@ -303,6 +332,7 @@ void UCombatEventComponent::PresentDeaths(const FUnitsDiedPayload& Payload)
 	PendingFinishCount = DyingUnits.Num();
 	for (AUnit* Unit : DyingUnits)
 	{
+		Unit->SetPresentationSerial(Event.Serial);
 		Unit->PresentDeath();
 	}
 }
@@ -311,11 +341,12 @@ void UCombatEventComponent::PresentRevive(const FCombatEvent& Event)
 {
 	if (AUnit* RevivedUnit = Event.Source.Get())
 	{
+		RevivedUnit->SetPresentationSerial(Event.Serial);
 		RevivedUnit->PresentRevive();
 	}
 	else
 	{
-		NotifyPresentationFinished();
+		NotifyPresentationFinished(Event.Serial);
 	}
 }
 
@@ -323,27 +354,29 @@ void UCombatEventComponent::PresentMove(const FCombatEvent& Event, const FMoveEv
 {
 	if (AUnit* Target = Event.Source.Get())
 	{
+		Target->SetPresentationSerial(Event.Serial);
 		Target->PresentMoveSegment(Payload.Waypoints);
 	}
 	else
 	{
-		NotifyPresentationFinished();
+		NotifyPresentationFinished(Event.Serial);
 	}
 }
 
-void UCombatEventComponent::PresentTrigger(const FTriggerEventPayload& Payload)
+void UCombatEventComponent::PresentTrigger(const FCombatEvent& Event, const FTriggerEventPayload& Payload)
 {
+	// 트리거 완료 방식은 미정 (지금 BP는 완료를 알리지 않아 타임아웃으로 넘어간다)
 	if (Payload.Trigger.GetObject())
 	{
 		ITileTrigger::Execute_PresentTriggerEffect(Payload.Trigger.GetObject(), Payload.Result);
 	}
 	else
 	{
-		NotifyPresentationFinished();
+		NotifyPresentationFinished(Event.Serial);
 	}
 }
 
-void UCombatEventComponent::PresentCombatEnd(const FCombatEndPayload& Payload)
+void UCombatEventComponent::PresentCombatEnd(const FCombatEvent& Event, const FCombatEndPayload& Payload)
 {
 	// 지금은 기록만 하고 바로 끝. 나중에 "VICTORY" 배너를 넣으면
 	// 배너가 끝날 때 기록 + NotifyPresentationFinished로 옮긴다
@@ -351,5 +384,5 @@ void UCombatEventComponent::PresentCombatEnd(const FCombatEndPayload& Payload)
 	{
 		RunProgress->MarkCombatEndPresented(Payload.StageSerial);
 	}
-	NotifyPresentationFinished();
+	NotifyPresentationFinished(Event.Serial);
 }

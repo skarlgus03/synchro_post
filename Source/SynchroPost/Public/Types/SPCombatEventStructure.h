@@ -161,4 +161,9 @@ struct FCombatEvent
 
 	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
 	FInstancedStruct Payload;
+
+	// 서버가 PushEvent 때 매기는 번호 (1부터, 계속 증가). 연출 완료 통보가 "어느 연출의 끝인지" 확인하는 데 쓴다.
+	// 나중에 누락 감지·상태 보정·배리어도 이 번호 하나로 한다
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	int32 Serial = 0;
 };

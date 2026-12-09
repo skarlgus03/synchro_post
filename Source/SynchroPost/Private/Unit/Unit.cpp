@@ -449,7 +449,7 @@ void AUnit::PresentDeath()
 	}
 	else
 	{
-		NotifyMyPresentationFinished();
+		NotifyMyPresentationFinished(PresentationSerial);
 	}
 }
 
@@ -461,7 +461,7 @@ void AUnit::PresentRevive()
 	}
 	else
 	{
-		NotifyMyPresentationFinished();
+		NotifyMyPresentationFinished(PresentationSerial);
 	}
 }
 
@@ -483,7 +483,7 @@ void AUnit::PresentMoveSegment(const TArray<FIntPoint>& Waypoints)
 	}
 	else
 	{
-		NotifyMyPresentationFinished();
+		NotifyMyPresentationFinished(PresentationSerial);
 	}
 }
 
@@ -496,11 +496,11 @@ void AUnit::PresentFace(const FIntPoint& From, const FIntPoint& Toward)
 	}
 }
 
-void AUnit::NotifyMyPresentationFinished()
+void AUnit::NotifyMyPresentationFinished(int32 Serial)
 {
 	if (UCombatEventComponent* EventComp = GetCombatEventComponent())
 	{
-		EventComp->NotifyPresentationFinished();
+		EventComp->NotifyPresentationFinished(Serial);
 	}
 }
 

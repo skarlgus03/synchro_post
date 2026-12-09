@@ -105,7 +105,7 @@ void USkillBase::PresentSkillEffect_Implementation(const FCombatEvent& Event)
 	{
 		// 대본이 없어도 큐는 계속 흘러가야 한다. 여기서 안 알리면 게임이 멈춘다.
 		UE_LOG(LogTemp, Warning, TEXT("[Skill] 연출 대본 없음: %s"), *GetNameSafe(SkillDataAsset));
-		NotifySkillEffectPresentationFinished();
+		NotifySkillEffectPresentationFinished(Event.Serial);
 		return;
 	}
 
@@ -125,7 +125,7 @@ void USkillBase::PresentSkillEffect_Implementation(const FCombatEvent& Event)
 	ActivePresentation = DuplicateObject<USkillPresentation>(Template, this);
 	if (ActivePresentation == nullptr)
 	{
-		NotifySkillEffectPresentationFinished();
+		NotifySkillEffectPresentationFinished(Event.Serial);
 		return;
 	}
 
@@ -134,7 +134,7 @@ void USkillBase::PresentSkillEffect_Implementation(const FCombatEvent& Event)
 	PresentCtx.OwnerComp = OwnerComp;
 	PresentCtx.Payload = *SkillPayload;
 
-	ActivePresentation->OnFinishedEvent.BindUObject(this, &USkillBase::HandlePresentationFinished);
+	ActivePresentation->OnFinishedEvent.BindUObject(this, &USkillBase::HandlePresentationFinished, Event.Serial);
 	ActivePresentation->Play(PresentCtx);
 }
 
@@ -178,16 +178,16 @@ bool USkillBase::IsTileAllowed(const FIntPoint& Coord, int32 Mask, const FSkillE
 	return SkillTargetRules::Allows(Mask, Relation);
 }
 
-void USkillBase::HandlePresentationFinished()
+void USkillBase::HandlePresentationFinished(int32 Serial)
 {
 	ActivePresentation = nullptr;
 
-	UE_LOG(LogSP, Verbose, TEXT("[SP] 5. 큐에 완료 통보"));
+	UE_LOG(LogSP, Verbose, TEXT("[SP] 5. 큐에 완료 통보 #%d"), Serial);
 	
-	NotifySkillEffectPresentationFinished();
+	NotifySkillEffectPresentationFinished(Serial);
 }
 
-void USkillBase::NotifySkillEffectPresentationFinished() const
+void USkillBase::NotifySkillEffectPresentationFinished(int32 Serial) const
 {
 	
 	AUnit* Caster = GetOwnerUnit();
@@ -208,7 +208,7 @@ void USkillBase::NotifySkillEffectPresentationFinished() const
 		return;
 	}
 
-	EventComp->NotifyPresentationFinished();
+	EventComp->NotifyPresentationFinished(Serial);
 }
 
 void USkillBase::ExecuteSkill_Implementation(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context)
