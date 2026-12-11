@@ -108,6 +108,12 @@ void UUnitHealthBarComponent::SetPresentedHealth(int32 NewHealth)
 	}
 }
 
+int32 UUnitHealthBarComponent::GetPresentedHealth() const
+{
+	const UUnitHealthBarWidget* BarWidget = GetBarWidget();
+	return BarWidget ? BarWidget->GetTargetHealth() : INDEX_NONE;
+}
+
 void UUnitHealthBarComponent::SetHovered(bool bHovered)
 {
 	SetReason(EHealthBarReason::Hovered, bHovered);

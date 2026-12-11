@@ -6,6 +6,7 @@
 #include "Types/SynchroPostTypes.h"
 #include "Grid/TileMapDataAsset.h"
 #include "Interfaces/Selectable.h"
+#include "Interfaces/StateSyncable.h"
 #include "GridObstacle.generated.h"
 
 class UObstacleDataAsset;
@@ -13,7 +14,7 @@ class UStaticMeshComponent;
 class UUnitHealthBarComponent;
 
 UCLASS()
-class SYNCHROPOST_API AGridObstacle : public AActor, public IDamageable, public ISelectable
+class SYNCHROPOST_API AGridObstacle : public AActor, public IDamageable, public ISelectable, public IStateSyncable
 {
 	GENERATED_BODY()
 
@@ -53,6 +54,10 @@ public:
 	// ISelectable 인터페이스 구현
 	virtual void SetHovered(bool bHovered) override;
 	virtual void SetSelected(bool bSelected) override;
+
+	// IStateSyncable: FObstacleSyncState (체력 = CurrentHealth, bDestroyed = bIsDestroyed)
+	virtual FInstancedStruct CaptureSyncState_Implementation() const override;
+	virtual bool ApplySyncState_Implementation(const FInstancedStruct& State) override;
 
 	// ======================================== PROPERTIES ========================================
 protected:

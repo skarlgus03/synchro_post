@@ -25,6 +25,9 @@ public:
 
 	bool IsAtFullHealth() const { return MaxHealth > 0 && TargetHealth >= MaxHealth; }
 
+	// 게이지가 향하는 체력 (애니메이션 중이어도 도착할 값)
+	int32 GetTargetHealth() const { return FMath::RoundToInt(TargetHealth); }
+
 protected:
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 

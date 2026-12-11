@@ -137,6 +137,63 @@ struct FTriggerEventPayload
 	FCombatEventTarget Result;
 };
 
+// 상태 동기화 이벤트에 담기는 객체 하나. State는 객체 종류마다 자기 구조체 (아래 F~SyncState)
+// 담는 값 = 그 객체가 연출로 화면에 보여 주는 값만. 복제값으로 바로 그리는 값(쿨다운 등)은 넣지 않는다
+USTRUCT(BlueprintType)
+struct FStateSyncEntry
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	TWeakObjectPtr<AActor> Actor;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	FInstancedStruct State;
+};
+
+// AUnit의 보이는 상태. 나중에 상태 아이콘(태그), 보호막 등이 연출로 그려지면 여기에 추가
+USTRUCT(BlueprintType)
+struct FUnitSyncState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadWrite, Category = "State Sync")
+	FIntPoint Coordinate = FIntPoint::ZeroValue;
+
+	UPROPERTY(BlueprintReadWrite, Category = "State Sync")
+	int32 Health = 0;
+
+	UPROPERTY(BlueprintReadWrite, Category = "State Sync")
+	bool bDead = false;
+};
+
+// AGridObstacle의 보이는 상태 (칸은 고정이라 없음)
+USTRUCT(BlueprintType)
+struct FObstacleSyncState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadWrite, Category = "State Sync")
+	int32 Health = 0;
+
+	UPROPERTY(BlueprintReadWrite, Category = "State Sync")
+	bool bDestroyed = false;
+};
+
+/*
+* 상태 동기화 이벤트. 서버가 행동이 끝날 때마다 그 시점의 상태를 큐에 넣는다.
+* 큐 안에 있으므로 앞의 연출을 다 본 뒤에 적용된다 → 따로 "어디까지 봤나"를 비교할 필요가 없다.
+* 정상이면 이미 같은 값이라 아무 일도 없고, 어긋났으면(늦은 참가, 건너뛴 연출 등) 여기서 맞춘다.
+*/
+USTRUCT(BlueprintType)
+struct FStateSyncPayload
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	TArray<FStateSyncEntry> Entries;
+};
+
 USTRUCT(BlueprintType)
 struct FCombatEndPayload
 {

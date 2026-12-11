@@ -74,6 +74,14 @@ void AUnit::BeginPlay()
 
 	RefreshHealthBar();
 
+	if (HasAuthority())
+	{
+		if (UCombatEventComponent* EventComp = GetCombatEventComponent())
+		{
+			EventComp->S_RegisterStateSyncTarget(this);
+		}
+	}
+
 	if (StatComponent == nullptr)
 	{
 		UE_LOG(LogTemp, Error, TEXT("[%s] StatComponent is NULL in BeginPlay!"), *GetName());
@@ -477,6 +485,19 @@ void AUnit::PresentMoveSegment(const TArray<FIntPoint>& Waypoints)
 {
 	if (PresentationBehavior)
 	{
+		// 화면 위치가 출발 칸과 크게 다르면(늦은 참가, 연출 어긋남) 먼저 출발 칸으로 스냅한다.
+		// 안 하면 틀린 위치에서 출발 칸까지 대각선으로 미끄러진다. 출발 칸은 이벤트가 든 정답이다
+		if (Waypoints.Num() > 0)
+		{
+			const UGridManager* GridManager = GetWorld() ? GetWorld()->GetSubsystem<UGridManager>() : nullptr;
+			const float SnapThreshold = GridManager ? GridManager->GetTileSize() * 0.5f : 50.f;
+			if (FVector::Dist2D(GetActorLocation(), GetStandLocation(Waypoints[0])) > SnapThreshold)
+			{
+				UE_LOG(LogSP, Warning, TEXT("[Sync] %s 이동 출발 칸 %s 로 스냅 (화면 위치가 어긋나 있었음)"), *GetName(), *Waypoints[0].ToString());
+				SnapToTile(Waypoints[0]);
+			}
+		}
+
 		UE_LOG(LogSP, Verbose, TEXT("[%s] PresentMoveSegment: %s → %s"), *GetName(), *Waypoints[0].ToString(), *Waypoints.Last().ToString());
 		PresentationBehavior->PresentMoveSegment(this, Waypoints);
 		RefreshTickEnabled();
@@ -518,6 +539,59 @@ void AUnit::FinalizePresentedHealth(int32 NewHealth)
 	{
 		HealthBarWidgetComponent->SetPresentedHealth(NewHealth);
 	}
+}
+
+FInstancedStruct AUnit::CaptureSyncState_Implementation() const
+{
+	FUnitSyncState State;
+	State.Coordinate = GridPosition;
+	State.Health = StatComponent ? StatComponent->GetCurrentHealth() : 0;
+	State.bDead = bIsDead;
+	return FInstancedStruct::Make(State);
+}
+
+bool AUnit::ApplySyncState_Implementation(const FInstancedStruct& SyncState)
+{
+	const FUnitSyncState* StatePtr = SyncState.GetPtr<FUnitSyncState>();
+	if (StatePtr == nullptr)
+	{
+		UE_LOG(LogSP, Warning, TEXT("[Sync] %s: FUnitSyncState가 아닌 상태를 받음"), *GetName());
+		return false;
+	}
+	const FUnitSyncState& State = *StatePtr;
+	TArray<FString> Fixed;
+
+	if (IsHidden() != State.bDead)
+	{
+		SetActorHiddenInGame(State.bDead);
+		SetActorEnableCollision(State.bDead == false);
+		Fixed.Add(State.bDead ? TEXT("숨김") : TEXT("보이기"));
+	}
+
+	if (State.bDead == false)
+	{
+		// 서는 위치와 수평 거리로 비교 (높이는 지형에 따라 다를 수 있음)
+		if (FVector::Dist2D(GetActorLocation(), GetStandLocation(State.Coordinate)) > 1.f)
+		{
+			// 이동 연출이 남아 있으면 멈추고 스냅 (칸 하나짜리 경로 → 방향은 그대로)
+			FinalizeMoveSegment({ State.Coordinate });
+			Fixed.Add(FString::Printf(TEXT("위치 %s"), *State.Coordinate.ToString()));
+		}
+
+		const int32 Shown = HealthBarWidgetComponent ? HealthBarWidgetComponent->GetPresentedHealth() : INDEX_NONE;
+		if (Shown != INDEX_NONE && Shown != State.Health)
+		{
+			HealthBarWidgetComponent->SetPresentedHealth(State.Health);
+			Fixed.Add(FString::Printf(TEXT("체력 %d→%d"), Shown, State.Health));
+		}
+	}
+
+	if (Fixed.Num() > 0)
+	{
+		UE_LOG(LogSP, Warning, TEXT("[Sync] %s 보정: %s"), *GetName(), *FString::Join(Fixed, TEXT(", ")));
+		return true;
+	}
+	return false;
 }
 
 void AUnit::PresentFace(const FIntPoint& From, const FIntPoint& Toward)

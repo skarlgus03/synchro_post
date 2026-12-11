@@ -113,6 +113,10 @@ public:
 	UFUNCTION(Exec)
 	void SPVote(int32 ChoiceOrder = 0);
 
+	// 이 창(기기)에서만 연출을 건너뛴다 → 상태 동기화 이벤트 보정 확인용. 1 켬 / 0 끔
+	UFUNCTION(Exec)
+	void SPSkipPresentation(int32 bSkip = 1);
+
 	bool IsReadyForStageData() const { return bIsReadyForStageData; }
 
 	// 디버그
