@@ -63,6 +63,14 @@ public:
 	*/
 	void PushDeathReaction(const FUnitDeathEntry& Entry);
 
+	// 서버 전용. 상태 동기화 이벤트(FStateSyncPayload)에 담을 객체를 등록한다 (IStateSyncable 구현체).
+	// 사라진 객체(사망·파괴)도 남겨 둔다 — "사라져 있어야 함"도 정답이다. 파괴된 액터는 자동으로 빠진다
+	void S_RegisterStateSyncTarget(AActor* Target);
+
+	// 테스트용: 이 기기(월드)에서 이동·스킬·사망·부활 연출을 재생하지 않고 바로 넘긴다.
+	// 콘솔 변수가 아닌 이유: PIE는 기본으로 호스트·클라를 한 프로세스에서 돌려 콘솔 변수가 같이 켜진다
+	void SetDebugSkipPresentation(bool bSkip) { bDebugSkipPresentation = bSkip; }
+
 	// 로컬 연출 큐가 재생 중인가 (머신마다 다르게 판단)
 	UFUNCTION(BlueprintPure, Category = "Combat Event")
 	bool IsPresenting() const { return bIsProcessing; }
@@ -78,7 +86,7 @@ protected:
 	void MulticastPresentCombatEvent(const FCombatEvent& Event);
 
 	void ProcessNextQueuedEvent();
-
+	
 	void FlushPendingReactions();
 
 	void ForceFinishPresentation();
@@ -103,6 +111,10 @@ protected:
 	void PresentMove(const FCombatEvent& Event, const FMoveEventPayload& Payload);
 	void PresentTrigger(const FCombatEvent& Event, const FTriggerEventPayload& Payload);
 	void PresentCombatEnd(const FCombatEvent& Event, const FCombatEndPayload& Payload);
+	void PresentStateSync(const FCombatEvent& Event, const FStateSyncPayload& Payload);
+
+	// 서버: 등록된 객체의 지금 상태로 상태 동기화 이벤트를 만들어 보낸다 (가장 바깥 행동이 끝날 때)
+	void PushStateSync();
 
 	// ======================================== PROPERTIES ========================================
 protected:
@@ -134,6 +146,11 @@ protected:
 
 	// 이 기기에서 지금 재생 중인 이벤트 번호 (복제 안 함). 재생 중이 아니면 0
 	int32 PresentingSerial = 0;
+
+	bool bDebugSkipPresentation = false;
+
+	// 서버 전용. 상태 동기화 이벤트에 담을 객체들
+	TArray<TWeakObjectPtr<AActor>> StateSyncTargets;
 
 	// 지금 재생 중인 이벤트. 타임아웃 때 Finalize에 쓴다
 	UPROPERTY()

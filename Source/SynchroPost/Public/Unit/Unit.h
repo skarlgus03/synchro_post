@@ -7,6 +7,7 @@
 #include "Types/SPSkillStructure.h"
 #include "Interfaces/Damageable.h"
 #include "Interfaces/Selectable.h"
+#include "Interfaces/StateSyncable.h"
 #include "Unit.generated.h"
 
 class UUnitDataAsset;
@@ -44,7 +45,7 @@ struct FUnitPlacementState
 };
 
 UCLASS()
-class SYNCHROPOST_API AUnit : public ACharacter, public IDamageable, public ISelectable
+class SYNCHROPOST_API AUnit : public ACharacter, public IDamageable, public ISelectable, public IStateSyncable
 {
 	GENERATED_BODY()
 
@@ -223,6 +224,10 @@ public:
 
 	virtual void SetHovered(bool bHovered) override;
 	virtual void SetSelected(bool bSelected) override;
+
+	// IStateSyncable: FUnitSyncState (칸 = GridPosition, 체력 = CurrentHealth, bDead = bIsDead)
+	virtual FInstancedStruct CaptureSyncState_Implementation() const override;
+	virtual bool ApplySyncState_Implementation(const FInstancedStruct& State) override;
 
 	// ======================================== PROPERTIES ========================================
 public:

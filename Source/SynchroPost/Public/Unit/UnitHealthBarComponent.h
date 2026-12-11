@@ -55,6 +55,9 @@ public:
 	/** 게이지만 이 값으로 맞춘다 (숫자·붙잡기 없음). 잘린 스킬 연출을 마무리할 때 */
 	void SetPresentedHealth(int32 NewHealth);
 
+	/** 게이지가 보여 주는(향하는) 체력. 위젯이 없으면 INDEX_NONE */
+	int32 GetPresentedHealth() const;
+
 	void SetHovered(bool bHovered);
 	void SetSelected(bool bSelected);
 

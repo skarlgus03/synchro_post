@@ -8,6 +8,7 @@
 #include "Math/DamageMath.h"
 #include "Math/StatMath.h"
 #include "Unit/UnitHealthBarComponent.h"
+#include "Framework/CombatEventComponent.h"
 
 AGridObstacle::AGridObstacle()
 {
@@ -30,6 +31,58 @@ void AGridObstacle::BeginPlay()
 	Super::BeginPlay();
 	
 	RefreshHealthBar();
+
+	if (HasAuthority())
+	{
+		if (UCombatEventComponent* EventComp = UCombatEventComponent::Get(this))
+		{
+			EventComp->S_RegisterStateSyncTarget(this);
+		}
+	}
+}
+
+FInstancedStruct AGridObstacle::CaptureSyncState_Implementation() const
+{
+	FObstacleSyncState State;
+	State.Health = CurrentHealth;
+	State.bDestroyed = bIsDestroyed;
+	return FInstancedStruct::Make(State);
+}
+
+bool AGridObstacle::ApplySyncState_Implementation(const FInstancedStruct& SyncState)
+{
+	const FObstacleSyncState* StatePtr = SyncState.GetPtr<FObstacleSyncState>();
+	if (StatePtr == nullptr)
+	{
+		UE_LOG(LogSP, Warning, TEXT("[Sync] %s: FObstacleSyncState가 아닌 상태를 받음"), *GetName());
+		return false;
+	}
+	const FObstacleSyncState& State = *StatePtr;
+	TArray<FString> Fixed;
+
+	if (IsHidden() != State.bDestroyed)
+	{
+		SetActorHiddenInGame(State.bDestroyed);
+		SetActorEnableCollision(State.bDestroyed == false);
+		Fixed.Add(State.bDestroyed ? TEXT("숨김") : TEXT("보이기"));
+	}
+
+	if (State.bDestroyed == false && HealthBarWidgetComponent)
+	{
+		const int32 Shown = HealthBarWidgetComponent->GetPresentedHealth();
+		if (Shown != INDEX_NONE && Shown != State.Health)
+		{
+			HealthBarWidgetComponent->SetPresentedHealth(State.Health);
+			Fixed.Add(FString::Printf(TEXT("체력 %d→%d"), Shown, State.Health));
+		}
+	}
+
+	if (Fixed.Num() > 0)
+	{
+		UE_LOG(LogSP, Warning, TEXT("[Sync] %s 보정: %s"), *GetName(), *FString::Join(Fixed, TEXT(", ")));
+		return true;
+	}
+	return false;
 }
 
 void AGridObstacle::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

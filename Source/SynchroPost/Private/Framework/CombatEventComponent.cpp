@@ -6,11 +6,18 @@
 #include "Framework/RunProgressComponent.h"
 #include "Framework/SPGameState.h"
 #include "HAL/IConsoleManager.h"
+#include "Interfaces/StateSyncable.h"
 
 static TAutoConsoleVariable<float> CVarPresentationTimeoutOverride(
 	TEXT("sp.CombatEvent.TimeoutOverride"),
 	0.f,
 	TEXT("0보다 크면 모든 연출 타임아웃을 이 초로 고정하고 연장(ExtendTimeout)을 무시한다. 타임아웃·Finalize 테스트용"),
+	ECVF_Cheat);
+
+static TAutoConsoleVariable<int32> CVarStateSync(
+	TEXT("sp.CombatEvent.StateSync"),
+	1,
+	TEXT("서버: 행동이 끝날 때마다 상태 동기화 이벤트(상태 보정)을 보낸다. 0이면 끔"),
 	ECVF_Cheat);
 
 namespace CombatEventPrivate
@@ -97,7 +104,13 @@ void UCombatEventComponent::ProcessNextQueuedEvent()
 
 	// 이벤트 종류를 고르기만 한다. 보여주는 방법은 각 Present 함수가 맡는다
 	// 새 이벤트 종류를 추가하면 여기와 FinalizeEvent 둘 다 분기를 넣는다 (끝난 모습이 없으면 Finalize는 생략 가능)
-	if (const FSkillEventPayload* SkillPayload = Event.Payload.GetPtr<FSkillEventPayload>())
+	if (bDebugSkipPresentation && (Event.Payload.GetPtr<FSkillEventPayload>() || Event.Payload.GetPtr<FUnitsDiedPayload>()
+		|| Event.Payload.GetPtr<FUnitRevivedPayload>() || Event.Payload.GetPtr<FMoveEventPayload>()))
+	{
+		UE_LOG(LogSP, Log, TEXT("[Q] 디버그: #%d 연출 건너뜀"), Event.Serial);
+		NotifyPresentationFinished(Event.Serial);
+	}
+	else if (const FSkillEventPayload* SkillPayload = Event.Payload.GetPtr<FSkillEventPayload>())
 	{
 		PresentSkill(Event, *SkillPayload);
 	}
@@ -120,6 +133,10 @@ void UCombatEventComponent::ProcessNextQueuedEvent()
 	else if (const FCombatEndPayload* CombatEndPayload = Event.Payload.GetPtr<FCombatEndPayload>())
 	{
 		PresentCombatEnd(Event, *CombatEndPayload);
+	}
+	else if (const FStateSyncPayload* StateSyncPayload = Event.Payload.GetPtr<FStateSyncPayload>())
+	{
+		PresentStateSync(Event, *StateSyncPayload);
 	}
 	else
 	{
@@ -183,7 +200,64 @@ void UCombatEventComponent::FinalizeEvent(const FCombatEvent& Event)
 			RunProgress->MarkCombatEndPresented(CombatEndPayload->StageSerial);
 		}
 	}
+	else if (const FStateSyncPayload* StateSyncPayload = Event.Payload.GetPtr<FStateSyncPayload>())
+	{
+		// 재생이 곧 적용이라 잘릴 일은 없지만, 짝을 맞춰 둔다
+		for (const FStateSyncEntry& Entry : StateSyncPayload->Entries)
+		{
+			AActor* Actor = Entry.Actor.Get();
+			if (Actor && Actor->Implements<UStateSyncable>())
+			{
+				IStateSyncable::Execute_ApplySyncState(Actor, Entry.State);
+			}
+		}
+	}
 	// 트리거: 완료 방식이 미정이라 마무리할 것도 없다
+}
+
+void UCombatEventComponent::S_RegisterStateSyncTarget(AActor* Target)
+{
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false || Target == nullptr)
+	{
+		return;
+	}
+	if (Target->Implements<UStateSyncable>() == false)
+	{
+		UE_LOG(LogSP, Warning, TEXT("[Sync] %s 는 IStateSyncable이 아니라 등록하지 않음"), *GetNameSafe(Target));
+		return;
+	}
+	StateSyncTargets.AddUnique(Target);
+}
+
+void UCombatEventComponent::PushStateSync()
+{
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false || CVarStateSync.GetValueOnGameThread() == 0)
+	{
+		return;
+	}
+
+	StateSyncTargets.RemoveAll([](const TWeakObjectPtr<AActor>& Target) { return Target.IsValid() == false; });
+	if (StateSyncTargets.Num() == 0)
+	{
+		return;
+	}
+
+	FStateSyncPayload Payload;
+	Payload.Entries.Reserve(StateSyncTargets.Num());
+	for (const TWeakObjectPtr<AActor>& Target : StateSyncTargets)
+	{
+		FStateSyncEntry Entry;
+		Entry.Actor = Target;
+		Entry.State = IStateSyncable::Execute_CaptureSyncState(Target.Get());
+		if (Entry.State.IsValid())
+		{
+			Payload.Entries.Add(MoveTemp(Entry));
+		}
+	}
+
+	FCombatEvent Event;
+	Event.Payload = FInstancedStruct::Make(Payload);
+	PushEvent(Event);
 }
 
 USkillBase* UCombatEventComponent::FindSkillForEvent(const FCombatEvent& Event, const FSkillEventPayload& Payload) const
@@ -284,6 +358,9 @@ void UCombatEventComponent::EndAction()
 	}
 
 	FlushPendingReactions();
+
+	// 행동의 마지막 이벤트: 이 시점의 상태로 화면을 맞추는 상태 동기화 이벤트. 전투 종료(아래 OnActionFinished에서 나감)보다 앞선다
+	PushStateSync();
 
 	// 이 행동의 이벤트가 전부 나갔다. 결과를 보고 판단할 쪽(승리 판정 등)에 알린다
 	OnActionFinishedEvent.Broadcast();
@@ -447,6 +524,25 @@ void UCombatEventComponent::PresentTrigger(const FCombatEvent& Event, const FTri
 	{
 		NotifyPresentationFinished(Event.Serial);
 	}
+}
+
+void UCombatEventComponent::PresentStateSync(const FCombatEvent& Event, const FStateSyncPayload& Payload)
+{
+	// 즉시 적용하고 넘어간다. 정상 흐름이면 모두 false (고친 게 없음)
+	int32 FixedCount = 0;
+	for (const FStateSyncEntry& Entry : Payload.Entries)
+	{
+		AActor* Actor = Entry.Actor.Get();
+		if (Actor && Actor->Implements<UStateSyncable>() && IStateSyncable::Execute_ApplySyncState(Actor, Entry.State))
+		{
+			++FixedCount;
+		}
+	}
+	if (FixedCount > 0)
+	{
+		UE_LOG(LogSP, Warning, TEXT("[Sync] 상태 동기화 이벤트 #%d: %d개 보정 (화면이 서버와 어긋나 있었음)"), Event.Serial, FixedCount);
+	}
+	NotifyPresentationFinished(Event.Serial);
 }
 
 void UCombatEventComponent::PresentCombatEnd(const FCombatEvent& Event, const FCombatEndPayload& Payload)

@@ -524,6 +524,15 @@ void ASPPlayerController::SPReady(int32 bReady)
 	}
 }
 
+void ASPPlayerController::SPSkipPresentation(int32 bSkip)
+{
+	if (UCombatEventComponent* EventComp = UCombatEventComponent::Get(this))
+	{
+		EventComp->SetDebugSkipPresentation(bSkip != 0);
+		UE_LOG(LogSP, Log, TEXT("[Q] 디버그: 이 기기 연출 건너뛰기 %s"), bSkip != 0 ? TEXT("켬") : TEXT("끔"));
+	}
+}
+
 void ASPPlayerController::SPVote(int32 ChoiceOrder)
 {
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
