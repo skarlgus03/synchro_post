@@ -7,10 +7,47 @@
 
 void USkillFlyoutWidget::SetUnit(AUnit* Unit)
 {
-	RefreshSkillButtons(Unit);
+	UnbindSkillComponent();
+	SkillComponent = IsValid(Unit) ? Unit->GetSkillComponent() : nullptr;
+	BindSkillComponent();
+	RefreshSkillButtons();
 }
 
-void USkillFlyoutWidget::RefreshSkillButtons(AUnit* Unit)
+void USkillFlyoutWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+	BindSkillComponent();
+	RefreshSkillButtons();
+}
+
+void USkillFlyoutWidget::NativeDestruct()
+{
+	UnbindSkillComponent();
+	Super::NativeDestruct();
+}
+
+void USkillFlyoutWidget::BindSkillComponent()
+{
+	if (USkillComponent* Component = SkillComponent.Get())
+	{
+		if (Component->OnSkillCooldownsChangedEvent.IsBoundToObject(this) == false)
+		{
+			Component->OnSkillEntriesChangedEvent.AddUObject(this, &USkillFlyoutWidget::RefreshSkillButtons);
+			Component->OnSkillCooldownsChangedEvent.AddUObject(this, &USkillFlyoutWidget::RefreshSkillCooldowns);
+		}
+	}
+}
+
+void USkillFlyoutWidget::UnbindSkillComponent()
+{
+	if (USkillComponent* Component = SkillComponent.Get())
+	{
+		Component->OnSkillEntriesChangedEvent.RemoveAll(this);
+		Component->OnSkillCooldownsChangedEvent.RemoveAll(this);
+	}
+}
+
+void USkillFlyoutWidget::RefreshSkillButtons()
 {
 	if (Panel_SkillButtons == nullptr || SkillButtonClass == nullptr)
 	{
@@ -18,13 +55,13 @@ void USkillFlyoutWidget::RefreshSkillButtons(AUnit* Unit)
 	}
 	Panel_SkillButtons->ClearChildren();
 
-	if (Unit == nullptr || Unit->GetSkillComponent() == nullptr)
+	const USkillComponent* Component = SkillComponent.Get();
+	if (Component == nullptr)
 	{
 		return;
 	}
 
-	USkillComponent* SkillComponent = Unit->GetSkillComponent();
-	for (const FSkillEntry& Entry : SkillComponent->GetSkillEntries())
+	for (const FSkillEntry& Entry : Component->GetSkillEntries())
 	{
 		if (Entry.Skill == nullptr)
 		{
@@ -33,11 +70,29 @@ void USkillFlyoutWidget::RefreshSkillButtons(AUnit* Unit)
 		USkillButtonWidget* SkillButton = CreateWidget<USkillButtonWidget>(this, SkillButtonClass);
 		if (SkillButton)
 		{
-			const FSkillData SkillData = SkillComponent->GetSkillData(Entry.SkillSlotTag);
+			const FSkillData SkillData = Component->GetSkillData(Entry.SkillSlotTag);
 			SkillButton->SetSkillInfo(Entry.SkillSlotTag, SkillData.SkillIcon);
 			SkillButton->OnSkillSelectedEvent.AddDynamic(this, &USkillFlyoutWidget::HandleSkillSelected);
 
 			Panel_SkillButtons->AddChild(SkillButton);
+		}
+	}
+	RefreshSkillCooldowns();
+}
+
+void USkillFlyoutWidget::RefreshSkillCooldowns()
+{
+	const USkillComponent* Component = SkillComponent.Get();
+	if (Component == nullptr || Panel_SkillButtons == nullptr)
+	{
+		return;
+	}
+
+	for (int32 Index = 0; Index < Panel_SkillButtons->GetChildrenCount(); ++Index)
+	{
+		if (USkillButtonWidget* SkillButton = Cast<USkillButtonWidget>(Panel_SkillButtons->GetChildAt(Index)))
+		{
+			SkillButton->SetRemainingCooldownTurns(Component->GetRemainingCooldownTurns(SkillButton->GetSkillSlotTag()));
 		}
 	}
 }

@@ -75,6 +75,27 @@ void USkillComponent::InitializeSkillComponent(const UUnitDataAsset* UnitDataAss
 		}
 	}
 
+	S_RefreshSkillCooldowns();
+	OnSkillEntriesChangedEvent.Broadcast();
+}
+
+int32 USkillComponent::GetRemainingCooldownTurns(const FGameplayTag& SkillSlotTag) const
+{
+	const FSkillEntry* Entry = SkillEntries.FindByPredicate([&SkillSlotTag](const FSkillEntry& SkillEntry)
+	{
+		return SkillEntry.SkillSlotTag == SkillSlotTag;
+	});
+	if (Entry == nullptr || Entry->Skill == nullptr)
+	{
+		return 0;
+	}
+
+	const USkillDataAsset* SkillAsset = Entry->Skill->GetSkillAsset();
+	const FSkillCooldown* Cooldown = SkillCooldowns.FindByPredicate([SkillAsset](const FSkillCooldown& SkillCooldown)
+	{
+		return SkillCooldown.SkillAsset.Get() == SkillAsset;
+	});
+	return Cooldown != nullptr ? Cooldown->RemainingTurns : 0;
 }
 
 USkillBase* USkillComponent::FindSkillByTag(const FGameplayTag& SkillSlotTag) const
@@ -190,6 +211,7 @@ bool USkillComponent::ExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkil
 		ConsumeResource(Cost.ResourceTag, Cost.Value);
 	}
 	Skill->ExecuteSkill(Target, Context);
+	S_RefreshSkillCooldowns();
 
 	return true;
 }
@@ -261,6 +283,7 @@ void USkillComponent::ReduceCooldownsByOneTurn()
 			Pair.Value->DecreaseCooldown();
 		}
 	}
+	S_RefreshSkillCooldowns();
 }
 
 void USkillComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -268,6 +291,7 @@ void USkillComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(USkillComponent, CurrentResources);
+	DOREPLIFETIME(USkillComponent, SkillCooldowns);
 }
 
 FSkillData USkillComponent::GetSkillData(const FGameplayTag& SkillSlotTag) const
@@ -351,5 +375,34 @@ void USkillComponent::RebuildMaxResources()
 	}
 }
 
+void USkillComponent::S_RefreshSkillCooldowns()
+{
+	if (GetOwnerRole() != ROLE_Authority)
+	{
+		return;
+	}
+
+	TArray<FSkillCooldown> UpdatedCooldowns;
+	for (const auto& [SkillAsset, Skill] : SkillInstanceByAsset)
+	{
+		if (Skill != nullptr && Skill->GetCurrentCooldown() > 0)
+		{
+			FSkillCooldown& Cooldown = UpdatedCooldowns.AddDefaulted_GetRef();
+			Cooldown.SkillAsset = SkillAsset;
+			Cooldown.RemainingTurns = Skill->GetCurrentCooldown();
+		}
+	}
+
+	if (SkillCooldowns != UpdatedCooldowns)
+	{
+		SkillCooldowns = MoveTemp(UpdatedCooldowns);
+		OnRep_SkillCooldowns();
+	}
+}
+
+void USkillComponent::OnRep_SkillCooldowns()
+{
+	OnSkillCooldownsChangedEvent.Broadcast();
+}
 
 

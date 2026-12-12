@@ -15,6 +15,8 @@ class UTurnManager;
 class UUnitStatDataAsset;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnSkillCue, FGameplayTag /*CueTag*/);
+DECLARE_MULTICAST_DELEGATE(FOnSkillEntriesChanged);
+DECLARE_MULTICAST_DELEGATE(FOnSkillCooldownsChanged);
 
 
 UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
@@ -25,6 +27,8 @@ class SYNCHROPOST_API USkillComponent : public UActorComponent
 	// ========================================== EVENTS ==========================================
 public:
 	FOnSkillCue OnSkillCueEvent;
+	FOnSkillEntriesChanged OnSkillEntriesChangedEvent;
+	FOnSkillCooldownsChanged OnSkillCooldownsChangedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:
@@ -41,8 +45,9 @@ public:
 	USkillBase* FindSkillByTag(const FGameplayTag& SkillSlotTag) const;
 
 	const TArray<FSkillEntry>& GetSkillEntries() const { return SkillEntries; }
+	int32 GetRemainingCooldownTurns(const FGameplayTag& SkillSlotTag) const;
 
-	// Check if the skill can be executed.
+	// 서버의 스킬 인스턴스로 판정한다. 클라이언트 UI는 GetRemainingCooldownTurns로 복제된 쿨다운을 읽는다.
 	bool CanExecuteSkill(const FGameplayTag& SkillSlotTag) const;
 	bool CanExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkillExecutionContext& Context) const;
 
@@ -126,6 +131,12 @@ protected:
 
 	void RebuildMaxResources();
 
+private:
+	void S_RefreshSkillCooldowns();
+
+	UFUNCTION()
+	void OnRep_SkillCooldowns();
+
 	// ======================================== PROPERTIES ========================================
 protected:
 	UPROPERTY()
@@ -152,4 +163,8 @@ protected:
 
 	UPROPERTY()
 	TObjectPtr<UUnitStatDataAsset> CachedUnitStatData;
+
+private:
+	UPROPERTY(ReplicatedUsing = OnRep_SkillCooldowns)
+	TArray<FSkillCooldown> SkillCooldowns;
 };

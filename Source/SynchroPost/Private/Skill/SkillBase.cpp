@@ -44,6 +44,11 @@ bool USkillBase::IsValidSingleTargetTile(const FIntPoint& Coord, const FSkillExe
 }
 
 
+const USkillDataAsset* USkillBase::GetSkillAsset() const
+{
+	return SkillDataAsset.Get();
+}
+
 void USkillBase::InitializeSkill(USkillDataAsset* InSkillDataAsset)
 {
 	if (InSkillDataAsset == nullptr)

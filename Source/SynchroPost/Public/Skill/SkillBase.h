@@ -26,6 +26,7 @@ public:
 
 	const FSkillTargetingRule& GetTargetingRule() const { return GetSkillData().TargetingRule; }
 
+	const USkillDataAsset* GetSkillAsset() const;
 	int32 GetCurrentCooldown() const { return CurrentCooldown; }
 
 	// 주인의 위치와, 타겟의 위치가 사거리 내인지 확인하는 함수

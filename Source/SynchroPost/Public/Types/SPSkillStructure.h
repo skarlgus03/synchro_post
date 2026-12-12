@@ -7,6 +7,7 @@
 #include "SPSkillStructure.generated.h"
 
 class USkillBase;
+class USkillDataAsset;
 class UAnimMontage;
 class UTexture2D;
 class ULevelSequence;
@@ -14,7 +15,6 @@ class UStatusEffectDataAsset;
 class AActor;
 
 // 슬롯 하나의 스킬. 복제하지 않는다 — 서버·클라가 같은 UnitDataAsset으로 각자 만든다.
-// 쿨다운 등을 복제해야 하면 {SlotTag, SkillAsset, Cooldown} 같은 복제용 구조를 따로 만든다 (USkillBase 포인터는 복제해도 null)
 USTRUCT()
 struct FSkillEntry
 {
@@ -25,6 +25,23 @@ struct FSkillEntry
 
 	UPROPERTY()
 	TObjectPtr<USkillBase> Skill;
+};
+
+USTRUCT()
+struct FSkillCooldown
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<USkillDataAsset> SkillAsset;
+
+	UPROPERTY()
+	int32 RemainingTurns = 0;
+
+	bool operator==(const FSkillCooldown& Other) const
+	{
+		return SkillAsset == Other.SkillAsset && RemainingTurns == Other.RemainingTurns;
+	}
 };
 
 

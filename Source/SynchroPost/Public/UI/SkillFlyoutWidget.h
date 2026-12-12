@@ -7,6 +7,7 @@
 
 class UPanelWidget;
 class USkillButtonWidget;
+class USkillComponent;
 class AUnit;
 
 UCLASS()
@@ -20,7 +21,14 @@ public:
 	void SetUnit(AUnit* Unit);
 
 protected:
-	void RefreshSkillButtons(AUnit* Unit);
+	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
+
+private:
+	void BindSkillComponent();
+	void UnbindSkillComponent();
+	void RefreshSkillButtons();
+	void RefreshSkillCooldowns();
 
 	UFUNCTION() 
 	void HandleSkillSelected(FGameplayTag SkillSlotTag);
@@ -32,4 +40,7 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Combat UI") 
 	TSubclassOf<USkillButtonWidget> SkillButtonClass;
+
+private:
+	TWeakObjectPtr<USkillComponent> SkillComponent;
 };
