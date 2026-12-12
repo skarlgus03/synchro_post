@@ -134,7 +134,7 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 		 NewOwner ? *NewOwner->GetPlayerName() : TEXT("없음"));
  }
 
- void UUnitSlotComponent::S_AssignHomes(TArray<int32> PlayerNumbers)
+ void UUnitSlotComponent::S_AssignHomePlayerNumbers(TArray<int32> PlayerNumbers)
  {
 	 if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	 {
@@ -152,12 +152,12 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 		 {
 			 continue;
 		 }
-		 const int32 HomeNumber = PlayerNumbers.Num() > 0 ? PlayerNumbers[i % PlayerNumbers.Num()] : INDEX_NONE;
-		 UnitSlots[i]->S_SetHomePlayerNumber(HomeNumber);
+		 const int32 HomePlayerNumber = PlayerNumbers.Num() > 0 ? PlayerNumbers[i % PlayerNumbers.Num()] : INDEX_NONE;
+		 UnitSlots[i]->S_SetHomePlayerNumber(HomePlayerNumber);
 	 }
  }
 
- void UUnitSlotComponent::S_SyncOwners(const TMap<int32, APlayerState*>& PlayerStateByNumber, APlayerState* FallbackOwner)
+ void UUnitSlotComponent::S_SyncSlotOwners(const TMap<int32, APlayerState*>& PlayerStateByNumber, APlayerState* FallbackPlayerState)
  {
 	 if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	 {
@@ -171,8 +171,8 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 		 {
 			 continue;
 		 }
-		 APlayerState* const* HomeOwner = PlayerStateByNumber.Find(Slot->GetHomePlayerNumber());
-		 APlayerState* NewOwner = HomeOwner ? *HomeOwner : FallbackOwner;
+		 APlayerState* const* FoundHomeOwner = PlayerStateByNumber.Find(Slot->GetHomePlayerNumber());
+		 APlayerState* NewOwner = FoundHomeOwner ? *FoundHomeOwner : FallbackPlayerState;
 		 if (Slot->GetOwnerPlayerState() != NewOwner)
 		 {
 			 S_SetSlotOwner(i, NewOwner);

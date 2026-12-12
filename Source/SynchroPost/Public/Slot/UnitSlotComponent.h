@@ -45,12 +45,12 @@ public:
 	void S_SetSlotOwner(int32 SlotIndex, APlayerState* NewOwner);
 
 	// 슬롯마다 원래 주인 번호를 다시 정한다: 슬롯 i → 정렬한 번호[i % 개수]. 비어 있으면 모두 주인 없음.
-	// 담당자는 바꾸지 않는다. 이어서 S_SyncOwners를 부른다.
-	void S_AssignHomes(TArray<int32> PlayerNumbers);
+	// 담당자는 바꾸지 않는다. 이어서 S_SyncSlotOwners를 부른다.
+	void S_AssignHomePlayerNumbers(TArray<int32> PlayerNumbers);
 
-	// 원래 주인 번호로 담당자를 맞춘다. 주인이 접속해 있지 않으면 FallbackOwner(호스트)가 맡는다.
+	// 원래 주인 번호로 담당자를 맞춘다. 주인이 접속해 있지 않으면 FallbackPlayerState(호스트)가 맡는다.
 	// 여러 번 불러도 안전하다. 담당자가 그대로인 슬롯은 알림도 없다.
-	void S_SyncOwners(const TMap<int32, APlayerState*>& PlayerStateByNumber, APlayerState* FallbackOwner);
+	void S_SyncSlotOwners(const TMap<int32, APlayerState*>& PlayerStateByNumber, APlayerState* FallbackPlayerState);
 
 	void NotifySlotOwnerChanged(UUnitSlot* Slot) {OnSlotOwnerChangedEvent.Broadcast(Slot); }
 

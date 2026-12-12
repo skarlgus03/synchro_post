@@ -44,7 +44,7 @@ void ASPGameMode::PostLogin(APlayerController* NewPlayer)
 	{
 		// 새 사람만 배분을 바꾼다. 재접속을 기다리는 사람의 번호도 넣어서, 그 사람이 돌아올 슬롯을 남긴다
 		UE_LOG(LogSP, Log, TEXT("[Slot] 새 플레이어 → 슬롯 재분배 | 번호=%d 이름=%s"), NewPlayerState->GetPlayerNumber(), *NewPlayerState->GetPlayerName());
-		UnitSlotComponent->S_AssignHomes(GetKnownPlayerNumbers());
+		UnitSlotComponent->S_AssignHomePlayerNumbers(GetKnownPlayerNumbers());
 	}
 	SyncSlotOwners();
 }
@@ -83,31 +83,31 @@ void ASPGameMode::AssignPlayerNumber(ASPPlayerState* NewPlayerState) const
 
 TArray<int32> ASPGameMode::GetKnownPlayerNumbers() const
 {
-	TArray<int32> Numbers;
+	TArray<int32> KnownPlayerNumbers;
 	if (GameState == nullptr)
 	{
-		return Numbers;
+		return KnownPlayerNumbers;
 	}
 
-	auto AddNumberOf = [&Numbers](const APlayerState* PlayerState)
+	auto AddPlayerNumberOf = [&KnownPlayerNumbers](const APlayerState* PlayerState)
 	{
 		const ASPPlayerState* SPPlayerState = Cast<ASPPlayerState>(PlayerState);
 		if (IsValid(SPPlayerState) && SPPlayerState->GetPlayerNumber() != INDEX_NONE)
 		{
-			Numbers.AddUnique(SPPlayerState->GetPlayerNumber());
+			KnownPlayerNumbers.AddUnique(SPPlayerState->GetPlayerNumber());
 		}
 	};
 
 	for (const APlayerState* PlayerState : GameState->PlayerArray)
 	{
-		AddNumberOf(PlayerState);
+		AddPlayerNumberOf(PlayerState);
 	}
 	// 보관 수명(InactivePlayerStateLifeSpan)이 지나면 엔진이 지우므로 그때부터는 빠진다
 	for (const APlayerState* PlayerState : InactivePlayerArray)
 	{
-		AddNumberOf(PlayerState);
+		AddPlayerNumberOf(PlayerState);
 	}
-	return Numbers;
+	return KnownPlayerNumbers;
 }
 
 void ASPGameMode::SyncSlotOwners(const APlayerState* LeavingPlayerState) const
@@ -133,7 +133,7 @@ void ASPGameMode::SyncSlotOwners(const APlayerState* LeavingPlayerState) const
 	{
 		HostPlayerState = nullptr;	// 호스트가 나가는 중 = 서버 종료
 	}
-	UnitSlotComponent->S_SyncOwners(PlayerStateByNumber, HostPlayerState);
+	UnitSlotComponent->S_SyncSlotOwners(PlayerStateByNumber, HostPlayerState);
 }
 
 APlayerState* ASPGameMode::GetHostPlayerState() const
