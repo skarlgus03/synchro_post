@@ -11,6 +11,7 @@ class AUnit;
 class UGridActionMode;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSelectionChanged, AActor*, NewSelected);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnCommandRejected, ECommandBlockReason /*Reason*/);
 
 UCLASS()
 class SYNCHROPOST_API ASPPlayerController : public APlayerController
@@ -22,6 +23,9 @@ public:
 	// 선택이 바뀔 때 알린다.
 	UPROPERTY(BlueprintAssignable, Category = "Selection")
 	FOnSelectionChanged OnSelectionChangedEvent;
+
+	// 서버가 이 기기의 명령(이동·스킬·턴 끝)을 거부했을 때 이 기기에서 알린다. 화면 표시는 아직 없다
+	FOnCommandRejected OnCommandRejectedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:
@@ -103,6 +107,10 @@ public:
 	UFUNCTION(Server, Reliable)
 	void Server_VoteNode(int32 StageSerial, int32 NodeIndex);
 
+	// 클라는 명령 RPC를 보낸 직후 액션 모드를 닫는다. 레이스로 거부되면 클릭이 씹힌 것처럼 보여서 이유를 알려준다
+	UFUNCTION(Client, Reliable)
+	void Client_CommandRejected(ECommandBlockReason Reason);
+
 	// 테스트용 콘솔 명령
 	UFUNCTION(Exec)
 	void SPFinishReward();
@@ -145,8 +153,8 @@ protected:
 	UFUNCTION()
 	void HandleUnitTurnEnd(AUnit* Unit);
 
-	// 서버 전용 검증. 이 플레이어가 해당 유닛을 조종할 수 있는지 확인.
-	bool S_CanCommandUnit(const AUnit* Unit) const;
+	// 이 플레이어가 지금 이 유닛에게 명령할 수 있는지 검증한다. 거부하면 로그를 남기고 요청자에게 Client_CommandRejected를 보낸다
+	bool S_ValidateCommand(const AUnit* Unit);
 
 private:
 	UFUNCTION()

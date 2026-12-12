@@ -5,6 +5,7 @@
 #include "Framework/SPGameState.h"
 #include "Framework/CombatEventComponent.h"
 #include "Framework/SPGameState.h"
+#include "SynchroPost.h"
 
 void UTurnManager::StartCombat(const TArray<AUnit*>& InParticipants)
 {
@@ -55,11 +56,17 @@ void UTurnManager::EndCurrentUnitTurn()
 void UTurnManager::EndCombat(ECombatResult Result)
 {
 	bCombatActive = false;
+	bCombatEndCheckPending = false;
 
+	// 지난 전투의 대기열이 배치·노드 선택 단계까지 복제된 채 남지 않게 비운다.
+	// 이전 스테이지 적은 서브레벨과 함께 파괴되므로 참가자 목록도 들고 있지 않는다
 	if (UTurnStateComponent* TurnState = GetTurnStateComponent())
 	{
 		TurnState->S_SetCurrentUnit(nullptr);
+		TurnState->S_SetPendingQueue({});
 	}
+	Participants.Reset();
+	ActedThisRound.Reset();
 
 	OnCombatEndEvent.Broadcast(Result);
 }
@@ -117,11 +124,12 @@ void UTurnManager::CheckCombatEndCondition()
 
 void UTurnManager::HandleUnitRevived(AUnit* Unit)
 {
-	if (Unit == nullptr || ActedThisRound.Contains(Unit))
+	// 전투 밖의 부활(다음 스테이지 준비 등)은 대기열에 넣지 않는다. 다음 StartCombat이 새로 만든다
+	if (bCombatActive == false || Unit == nullptr || ActedThisRound.Contains(Unit))
 	{
 		return;
 	}
-	
+
 	UTurnStateComponent* TurnState = GetTurnStateComponent();
 	if (TurnState == nullptr)
 	{
@@ -170,7 +178,7 @@ void UTurnManager::BeginRound()
 
 	TArray<TObjectPtr<AUnit>> NewQueue;
 
-	UE_LOG(LogTemp, Warning, TEXT("BeginRound: Participants=%d"), Participants.Num());
+	UE_LOG(LogSP, Log, TEXT("[Turn] 라운드 시작 | 라운드=%d 참가자=%d"), TurnState->GetCurrentRound(), Participants.Num());
 	for (AUnit* Unit : Participants)
 	{
 		if (IsValidParticipant(Unit))

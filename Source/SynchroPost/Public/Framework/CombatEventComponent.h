@@ -44,6 +44,7 @@ public:
 	// 지금 재생 중인 이벤트 번호. 재생 중이 아니면 0
 	int32 GetPresentingSerial() const { return PresentingSerial; }
 
+	// 다음 스테이지의 새 유닛을 이전 그리드에 맞추지 않도록 스테이지 전환에도 수신 이력을 유지한다.
 	bool HasReceivedCombatEvent() const { return LastReceivedSerial > 0; }
 
 	/*

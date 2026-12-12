@@ -91,6 +91,8 @@ void AUnit::BeginPlay()
 
 	StatComponent->OnHealthChangedEvent.AddDynamic(this, &AUnit::HandleHealthChanged);
 
+	// BeginPlay 때 GameState는 항상 있다: 클라 BeginPlay는 GameState 복제가 월드를 시작시킨 뒤에만 돈다
+	// (AActor::PostNetInit → World->HasBegunPlay, AGameStateBase::OnRep_ReplicatedHasBegunPlay → AWorldSettings::NotifyBeginPlay)
 	if (ASPGameState* SPGameState = GetWorld()->GetGameState<ASPGameState>())
 	{
 		if (UTurnStateComponent* TurnState = SPGameState->GetTurnStateComponent())
@@ -132,15 +134,15 @@ void AUnit::TryApplyInitialSync()
 	}
 
 	// 치수와 타일은 따로 복제되므로 갱신 알림만으로 준비 여부를 판단할 수 없다.
-	const FTileGrid& Grid = GridState->GetTileGrid();
-	if (Grid.IsInitialized() == false || Grid.Entries.Num() != Grid.GetGridWidth() * Grid.GetGridHeight())
+	const UGridManager* GridManager = GetWorld()->GetSubsystem<UGridManager>();
+	if (GridManager == nullptr || GridManager->IsGridReady() == false)
 	{
 		GridState->OnTileGridUpdatedEvent.AddUniqueDynamic(this, &AUnit::TryApplyInitialSync);
 		return;
 	}
 
 	GridState->OnTileGridUpdatedEvent.RemoveDynamic(this, &AUnit::TryApplyInitialSync);
-	if (bIsDead || Grid.IsValidCoord(GridPosition))
+	if (bIsDead || GridState->GetTileGrid().IsValidCoord(GridPosition))
 	{
 		const FInstancedStruct InitialState = IStateSyncable::Execute_CaptureSyncState(this);
 		IStateSyncable::Execute_ApplySyncState(this, InitialState);
