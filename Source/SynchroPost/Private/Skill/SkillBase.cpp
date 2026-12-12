@@ -44,6 +44,11 @@ bool USkillBase::IsValidSingleTargetTile(const FIntPoint& Coord, const FSkillExe
 }
 
 
+const USkillDataAsset* USkillBase::GetSkillAsset() const
+{
+	return SkillDataAsset.Get();
+}
+
 void USkillBase::InitializeSkill(USkillDataAsset* InSkillDataAsset)
 {
 	if (InSkillDataAsset == nullptr)
@@ -241,6 +246,10 @@ void USkillBase::NotifySkillEffectPresentationFinished(int32 Serial) const
 void USkillBase::ExecuteSkill_Implementation(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context)
 {
 	CurrentCooldown = GetSkillData().BaseCooldown;
+	if (OwnerComp != nullptr)
+	{
+		OwnerComp->S_RefreshSkillCooldowns();
+	}
 
 	ApplyEffectToTargets(TargetData, Context);
 }

@@ -15,6 +15,8 @@ class UTurnManager;
 class UUnitStatDataAsset;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnSkillCue, FGameplayTag /*CueTag*/);
+DECLARE_MULTICAST_DELEGATE(FOnSkillEntriesChanged);
+DECLARE_MULTICAST_DELEGATE(FOnSkillCooldownsChanged);
 
 
 UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
@@ -25,6 +27,8 @@ class SYNCHROPOST_API USkillComponent : public UActorComponent
 	// ========================================== EVENTS ==========================================
 public:
 	FOnSkillCue OnSkillCueEvent;
+	FOnSkillEntriesChanged OnSkillEntriesChangedEvent;
+	FOnSkillCooldownsChanged OnSkillCooldownsChangedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:
@@ -41,6 +45,7 @@ public:
 	USkillBase* FindSkillByTag(const FGameplayTag& SkillSlotTag) const;
 
 	const TArray<FSkillEntry>& GetSkillEntries() const { return SkillEntries; }
+	int32 GetRemainingCooldownTurns(const FGameplayTag& SkillSlotTag) const;
 
 	// Check if the skill can be executed.
 	bool CanExecuteSkill(const FGameplayTag& SkillSlotTag) const;
@@ -126,6 +131,14 @@ protected:
 
 	void RebuildMaxResources();
 
+private:
+	friend class USkillBase;
+
+	void S_RefreshSkillCooldowns();
+
+	UFUNCTION()
+	void OnRep_SkillCooldowns();
+
 	// ======================================== PROPERTIES ========================================
 protected:
 	UPROPERTY()
@@ -152,4 +165,8 @@ protected:
 
 	UPROPERTY()
 	TObjectPtr<UUnitStatDataAsset> CachedUnitStatData;
+
+private:
+	UPROPERTY(ReplicatedUsing = OnRep_SkillCooldowns)
+	TArray<FSkillCooldown> SkillCooldowns;
 };

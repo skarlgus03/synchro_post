@@ -8,6 +8,7 @@
 
 class UButton;
 class UImage;
+class UTextBlock;
 class UTexture2D;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSkillButtonClicked, FGameplayTag, SkillSlotTag);
@@ -25,6 +26,8 @@ public:
 	// ========================================= FUNCTIONS ========================================
 public:
 	void SetSkillInfo(FGameplayTag InSkillSlotTag, UTexture2D* InSkillIcon);
+	const FGameplayTag& GetSkillSlotTag() const { return SkillSlotTag; }
+	void SetRemainingCooldownTurns(int32 RemainingTurns);
 
 protected:
 	virtual void NativeOnInitialized() override;
@@ -39,6 +42,9 @@ protected:
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UImage> Image_SkillIcon;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> TextBlock_Cooldown;
 
 	FGameplayTag SkillSlotTag;
 };
