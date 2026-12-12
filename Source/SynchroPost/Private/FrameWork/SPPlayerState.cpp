@@ -94,6 +94,24 @@ void ASPPlayerState::S_SetRewardDoneSerial(int32 NewSerial)
 	OnRep_RewardDoneSerial();
 }
 
+void ASPPlayerState::CopyProperties(APlayerState* PlayerState)
+{
+	Super::CopyProperties(PlayerState);
+
+	ASPPlayerState* Target = Cast<ASPPlayerState>(PlayerState);
+	if (Target == nullptr)
+	{
+		return;
+	}
+	// 번호가 같아야 슬롯을 돌려받는다 (ASPGameMode::PostLogin).
+	// 준비·보상·투표는 스테이지 번호로 저장돼 있어 지난 스테이지 값이 따라와도 무해하다.
+	// 보상 완료를 넘기지 않으면 나갔다 들어와 보상을 또 받는다 (결정 0007).
+	Target->PlayerNumber = PlayerNumber;
+	Target->ReadyStageSerial = ReadyStageSerial;
+	Target->RewardDoneSerial = RewardDoneSerial;
+	Target->NodeVote = NodeVote;
+}
+
 void ASPPlayerState::OnRep_ReadyStageSerial()
 {
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))

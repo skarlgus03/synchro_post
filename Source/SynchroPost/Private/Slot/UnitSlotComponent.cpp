@@ -134,7 +134,7 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 		 NewOwner ? *NewOwner->GetPlayerName() : TEXT("없음"));
  }
 
- void UUnitSlotComponent::S_DistributeSlotsEvenly(const TArray<APlayerState*>& Players)
+ void UUnitSlotComponent::S_AssignHomes(TArray<int32> PlayerNumbers)
  {
 	 if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	 {
@@ -143,18 +143,39 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 
 	 EnsureSlotsInitialized();
 
-	 if (Players.Num() == 0)
+	 // 접속 순서가 아니라 번호 순서로 나눈다 → 같은 번호 집합이면 항상 같은 배분
+	 PlayerNumbers.Sort();
+
+	 for (int32 i = 0; i < UnitSlots.Num(); ++i)
 	 {
-		 for (int32 i = 0; i < UnitSlots.Num(); ++i)
+		 if (UnitSlots[i] == nullptr)
 		 {
-			 S_SetSlotOwner(i, nullptr);
+			 continue;
 		 }
+		 const int32 HomeNumber = PlayerNumbers.Num() > 0 ? PlayerNumbers[i % PlayerNumbers.Num()] : INDEX_NONE;
+		 UnitSlots[i]->S_SetHomePlayerNumber(HomeNumber);
+	 }
+ }
+
+ void UUnitSlotComponent::S_SyncOwners(const TMap<int32, APlayerState*>& PlayerStateByNumber, APlayerState* FallbackOwner)
+ {
+	 if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
+	 {
 		 return;
 	 }
 
 	 for (int32 i = 0; i < UnitSlots.Num(); ++i)
 	 {
-		 S_SetSlotOwner(i, Players[i % Players.Num()]);
+		 const UUnitSlot* Slot = UnitSlots[i];
+		 if (Slot == nullptr)
+		 {
+			 continue;
+		 }
+		 APlayerState* const* HomeOwner = PlayerStateByNumber.Find(Slot->GetHomePlayerNumber());
+		 APlayerState* NewOwner = HomeOwner ? *HomeOwner : FallbackOwner;
+		 if (Slot->GetOwnerPlayerState() != NewOwner)
+		 {
+			 S_SetSlotOwner(i, NewOwner);
+		 }
 	 }
  }
-

@@ -52,6 +52,10 @@ public:
 	void S_SetRewardDoneSerial(int32 NewSerial);
 
 protected:
+	// 재접속 복원용. 엔진은 나갈 때 이 PS를 복제해 보관하고(AddInactivePlayer → Duplicate),
+	// 같은 사람이 돌아오면 그 복제본을 되살린다(FindInactivePlayer). 여기서 복사한 값만 살아남는다.
+	virtual void CopyProperties(APlayerState* PlayerState) override;
+
 	UFUNCTION()
 	void OnRep_ReadyStageSerial();
 

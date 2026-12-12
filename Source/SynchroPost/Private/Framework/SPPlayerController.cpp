@@ -292,15 +292,7 @@ void ASPPlayerController::Server_NotifyClientReady_Implementation()
 		return;
 	}
 	bIsReadyForStageData = true;
-
-	if (ASPGameState* SPGameState = GetWorld()->GetGameState<ASPGameState>())
-	{
-		if (UUnitSlotComponent* UnitSlotcomp = SPGameState->GetUnitSlotComponent())
-		{
-			UnitSlotcomp->S_DistributeSlotsEvenly(SPGameState->PlayerArray);
-		}
-	}
-
+	// 슬롯 분배는 접속 처리(ASPGameMode::PostLogin / Logout)에서 한다. 여기서 다시 나누면 재접속 복원이 덮인다
 }
 
 void ASPPlayerController::Tick(float DeltaSeconds)

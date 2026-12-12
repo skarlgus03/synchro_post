@@ -65,6 +65,10 @@ public:
 	FORCEINLINE AUnit* GetCurrentUnit() const { return CurrentUnit; }
 	FORCEINLINE APlayerState* GetOwnerPlayerState() const { return OwnerPlayerState; }
 
+	// 원래 주인의 플레이어 번호. 서버에만 있다. INDEX_NONE = 주인 없음
+	int32 GetHomePlayerNumber() const { return HomePlayerNumber; }
+	void S_SetHomePlayerNumber(int32 NewNumber) { HomePlayerNumber = NewNumber; }
+
 protected:
 	UFUNCTION()
 	void OnRep_EquippedItem();
@@ -107,4 +111,8 @@ protected:
 	// 이 슬롯의 유닛을 조종하는 플레이어
 	UPROPERTY(ReplicatedUsing = OnRep_OwnerPlayerState, BlueprintReadOnly, Category = "Slot|OwnerShip")
 	TObjectPtr<APlayerState> OwnerPlayerState;
+
+	// 재접속하면 PS가 다른 객체로 되살아나므로(AGameMode::FindInactivePlayer) 원래 주인은 포인터가 아니라 번호로 기억한다.
+	// OwnerPlayerState는 지금 조종하는 사람(주인이 없으면 호스트). 복제하지 않는다.
+	int32 HomePlayerNumber = INDEX_NONE;
 };
