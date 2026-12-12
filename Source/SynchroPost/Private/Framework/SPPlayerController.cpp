@@ -254,9 +254,12 @@ void ASPPlayerController::Server_RequestMove_Implementation(AUnit* Unit, const F
 	{
 		return;
 	}
-	if (UGridMoveComponent* MoveComp = Unit->GetGridMoveComponent())
+	UGridMoveComponent* MoveComp = Unit->GetGridMoveComponent();
+	if (MoveComp == nullptr || MoveComp->RequestMove(Destination) == false)
 	{
-		MoveComp->RequestMove(Destination);
+		// 클라는 요청을 보내며 액션 모드를 이미 닫았다. 실행 실패도 알려야 화면이 멈춘 것처럼 보이지 않는다
+		UE_LOG(LogSP, Log, TEXT("[Cmd] 이동 실패 | 유닛=%s 목적지=%s"), *GetNameSafe(Unit), *Destination.ToString());
+		Client_CommandRejected(ECommandBlockReason::MoveRejected);
 	}
 }
 
@@ -266,11 +269,12 @@ void ASPPlayerController::Server_ExecuteSkill_Implementation(AUnit* Unit, const 
 	{
 		return;
 	}
-	if (USkillComponent* SkillComp = Unit->GetSkillComponent())
+	USkillComponent* SkillComp = Unit->GetSkillComponent();
+	if (SkillComp == nullptr || SkillComp->ExecuteSkill(SkillSlotTag, Target) == false)
 	{
-		SkillComp->ExecuteSkill(SkillSlotTag, Target);
+		UE_LOG(LogSP, Log, TEXT("[Cmd] 스킬 실패 | 유닛=%s 스킬=%s"), *GetNameSafe(Unit), *SkillSlotTag.ToString());
+		Client_CommandRejected(ECommandBlockReason::SkillRejected);
 	}
-
 }
 
 void ASPPlayerController::Server_RequestEndTurn_Implementation()
