@@ -36,6 +36,13 @@ class SYNCHROPOST_API UGridManager : public UWorldSubsystem
 
 	// ========================================= FUNCTIONS ========================================
 public:
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
+
+	// 이 기기의 그리드가 다 도착했나 (치수 + 모든 칸). 클라는 치수와 칸이 따로 와서 BeginPlay 때 아직일 수 있다.
+	// 아니면 UGridStateComponent::OnTileGridUpdatedEvent를 구독하고 콜백에서 다시 확인한다 (알림은 "바뀌었다"는 뜻일 뿐)
+	bool IsGridReady() const;
+
 	// 스테이지 시작시, 호출
 	UFUNCTION(BlueprintCallable, Category = "Grid")
 	void LoadGrid(UTileMapDataAsset* StageData);
@@ -132,6 +139,10 @@ public:
 	TArray<FIntPoint> GetObstacleTiles() const;
 
 private:
+	// 스테이지 서브레벨이 빠질 때 그 레벨의 트리거를 지운다. 등록은 트리거 BP의 BeginPlay가 하고 해제하는 곳이 없다.
+	// LoadGrid에서 비우면 안 된다: 새 스테이지 트리거가 LoadGrid보다 먼저 등록된다 (레벨 표시 → AssembleCommon → AssembleCombat)
+	void HandlePreLevelRemovedFromWorld(ULevel* Level, UWorld* World);
+
 	FTileGrid* GetTileGrid() const;
 	class UGridStateComponent* GetGridStateComponent() const;
 
@@ -139,4 +150,7 @@ private:
 protected:
 	UPROPERTY()
 	TMap<FIntPoint, FTileTriggerList> TriggerListByCoord;
+
+private:
+	FDelegateHandle PreLevelRemovedHandle;
 };

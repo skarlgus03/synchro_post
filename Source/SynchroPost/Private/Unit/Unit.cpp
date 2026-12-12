@@ -90,6 +90,8 @@ void AUnit::BeginPlay()
 
 	StatComponent->OnHealthChangedEvent.AddDynamic(this, &AUnit::HandleHealthChanged);
 
+	// BeginPlay 때 GameState는 항상 있다: 클라 BeginPlay는 GameState 복제가 월드를 시작시킨 뒤에만 돈다
+	// (AActor::PostNetInit → World->HasBegunPlay, AGameStateBase::OnRep_ReplicatedHasBegunPlay → AWorldSettings::NotifyBeginPlay)
 	if (ASPGameState* SPGameState = GetWorld()->GetGameState<ASPGameState>())
 	{
 		if (UTurnStateComponent* TurnState = SPGameState->GetTurnStateComponent())

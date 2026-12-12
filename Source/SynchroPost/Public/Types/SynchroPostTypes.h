@@ -237,4 +237,7 @@ enum class ECommandBlockReason : uint8
 	NotThisUnitsTurn UMETA(DisplayName = "이 유닛의 턴이 아님"),
 	Presenting       UMETA(DisplayName = "연출 중"), // 로컬 UI 전용. 서버 판정에 넣지 말 것
 	NotInCombat		 UMETA(DisplayName = "전투 중이 아님"),
+	// 아래 둘은 서버가 공통 검증 뒤 실행에서 실패했을 때만 쓴다. 클라 UI 판정에는 나오지 않는다
+	MoveRejected     UMETA(DisplayName = "이동 실패"),
+	SkillRejected    UMETA(DisplayName = "스킬 실패"),
 };
