@@ -94,6 +94,25 @@ void ASPPlayerState::S_SetRewardDoneSerial(int32 NewSerial)
 	OnRep_RewardDoneSerial();
 }
 
+void ASPPlayerState::CopyProperties(APlayerState* PlayerState)
+{
+	Super::CopyProperties(PlayerState);
+
+	ASPPlayerState* CopyTargetPlayerState = Cast<ASPPlayerState>(PlayerState);
+	if (CopyTargetPlayerState == nullptr)
+	{
+		return;
+	}
+	// 번호가 같아야 슬롯을 돌려받는다 (ASPGameMode::PostLogin).
+	// 보상·투표는 스테이지 번호로 저장돼 있어 지난 스테이지 값이 따라와도 무해하다.
+	// 보상 완료를 넘기지 않으면 나갔다 들어와 보상을 또 받는다 (결정 0007).
+	// 준비(ReadyStageSerial)는 넘기지 않는다: "이 접속에서 레벨·유닛을 다 받았다"는 뜻인데 서버는 값만 보고
+	// 전원 준비를 판정한다 (RunProgressComponent::AreAllPlayersReady). 복원하면 다시 로딩하는 중에 전투가 시작된다.
+	CopyTargetPlayerState->PlayerNumber = PlayerNumber;
+	CopyTargetPlayerState->RewardDoneSerial = RewardDoneSerial;
+	CopyTargetPlayerState->NodeVote = NodeVote;
+}
+
 void ASPPlayerState::OnRep_ReadyStageSerial()
 {
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))

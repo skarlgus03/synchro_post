@@ -113,6 +113,9 @@ void AStageGameMode::SpawnPartyForRun()
 		}
 		++SlotIndex;
 	}
+
+	// 슬롯은 유닛이 있는 것만 나눈다 → 유닛을 넣은 뒤 다시 나눈다 (호스트 접속 때는 아직 유닛이 없었다)
+	S_RedistributeSlots();
 }
 
 void AStageGameMode::AssembleCommon(const UStageDataAsset* StageData, ULevel* StageLevel)
