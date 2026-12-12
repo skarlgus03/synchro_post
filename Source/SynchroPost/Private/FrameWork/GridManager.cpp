@@ -7,6 +7,8 @@
 #include "Grid/GridStateComponent.h"
 #include "SynchroPost.h"
 #include "HAL/IConsoleManager.h"
+#include "Engine/World.h"
+#include "Engine/Level.h"
 
 // 테스트용: 칸 효과 붙이기/떼기. 서버(리슨 서버) 창에서 실행해야 복제된다
 static void TileEffectCommand(const TArray<FString>& Args, UWorld* World, bool bAdd)
@@ -58,6 +60,57 @@ static FAutoConsoleCommandWithWorldAndArgs GTileEffectRemove(
             TileEffectCommand(Args, World, false);
         }));
 
+
+void UGridManager::Initialize(FSubsystemCollectionBase& Collection)
+{
+    Super::Initialize(Collection);
+
+    // 레벨이 빠지기 시작할 때 불린다 (UWorld::RemoveFromWorld의 BeginRemoval). 액터 EndPlay보다 앞이다
+    PreLevelRemovedHandle = FWorldDelegates::PreLevelRemovedFromWorld.AddUObject(this, &UGridManager::HandlePreLevelRemovedFromWorld);
+}
+
+void UGridManager::Deinitialize()
+{
+    FWorldDelegates::PreLevelRemovedFromWorld.Remove(PreLevelRemovedHandle);
+    PreLevelRemovedHandle.Reset();
+    TriggerListByCoord.Reset();
+
+    Super::Deinitialize();
+}
+
+bool UGridManager::IsGridReady() const
+{
+    const FTileGrid* Grid = GetTileGrid();
+    return Grid && Grid->IsComplete();
+}
+
+void UGridManager::HandlePreLevelRemovedFromWorld(ULevel* Level, UWorld* World)
+{
+    if (World != GetWorld())
+    {
+        return;
+    }
+
+    // Level이 nullptr이면 월드의 모든 레벨이 빠진다 (UEngine 쪽 월드 정리)
+    int32 RemovedCount = 0;
+    for (auto It = TriggerListByCoord.CreateIterator(); It; ++It)
+    {
+        RemovedCount += It.Value().Triggers.RemoveAll([Level](const TScriptInterface<ITileTrigger>& Trigger)
+            {
+                const UObject* TriggerObject = Trigger.GetObject();
+                return Level == nullptr || IsValid(TriggerObject) == false || TriggerObject->GetTypedOuter<ULevel>() == Level;
+            });
+        if (It.Value().Triggers.Num() == 0)
+        {
+            It.RemoveCurrent();
+        }
+    }
+
+    if (RemovedCount > 0)
+    {
+        UE_LOG(LogSP, Log, TEXT("[Grid] 빠지는 레벨의 트리거 정리 | 레벨=%s 개수=%d"), *GetNameSafe(Level), RemovedCount);
+    }
+}
 
 void UGridManager::LoadGrid(UTileMapDataAsset* StageData)
 {
@@ -244,7 +297,8 @@ TArray<FMoveStep> UGridManager::MoveUnitAlongPath(AUnit* Unit, const TArray<FInt
 
             for (TScriptInterface<ITileTrigger>& Trigger : TriggersHere)
             {
-                if (Trigger.GetObject() == nullptr)
+                // 파괴 대기 중인 트리거는 nullptr이 아니다 (레벨이 빠지는 도중 등)
+                if (IsValid(Trigger.GetObject()) == false)
                 {
                     continue;
                 }

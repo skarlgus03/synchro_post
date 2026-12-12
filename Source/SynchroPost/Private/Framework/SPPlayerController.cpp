@@ -51,6 +51,7 @@ void ASPPlayerController::BeginPlay()
 				GridVisualizer->PopulateFromGrid();
 			}
 		}
+		// BeginPlay 때 GameState는 항상 있다 (AUnit::BeginPlay 주석과 같은 엔진 근거). 재구독은 필요 없다
 		if (ASPGameState* SPGameState = GetWorld()->GetGameState<ASPGameState>())
 		{
 			if (UTurnStateComponent* TurnState = SPGameState->GetTurnStateComponent())
@@ -249,7 +250,7 @@ ECommandBlockReason ASPPlayerController::GetPanelBlockReason() const
 
 void ASPPlayerController::Server_RequestMove_Implementation(AUnit* Unit, const FIntPoint& Destination)
 {
-	if (S_CanCommandUnit(Unit) == false)
+	if (S_ValidateCommand(Unit) == false)
 	{
 		return;
 	}
@@ -261,7 +262,7 @@ void ASPPlayerController::Server_RequestMove_Implementation(AUnit* Unit, const F
 
 void ASPPlayerController::Server_ExecuteSkill_Implementation(AUnit* Unit, const FGameplayTag& SkillSlotTag, const FSkillTargetData& Target)
 {
-	if (S_CanCommandUnit(Unit) == false)
+	if (S_ValidateCommand(Unit) == false)
 	{
 		return;
 	}
@@ -274,7 +275,7 @@ void ASPPlayerController::Server_ExecuteSkill_Implementation(AUnit* Unit, const 
 
 void ASPPlayerController::Server_RequestEndTurn_Implementation()
 {
-	if (S_CanCommandUnit(GetActingUnit()) == false) 
+	if (S_ValidateCommand(GetActingUnit()) == false) 
 	{
 		return;
 	}
@@ -439,7 +440,7 @@ void ASPPlayerController::HandleUnitTurnEnd(AUnit* Unit)
 	ExitActionMode();
 }
 
-bool ASPPlayerController::S_CanCommandUnit(const AUnit* Unit) const
+bool ASPPlayerController::S_ValidateCommand(const AUnit* Unit)
 {
 	const ECommandBlockReason Reason = GetCommandBlockReason(Unit);
 	if (Reason != ECommandBlockReason::None)
@@ -449,6 +450,7 @@ bool ASPPlayerController::S_CanCommandUnit(const AUnit* Unit) const
 			PlayerState ? PlayerState->GetPlayerId() : -1,
 			(Unit && Unit->GetControllingPlayerState()) ? Unit->GetControllingPlayerState()->GetPlayerId() : -1,
 			*GetNameSafe(Unit));
+		Client_CommandRejected(Reason);
 		return false;
 	}
 	return true;
@@ -498,6 +500,14 @@ void ASPPlayerController::Server_VoteNode_Implementation(int32 StageSerial, int3
 	{
 		RunProgress->S_RequestVote(this, StageSerial, NodeIndex);
 	}
+}
+
+void ASPPlayerController::Client_CommandRejected_Implementation(ECommandBlockReason Reason)
+{
+	UE_LOG(LogSP, Warning, TEXT("[Cmd] 서버가 명령을 거부함 - %s (%s)"),
+		*UEnum::GetValueAsString(Reason), HasAuthority() ? TEXT("Server") : TEXT("Client"));
+
+	OnCommandRejectedEvent.Broadcast(Reason);
 }
 
 void ASPPlayerController::SPFinishReward()

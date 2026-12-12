@@ -80,8 +80,15 @@ private:
 	float GridTileSize = 150.0f;
 	FVector GridOrigin = FVector::ZeroVector; // 타일 (0,0)의 중심 위치
 
+	// 칸 번호(Y*W+X) → Entries 위치. 클라는 Entries 순서가 서버와 다를 수 있어서 이 표로 찾는다.
+	// FastArray는 클라 배열 순서를 보장하지 않는다: 새 항목은 끝에 붙이고 지운 자리는 RemoveAtSwap으로 채운다
+	// (FastArraySerializer.h 상단 주석, 읽기 경로의 AddDefaulted_GetRef·RemoveAtSwap).
+	// 그리드를 다시 만들면(스테이지 전환) 클라 배열이 역순이 된다. 복제하지 않는 캐시다.
+	mutable TArray<int32> EntryIndexByTileIndex;
+	mutable bool bEntryIndexDirty = true;
+
 public:
-	
+
 	// 치수 주입
 	void SetDimensions(int32 InWidth, int32 InHeight, float InTileSize, FVector InGridOrigin)
 	{
@@ -89,6 +96,13 @@ public:
 		GridHeight = InHeight;
 		GridTileSize = InTileSize;
 		GridOrigin = InGridOrigin;
+		bEntryIndexDirty = true;
+	}
+
+	// 치수가 왔고 칸이 전부 도착했나. 클라는 치수와 Entries가 따로 도착한다
+	bool IsComplete() const
+	{
+		return IsInitialized() && Entries.Num() == GridWidth * GridHeight;
 	}
 
 	FVector CoordToWorld(const FIntPoint& Coord) const
@@ -111,6 +125,13 @@ public:
 	{
 		return FFastArraySerializer::FastArrayDeltaSerialize<FTile>(Entries, DeltaParms, *this);
 	}
+
+	// 받는 쪽에서 추가·삭제 정리가 끝난 뒤 불린다 (FastArrayDeltaSerialize의 PostReceiveCleanup 다음, Iris도 같음).
+	// 컴포넌트의 OnRep보다 먼저라 OnRep 구독자가 Find를 불러도 표가 맞다
+	void PostReplicatedReceive(const FFastArraySerializer::FPostReplicatedReceiveParameters& Parameters)
+	{
+		bEntryIndexDirty = true;
+	}
 	
 	// 좌표가 올바른 지 확인하는 함수. 그리드의 범위를 벗어나면 false를 반환한다.
 	bool IsValidCoord(const FIntPoint& Coord) const
@@ -128,20 +149,41 @@ public:
 
 	FTile* Find(const FIntPoint& Coord)
 	{
-		if (IsValidCoord(Coord) == false)
-		{
-			return nullptr;
-		}
-		return &Entries[CoordToIndex(Coord)];
+		const int32 EntryIndex = FindEntryIndex(Coord);
+		return EntryIndex != INDEX_NONE ? &Entries[EntryIndex] : nullptr;
 	}
-	
+
 	const FTile* Find(const FIntPoint& Coord) const
+	{
+		const int32 EntryIndex = FindEntryIndex(Coord);
+		return EntryIndex != INDEX_NONE ? &Entries[EntryIndex] : nullptr;
+	}
+
+	// 좌표의 칸이 Entries 몇 번째에 있나. 아직 도착하지 않았으면 INDEX_NONE
+	int32 FindEntryIndex(const FIntPoint& Coord) const
 	{
 		if (IsValidCoord(Coord) == false)
 		{
-			return nullptr;
+			return INDEX_NONE;
 		}
-		return &Entries[CoordToIndex(Coord)];
+
+		// 서버와 빈 배열에 한 번에 받은 클라는 순서가 그대로라 바로 맞는다
+		const int32 TileIndex = CoordToIndex(Coord);
+		if (Entries.IsValidIndex(TileIndex) && Entries[TileIndex].Coordinate == Coord)
+		{
+			return TileIndex;
+		}
+
+		if (bEntryIndexDirty)
+		{
+			RebuildEntryIndex();
+		}
+		const int32 EntryIndex = EntryIndexByTileIndex.IsValidIndex(TileIndex) ? EntryIndexByTileIndex[TileIndex] : INDEX_NONE;
+		if (Entries.IsValidIndex(EntryIndex) && Entries[EntryIndex].Coordinate == Coord)
+		{
+			return EntryIndex;
+		}
+		return INDEX_NONE;
 	}
 
 	// 그리드를 초기화한다. 모든 타일을 Normal타일로 초기화한다.
@@ -167,6 +209,7 @@ public:
 		}
 
 		MarkArrayDirty();
+		bEntryIndexDirty = true;
 	}
 
 	// 좌표에 액터(유닛 또는 장애물)를 점유시킨다.
@@ -250,6 +293,21 @@ public:
 	int32 GetGridHeight() const { return GridHeight; }
 	float GetGridTileSize() const { return GridTileSize; }
 	const FVector& GetGridOrigin() const { return GridOrigin; }
+
+private:
+	void RebuildEntryIndex() const
+	{
+		EntryIndexByTileIndex.Init(INDEX_NONE, FMath::Max(GridWidth * GridHeight, 0));
+		for (int32 EntryIndex = 0; EntryIndex < Entries.Num(); ++EntryIndex)
+		{
+			const FIntPoint& Coord = Entries[EntryIndex].Coordinate;
+			if (IsValidCoord(Coord))
+			{
+				EntryIndexByTileIndex[CoordToIndex(Coord)] = EntryIndex;
+			}
+		}
+		bEntryIndexDirty = false;
+	}
 };
 
 template<>
