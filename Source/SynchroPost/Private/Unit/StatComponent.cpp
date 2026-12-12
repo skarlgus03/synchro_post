@@ -230,11 +230,13 @@ void UStatComponent::RefreshAllStats()
 		Pair.Value.UpdateFinalValue();
 	}
 
-	const int32 NewMaxHealth = GetStat(SPTags::Stat::Combat::Primary::MaxHealth);
-
-	const int32 HealthDelta = NewMaxHealth - OldMaxHealth;
-
-	CurrentHealth = FMath::Clamp(CurrentHealth + HealthDelta, 0, NewMaxHealth);
+	// 클라에서 최대 체력 차이를 더하면 재접속이나 장비 복제 때 이미 받은 현재 체력을 덮어쓴다.
+	if (GetOwner() != nullptr && GetOwner()->HasAuthority())
+	{
+		const int32 NewMaxHealth = GetStat(SPTags::Stat::Combat::Primary::MaxHealth);
+		const int32 HealthDelta = NewMaxHealth - OldMaxHealth;
+		CurrentHealth = FMath::Clamp(CurrentHealth + HealthDelta, 0, NewMaxHealth);
+	}
 }
 
 
