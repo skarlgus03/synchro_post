@@ -6,6 +6,19 @@
 #include "Slot/UnitSlotComponent.h"
 #include "SynchroPost.h"
 
+namespace SPGameModePrivate
+{
+	// 유효하고 번호를 받은 플레이어면 그 번호를 넣는다 (중복 없이)
+	void AddPlayerNumberOf(const APlayerState* PlayerState, TArray<int32>& OutPlayerNumbers)
+	{
+		const ASPPlayerState* SPPlayerState = Cast<ASPPlayerState>(PlayerState);
+		if (IsValid(SPPlayerState) && SPPlayerState->GetPlayerNumber() != INDEX_NONE)
+		{
+			OutPlayerNumbers.AddUnique(SPPlayerState->GetPlayerNumber());
+		}
+	}
+}
+
 
 
 ASPGameMode::ASPGameMode()
@@ -36,17 +49,16 @@ void ASPGameMode::PostLogin(APlayerController* NewPlayer)
 		return;
 	}
 
+	// 재접속은 원래 슬롯만 돌려받는다. 다시 나누지 않는다 (원래 슬롯이 없으면 빈손 → 호스트가 나눠 준다)
 	if (bIsReconnect)
 	{
 		UE_LOG(LogSP, Log, TEXT("[Slot] 재접속 복원 | 번호=%d 이름=%s"), NewPlayerState->GetPlayerNumber(), *NewPlayerState->GetPlayerName());
+		SyncSlotOwners();
+		return;
 	}
-	else
-	{
-		// 새 사람만 배분을 바꾼다. 재접속을 기다리는 사람의 번호도 넣어서, 그 사람이 돌아올 슬롯을 남긴다
-		UE_LOG(LogSP, Log, TEXT("[Slot] 새 플레이어 → 슬롯 재분배 | 번호=%d 이름=%s"), NewPlayerState->GetPlayerNumber(), *NewPlayerState->GetPlayerName());
-		UnitSlotComponent->S_AssignHomePlayerNumbers(GetKnownPlayerNumbers());
-	}
-	SyncSlotOwners();
+
+	UE_LOG(LogSP, Log, TEXT("[Slot] 새 플레이어 → 슬롯 재분배 | 번호=%d 이름=%s"), NewPlayerState->GetPlayerNumber(), *NewPlayerState->GetPlayerName());
+	S_RedistributeSlots();
 }
 
 void ASPGameMode::Logout(AController* Exiting)
@@ -81,31 +93,40 @@ void ASPGameMode::AssignPlayerNumber(ASPPlayerState* NewPlayerState) const
 	NewPlayerState->S_SetPlayerNumber(Number);
 }
 
-TArray<int32> ASPGameMode::GetKnownPlayerNumbers() const
+void ASPGameMode::S_RedistributeSlots() const
 {
-	TArray<int32> KnownPlayerNumbers;
+	UUnitSlotComponent* UnitSlotComponent = UUnitSlotComponent::Get(this);
+	if (UnitSlotComponent == nullptr)
+	{
+		return;
+	}
+	// 나가 있는 사람도 몫을 가진 것으로 친다 → 돌아오면 원래 슬롯을 그대로 돌려받는다.
+	// 남는 유닛이 없어 빈손인 사람은 호스트가 나눠 준다 (런과 모든 캐릭터는 호스트 소유)
+	UnitSlotComponent->S_RebalanceHomePlayerNumbers(GetKnownPlayerNumbers());
+	SyncSlotOwners();
+}
+
+TArray<int32> ASPGameMode::GetConnectedPlayerNumbers() const
+{
+	TArray<int32> ConnectedPlayerNumbers;
 	if (GameState == nullptr)
 	{
-		return KnownPlayerNumbers;
+		return ConnectedPlayerNumbers;
 	}
-
-	auto AddPlayerNumberOf = [&KnownPlayerNumbers](const APlayerState* PlayerState)
-	{
-		const ASPPlayerState* SPPlayerState = Cast<ASPPlayerState>(PlayerState);
-		if (IsValid(SPPlayerState) && SPPlayerState->GetPlayerNumber() != INDEX_NONE)
-		{
-			KnownPlayerNumbers.AddUnique(SPPlayerState->GetPlayerNumber());
-		}
-	};
-
 	for (const APlayerState* PlayerState : GameState->PlayerArray)
 	{
-		AddPlayerNumberOf(PlayerState);
+		SPGameModePrivate::AddPlayerNumberOf(PlayerState, ConnectedPlayerNumbers);
 	}
+	return ConnectedPlayerNumbers;
+}
+
+TArray<int32> ASPGameMode::GetKnownPlayerNumbers() const
+{
+	TArray<int32> KnownPlayerNumbers = GetConnectedPlayerNumbers();
 	// 보관 수명(InactivePlayerStateLifeSpan)이 지나면 엔진이 지우므로 그때부터는 빠진다
 	for (const APlayerState* PlayerState : InactivePlayerArray)
 	{
-		AddPlayerNumberOf(PlayerState);
+		SPGameModePrivate::AddPlayerNumberOf(PlayerState, KnownPlayerNumbers);
 	}
 	return KnownPlayerNumbers;
 }

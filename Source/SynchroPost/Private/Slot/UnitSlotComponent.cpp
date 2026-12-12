@@ -134,7 +134,7 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 		 NewOwner ? *NewOwner->GetPlayerName() : TEXT("없음"));
  }
 
- void UUnitSlotComponent::S_AssignHomePlayerNumbers(TArray<int32> PlayerNumbers)
+ void UUnitSlotComponent::S_RebalanceHomePlayerNumbers(const TArray<int32>& PlayerNumbers)
  {
 	 if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	 {
@@ -143,17 +143,97 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 
 	 EnsureSlotsInitialized();
 
-	 // 접속 순서가 아니라 번호 순서로 나눈다 → 같은 번호 집합이면 항상 같은 배분
-	 PlayerNumbers.Sort();
+	 // 번호 순서로 돈다 → 같은 상태면 항상 같은 결과, 동점은 번호가 작은 사람
+	 TArray<int32> SortedPlayerNumbers = PlayerNumbers;
+	 SortedPlayerNumbers.Sort();
 
-	 for (int32 i = 0; i < UnitSlots.Num(); ++i)
+	 TMap<int32, TArray<UUnitSlot*>> HomeSlotsByPlayerNumber;
+	 for (const int32 PlayerNumber : SortedPlayerNumbers)
 	 {
-		 if (UnitSlots[i] == nullptr)
+		 HomeSlotsByPlayerNumber.Add(PlayerNumber);
+	 }
+
+	 // 1) 주인 번호가 목록에 있으면 유지, 아니면 새 주인을 찾을 슬롯
+	 TArray<UUnitSlot*> SlotsWithoutListedHome;
+	 for (UUnitSlot* Slot : UnitSlots)
+	 {
+		 if (Slot == nullptr)
 		 {
 			 continue;
 		 }
-		 const int32 HomePlayerNumber = PlayerNumbers.Num() > 0 ? PlayerNumbers[i % PlayerNumbers.Num()] : INDEX_NONE;
-		 UnitSlots[i]->S_SetHomePlayerNumber(HomePlayerNumber);
+		 if (Slot->GetCurrentUnit() == nullptr)
+		 {
+			 Slot->S_SetHomePlayerNumber(INDEX_NONE);	// 빈 슬롯까지 나누면 유닛 없는 슬롯만 받는 사람이 생긴다
+			 continue;
+		 }
+		 if (TArray<UUnitSlot*>* HomeSlots = HomeSlotsByPlayerNumber.Find(Slot->GetHomePlayerNumber()))
+		 {
+			 HomeSlots->Add(Slot);
+		 }
+		 else
+		 {
+			 SlotsWithoutListedHome.Add(Slot);
+		 }
+	 }
+
+	 if (SortedPlayerNumbers.Num() == 0)
+	 {
+		 for (UUnitSlot* Slot : SlotsWithoutListedHome)
+		 {
+			 Slot->S_SetHomePlayerNumber(INDEX_NONE);
+		 }
+		 return;
+	 }
+
+	 auto FindPlayerNumberWithFewestSlots = [&]()
+	 {
+		 int32 FewestPlayerNumber = SortedPlayerNumbers[0];
+		 for (const int32 PlayerNumber : SortedPlayerNumbers)
+		 {
+			 if (HomeSlotsByPlayerNumber[PlayerNumber].Num() < HomeSlotsByPlayerNumber[FewestPlayerNumber].Num())
+			 {
+				 FewestPlayerNumber = PlayerNumber;
+			 }
+		 }
+		 return FewestPlayerNumber;
+	 };
+	 auto FindPlayerNumberWithMostSlots = [&]()
+	 {
+		 int32 MostPlayerNumber = SortedPlayerNumbers[0];
+		 for (const int32 PlayerNumber : SortedPlayerNumbers)
+		 {
+			 if (HomeSlotsByPlayerNumber[PlayerNumber].Num() > HomeSlotsByPlayerNumber[MostPlayerNumber].Num())
+			 {
+				 MostPlayerNumber = PlayerNumber;
+			 }
+		 }
+		 return MostPlayerNumber;
+	 };
+
+	 // 2) 주인이 없거나 목록에 없는(재접속 대기가 끝난) 슬롯 → 가장 적게 가진 사람
+	 for (UUnitSlot* Slot : SlotsWithoutListedHome)
+	 {
+		 HomeSlotsByPlayerNumber[FindPlayerNumberWithFewestSlots()].Add(Slot);
+	 }
+
+	 // 3) 차이가 2 이상이면 많이 가진 사람의 마지막 슬롯을 적게 가진 사람에게 (새로 들어온 사람도 몫을 받는다)
+	 while (true)
+	 {
+		 const int32 MostPlayerNumber = FindPlayerNumberWithMostSlots();
+		 const int32 FewestPlayerNumber = FindPlayerNumberWithFewestSlots();
+		 if (HomeSlotsByPlayerNumber[MostPlayerNumber].Num() - HomeSlotsByPlayerNumber[FewestPlayerNumber].Num() <= 1)
+		 {
+			 break;
+		 }
+		 HomeSlotsByPlayerNumber[FewestPlayerNumber].Add(HomeSlotsByPlayerNumber[MostPlayerNumber].Pop());
+	 }
+
+	 for (const TPair<int32, TArray<UUnitSlot*>>& Pair : HomeSlotsByPlayerNumber)
+	 {
+		 for (UUnitSlot* Slot : Pair.Value)
+		 {
+			 Slot->S_SetHomePlayerNumber(Pair.Key);
+		 }
 	 }
  }
 
