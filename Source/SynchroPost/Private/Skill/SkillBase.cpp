@@ -246,10 +246,6 @@ void USkillBase::NotifySkillEffectPresentationFinished(int32 Serial) const
 void USkillBase::ExecuteSkill_Implementation(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context)
 {
 	CurrentCooldown = GetSkillData().BaseCooldown;
-	if (OwnerComp != nullptr)
-	{
-		OwnerComp->S_RefreshSkillCooldowns();
-	}
 
 	ApplyEffectToTargets(TargetData, Context);
 }

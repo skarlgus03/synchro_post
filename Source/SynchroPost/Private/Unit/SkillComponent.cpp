@@ -211,6 +211,7 @@ bool USkillComponent::ExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkil
 		ConsumeResource(Cost.ResourceTag, Cost.Value);
 	}
 	Skill->ExecuteSkill(Target, Context);
+	S_RefreshSkillCooldowns();
 
 	return true;
 }

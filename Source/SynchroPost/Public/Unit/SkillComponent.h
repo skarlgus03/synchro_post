@@ -47,7 +47,7 @@ public:
 	const TArray<FSkillEntry>& GetSkillEntries() const { return SkillEntries; }
 	int32 GetRemainingCooldownTurns(const FGameplayTag& SkillSlotTag) const;
 
-	// Check if the skill can be executed.
+	// 서버의 스킬 인스턴스로 판정한다. 클라이언트 UI는 GetRemainingCooldownTurns로 복제된 쿨다운을 읽는다.
 	bool CanExecuteSkill(const FGameplayTag& SkillSlotTag) const;
 	bool CanExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkillExecutionContext& Context) const;
 
@@ -132,8 +132,6 @@ protected:
 	void RebuildMaxResources();
 
 private:
-	friend class USkillBase;
-
 	void S_RefreshSkillCooldowns();
 
 	UFUNCTION()
