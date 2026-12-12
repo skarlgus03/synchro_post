@@ -196,6 +196,7 @@ public:
 protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
 	// 부착물 컴포넌트들을 재구성한다. (DA 변경 시 호출)
@@ -203,6 +204,9 @@ private:
 
 	// 체력바를 갱신한다. (DA 변경 시 호출)
 	void RefreshHealthBar();
+
+	UFUNCTION()
+	void TryApplyInitialSync();
 
 	UFUNCTION()
 	void OnRep_Placement();

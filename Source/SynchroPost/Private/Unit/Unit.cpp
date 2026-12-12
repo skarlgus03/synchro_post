@@ -9,6 +9,7 @@
 #include "Framework/SPGameState.h"
 #include "Framework/TurnManager.h"
 #include "Framework/GridManager.h"
+#include "Grid/GridStateComponent.h"
 #include "Types/SPCombatEventStructure.h"
 #include "Unit/UnitPresentationBase.h"
 #include "Net/UnrealNetwork.h"
@@ -98,8 +99,53 @@ void AUnit::BeginPlay()
 			TurnState->OnUnitTurnEndEvent.AddDynamic(this, &AUnit::HandleTurnEnd);
 		}
 	}
+
+	if (HasAuthority() == false)
+	{
+		TryApplyInitialSync();
+	}
 }
 
+void AUnit::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UGridStateComponent* GridState = UGridStateComponent::Get(this))
+	{
+		GridState->OnTileGridUpdatedEvent.RemoveDynamic(this, &AUnit::TryApplyInitialSync);
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void AUnit::TryApplyInitialSync()
+{
+	UGridStateComponent* GridState = UGridStateComponent::Get(this);
+	if (GridState == nullptr)
+	{
+		return;
+	}
+
+	// 그리드를 기다리는 동안에도 첫 이벤트가 오면 그때부터는 연출 큐가 화면을 맡는다.
+	const UCombatEventComponent* Events = GetCombatEventComponent();
+	if (Events == nullptr || Events->HasReceivedCombatEvent())
+	{
+		GridState->OnTileGridUpdatedEvent.RemoveDynamic(this, &AUnit::TryApplyInitialSync);
+		return;
+	}
+
+	// 치수와 타일은 따로 복제되므로 갱신 알림만으로 준비 여부를 판단할 수 없다.
+	const FTileGrid& Grid = GridState->GetTileGrid();
+	if (Grid.IsInitialized() == false || Grid.Entries.Num() != Grid.GetGridWidth() * Grid.GetGridHeight())
+	{
+		GridState->OnTileGridUpdatedEvent.AddUniqueDynamic(this, &AUnit::TryApplyInitialSync);
+		return;
+	}
+
+	GridState->OnTileGridUpdatedEvent.RemoveDynamic(this, &AUnit::TryApplyInitialSync);
+	if (bIsDead || Grid.IsValidCoord(GridPosition))
+	{
+		const FInstancedStruct InitialState = IStateSyncable::Execute_CaptureSyncState(this);
+		IStateSyncable::Execute_ApplySyncState(this, InitialState);
+	}
+}
 
 // Called every frame
 void AUnit::Tick(float DeltaTime)

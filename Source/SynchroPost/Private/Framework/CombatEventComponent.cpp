@@ -61,6 +61,13 @@ void UCombatEventComponent::PushEvent(const FCombatEvent& NewEvent)
 
 void UCombatEventComponent::MulticastPresentCombatEvent_Implementation(const FCombatEvent& Event)
 {
+	// 늦은 참가자는 중간 번호부터 받으므로 첫 수신 이전 구간은 누락으로 보지 않는다.
+	if (HasReceivedCombatEvent() && Event.Serial - LastReceivedSerial > 1)
+	{
+		UE_LOG(LogSP, Warning, TEXT("[Q] #%d~#%d 누락"), LastReceivedSerial + 1, Event.Serial - 1);
+	}
+	LastReceivedSerial = FMath::Max(LastReceivedSerial, Event.Serial);
+
 	LocalPresentationQueue.Add(Event);
 
 	if (bIsProcessing == false)

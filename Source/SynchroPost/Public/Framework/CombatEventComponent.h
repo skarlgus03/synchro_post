@@ -44,6 +44,8 @@ public:
 	// 지금 재생 중인 이벤트 번호. 재생 중이 아니면 0
 	int32 GetPresentingSerial() const { return PresentingSerial; }
 
+	bool HasReceivedCombatEvent() const { return LastReceivedSerial > 0; }
+
 	/*
 	* 주 행동을 감싸고, 이 사이에 발생한 여파는 보류되었다가 
 	* 주 행동이 만든 이벤트가 전부 큐에 들어간 뒤에 흘려보내진다.
@@ -143,6 +145,9 @@ protected:
 
 	// 서버 전용. 마지막으로 매긴 이벤트 번호
 	int32 LastPushedSerial = 0;
+
+	// 큐가 비어도 첫 수신 이후에는 복제값으로 초기 보정을 하지 않는다.
+	int32 LastReceivedSerial = 0;
 
 	// 이 기기에서 지금 재생 중인 이벤트 번호 (복제 안 함). 재생 중이 아니면 0
 	int32 PresentingSerial = 0;
