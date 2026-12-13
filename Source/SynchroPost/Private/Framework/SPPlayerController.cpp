@@ -289,6 +289,14 @@ void ASPPlayerController::Server_RequestEndTurn_Implementation()
 	}
 }
 
+void ASPPlayerController::Server_ReportPresentationComplete_Implementation(int32 StageSerial, int32 WaitId, int32 EventSerial)
+{
+	if (UCombatEventComponent* Events = UCombatEventComponent::Get(this))
+	{
+		Events->S_ReportPresentationComplete(GetPlayerState<APlayerState>(), StageSerial, WaitId, EventSerial);
+	}
+}
+
 void ASPPlayerController::Server_NotifyClientReady_Implementation()
 {
 	UE_LOG(LogTemp, Warning, TEXT("Server_NotifyClientReady_Implementation 호출됨: %s"), *GetName());

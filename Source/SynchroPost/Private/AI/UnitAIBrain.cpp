@@ -1,6 +1,8 @@
 ﻿#include "AI/UnitAIBrain.h"
 #include "Unit/Unit.h"
 #include "Framework/TurnManager.h"
+#include "Framework/CombatEventComponent.h"
+#include "Framework/RunProgressComponent.h"
 #include "Framework/SPGameState.h"
 #include "Framework/TurnStateComponent.h"
 #include "TimerManager.h"
@@ -37,15 +39,36 @@ void UUnitAIBrain::BeginTurn()
 	World->GetTimerManager().SetTimerForNextTick(this, &UUnitAIBrain::HandleDeferredExecute);
 }
 
+bool UUnitAIBrain::CanContinueTurn() const
+{
+	const AUnit* Unit = GetOwnerUnit();
+	const ASPGameState* GS = GetWorld() ? GetWorld()->GetGameState<ASPGameState>() : nullptr;
+	return bTurnActive && IsValid(Unit) && Unit->HasAuthority() && GS != nullptr
+		&& GS->GetRunProgressComponent()->GetRunPhase() == ERunPhase::Combat
+		&& GS->GetTurnStateComponent()->GetCurrentUnit() == Unit;
+}
+
 void UUnitAIBrain::HandleDeferredExecute()
 {
-	if (bTurnActive == false)
+	if (CanContinueTurn() == false)
 	{
 		return;
 	}
 
-	const AUnit* Unit = GetOwnerUnit();
-	if (Unit == nullptr || Unit->IsDead())
+	const ASPGameState* GS = GetWorld()->GetGameState<ASPGameState>();
+	const int32 StageSerial = GS->GetRunProgressComponent()->GetStageLoadSerial();
+	GS->GetCombatEventComponent()->S_WaitForPresentations(
+		FTimerDelegate::CreateUObject(this, &UUnitAIBrain::HandlePresentationsReady, StageSerial));
+}
+
+void UUnitAIBrain::HandlePresentationsReady(int32 StageSerial)
+{
+	if (CanContinueTurn() == false || GetWorld()->GetGameState<ASPGameState>()->GetRunProgressComponent()->GetStageLoadSerial() != StageSerial)
+	{
+		return;
+	}
+
+	if (GetOwnerUnit()->IsDead())
 	{
 		FinishTurn();
 		return;

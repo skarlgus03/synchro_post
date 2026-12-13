@@ -1,10 +1,13 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
+#include "TimerManager.h"
 #include "Components/ActorComponent.h"
 #include "Types/SPCombatEventStructure.h"
 #include "CombatEventComponent.generated.h"
 
+
+class APlayerState;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPresentingChanged, bool, bPresenting);
 DECLARE_MULTICAST_DELEGATE(FOnCombatActionFinished);
@@ -26,6 +29,9 @@ public:
 	// ========================================= FUNCTIONS ========================================
 public:
 	UCombatEventComponent();
+
+	void S_WaitForPresentations(FTimerDelegate OnReady);
+	void S_ReportPresentationComplete(APlayerState* Sender, int32 StageSerial, int32 WaitId, int32 EventSerial);
 
 	static UCombatEventComponent* Get(const UObject* WorldContext);
 
@@ -88,6 +94,17 @@ protected:
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastPresentCombatEvent(const FCombatEvent& Event);
 
+	// 전투 이벤트와 같은 채널에서 이전 이벤트 뒤에 도착하는 확인 요청.
+	UFUNCTION(NetMulticast, Reliable)
+	void NetMulticast_RequestPresentationComplete(int32 StageSerial, int32 WaitId, int32 EventSerial);
+
+	UFUNCTION()
+	void HandlePlayerListChanged();
+
+	void S_HandleWaitTimeout();
+	void S_FinishWait();
+	void L_TryReportPresentationComplete();
+
 	void ProcessNextQueuedEvent();
 	
 	void FlushPendingReactions();
@@ -128,6 +145,17 @@ protected:
 	bool bIsProcessing = false;
 
 	FTimerHandle PresentationTimeoutHandle;
+
+	// 서버: 대기 시작 시점의 참가자만 포함. 이벤트가 없는 연속 턴도 WaitId로 구분한다.
+	TArray<TWeakObjectPtr<APlayerState>> WaitingPlayers;
+	int32 ActiveWaitId = 0;
+	int32 WaitStageSerial = 0;
+	int32 WaitEventSerial = 0;
+	FTimerHandle WaitTimeoutHandle;
+	FTimerDelegate OnPresentationsReady;
+
+	// 로컬: 이전 대기가 만료됐으면 최신 요청만 보고한다.
+	FSimpleDelegate PendingPresentationReport;
 
 	// 연출이 끝나지 않고 너무 오래 걸리면 강제로 끝내기 위한 타이머
 	static constexpr float PresentationTimeoutSeconds = 8.f;

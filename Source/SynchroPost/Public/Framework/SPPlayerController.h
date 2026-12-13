@@ -99,6 +99,9 @@ public:
 	void Server_NotifyClientReady();
 
 	UFUNCTION(Server, Reliable)
+	void Server_ReportPresentationComplete(int32 StageSerial, int32 WaitId, int32 EventSerial);
+
+	UFUNCTION(Server, Reliable)
 	void Server_SetReady(int32 StageSerial, bool bReady);
 
 	UFUNCTION(Server, Reliable)

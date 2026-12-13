@@ -5,6 +5,9 @@
 #include "SynchroPost.h"
 #include "Framework/RunProgressComponent.h"
 #include "Framework/SPGameState.h"
+#include "Framework/SPPlayerController.h"
+#include "Framework/SynchroPostSettings.h"
+#include "GameFramework/PlayerState.h"
 #include "HAL/IConsoleManager.h"
 #include "Interfaces/StateSyncable.h"
 
@@ -45,6 +48,117 @@ UCombatEventComponent::UCombatEventComponent()
 void UCombatEventComponent::BeginPlay()
 {
 	Super::BeginPlay();
+
+	ASPGameState* GS = CastChecked<ASPGameState>(GetOwner());
+	if (GS->HasAuthority())
+	{
+		GS->OnPlayerListChangedEvent.AddUniqueDynamic(this, &UCombatEventComponent::HandlePlayerListChanged);
+	}
+}
+
+void UCombatEventComponent::S_WaitForPresentations(FTimerDelegate OnReady)
+{
+	ASPGameState* GS = CastChecked<ASPGameState>(GetOwner());
+	if (GS->HasAuthority() == false)
+	{
+		return;
+	}
+
+	// 턴이 외부에서 바뀌었다면 이전 대기를 새 턴으로 교체한다.
+	GetWorld()->GetTimerManager().ClearTimer(WaitTimeoutHandle);
+	WaitingPlayers.Reset();
+	OnPresentationsReady = MoveTemp(OnReady);
+	++ActiveWaitId;
+	WaitStageSerial = GS->GetRunProgressComponent()->GetStageLoadSerial();
+	WaitEventSerial = LastPushedSerial;
+	for (APlayerState* Player : GS->PlayerArray)
+	{
+		if (IsValid(Player) && Player->IsABot() == false)
+		{
+			WaitingPlayers.Add(Player);
+		}
+	}
+
+	if (WaitingPlayers.IsEmpty())
+	{
+		S_FinishWait();
+		return;
+	}
+
+	const float Timeout = FMath::Max(0.1f, GetDefault<USynchroPostSettings>()->AITurnWaitTimeoutSeconds);
+	GetWorld()->GetTimerManager().SetTimer(WaitTimeoutHandle, this, &UCombatEventComponent::S_HandleWaitTimeout, Timeout, false);
+	UE_LOG(LogSP, Log, TEXT("[AI] (Server) 대기 #%d: 이벤트 #%d, %d명"), ActiveWaitId, WaitEventSerial, WaitingPlayers.Num());
+	NetMulticast_RequestPresentationComplete(WaitStageSerial, ActiveWaitId, WaitEventSerial);
+}
+
+void UCombatEventComponent::NetMulticast_RequestPresentationComplete_Implementation(int32 StageSerial, int32 InWaitId, int32 EventSerial)
+{
+	// 늦게 참가한 기기는 이전 이벤트를 받지 않았으므로 실제로 받은 큐까지만 기다린다.
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		ASPPlayerController* PC = Cast<ASPPlayerController>(It->Get());
+		if (PC != nullptr && PC->IsLocalController())
+		{
+			PendingPresentationReport.BindUObject(PC, &ASPPlayerController::Server_ReportPresentationComplete, StageSerial, InWaitId, EventSerial);
+			L_TryReportPresentationComplete();
+			return;
+		}
+	}
+}
+
+void UCombatEventComponent::L_TryReportPresentationComplete()
+{
+	if (IsPresenting() == false && PendingPresentationReport.IsBound())
+	{
+		FSimpleDelegate Report = MoveTemp(PendingPresentationReport);
+		Report.ExecuteIfBound();
+	}
+}
+
+void UCombatEventComponent::S_ReportPresentationComplete(APlayerState* Sender, int32 StageSerial, int32 InWaitId, int32 EventSerial)
+{
+	const ASPGameState* GS = CastChecked<ASPGameState>(GetOwner());
+	if (GS->HasAuthority() == false || IsValid(Sender) == false || InWaitId != ActiveWaitId || EventSerial != WaitEventSerial
+		|| StageSerial != WaitStageSerial || StageSerial != GS->GetRunProgressComponent()->GetStageLoadSerial())
+	{
+		return;
+	}
+
+	if (WaitingPlayers.RemoveSingleSwap(Sender) > 0 && WaitingPlayers.IsEmpty())
+	{
+		S_FinishWait();
+	}
+}
+
+void UCombatEventComponent::HandlePlayerListChanged()
+{
+	const ASPGameState* GS = CastChecked<ASPGameState>(GetOwner());
+	const int32 Removed = WaitingPlayers.RemoveAllSwap([GS](const TWeakObjectPtr<APlayerState>& Player)
+	{
+		return Player.IsValid() == false || GS->PlayerArray.Contains(Player.Get()) == false;
+	});
+	if (Removed > 0 && WaitingPlayers.IsEmpty())
+	{
+		S_FinishWait();
+	}
+}
+
+void UCombatEventComponent::S_HandleWaitTimeout()
+{
+	UE_LOG(LogSP, Warning, TEXT("[AI] (Server) 대기 #%d 시간 초과: 이벤트 #%d, 미응답 %d명"), ActiveWaitId, WaitEventSerial, WaitingPlayers.Num());
+	S_FinishWait();
+}
+
+void UCombatEventComponent::S_FinishWait()
+{
+	GetWorld()->GetTimerManager().ClearTimer(WaitTimeoutHandle);
+	WaitingPlayers.Reset();
+	FTimerDelegate Ready = MoveTemp(OnPresentationsReady);
+	// 호스트의 즉시 응답이나 참가자 목록 변경 도중에 다음 턴으로 재진입하지 않는다.
+	if (Ready.IsBound())
+	{
+		WaitTimeoutHandle = GetWorld()->GetTimerManager().SetTimerForNextTick(Ready);
+	}
 }
 
 void UCombatEventComponent::PushEvent(const FCombatEvent& NewEvent)
@@ -83,6 +197,7 @@ void UCombatEventComponent::ProcessNextQueuedEvent()
 		PresentingSerial = 0;
 		PresentingEvent = FCombatEvent();
 		SetProcessing(false);
+		L_TryReportPresentationComplete();
 		return;
 	}
 
