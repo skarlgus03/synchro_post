@@ -54,6 +54,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Run Flow", meta = (ClampMin = "0.0"))
 	float VoteRevealDuration = 3.f;
 
+	// AI 유닛마다 모든 기기의 연출 완료를 기다리는 최대 시간(초).
+	UPROPERTY(Config, EditAnywhere, Category = "Combat", meta = (ClampMin = "0.1"))
+	float AITurnWaitTimeoutSeconds = 10.f;
+
 
 	UPROPERTY(Config, EditAnywhere, Category = "Test")
 	TArray<TSoftObjectPtr<UUnitDataAsset>> TestParty;

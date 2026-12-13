@@ -26,7 +26,7 @@ class SYNCHROPOST_API UUnitAIBrain : public UObject
 public:
 	virtual UWorld* GetWorld() const override;
 
-	/** 유닛의 턴 시작에서 호출. 한 틱 뒤 ExecuteTurn을 부른다 */
+	/** 유닛의 턴 시작에서 호출. 다음 틱에 연출 완료 대기를 시작한다 */
 	void BeginTurn();
 
 protected:
@@ -44,6 +44,8 @@ protected:
 
 private:
 	void HandleDeferredExecute();
+	void HandlePresentationsReady(int32 StageSerial);
+	bool CanContinueTurn() const;
 
 	// ======================================== PROPERTIES ========================================
 private:
