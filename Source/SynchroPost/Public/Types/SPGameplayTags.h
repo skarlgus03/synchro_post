@@ -93,11 +93,9 @@ namespace SPTags
 				UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hands);
 				UE_DECLARE_GAMEPLAY_TAG_EXTERN(Feet);
 			}
-			namespace Accessory
-			{
-				UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ring);
-				UE_DECLARE_GAMEPLAY_TAG_EXTERN(Necklace);
-			}
+			// 반지·목걸이를 나누지 않는다. 장신구 칸 두 개를 같이 쓴다
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Accessory);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Artifact);
 		}
 		namespace Consumable
 		{

@@ -20,6 +20,9 @@ public:
 	void InitializeHealthBar(int32 InitialHealth, int32 InMaxHealth);
 	// 체력바를 새로운 체력으로 애니메이션
 	void AnimateToHealth(int32 NewHealth);
+
+	// 최대 체력만 바꾼다. 보이는 체력은 0~새 최대값으로 자르기만 한다 (현재 체력은 따로 맞춘다)
+	void SetMaxHealth(int32 NewMaxHealth);
 	// 데미지 숫자를 표시
 	void ShowDamageNumber(int32 Amount, bool bIsCritical, const FGameplayTagContainer& TypeTags);
 

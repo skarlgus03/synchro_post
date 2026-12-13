@@ -25,19 +25,27 @@ public:
 
 	virtual bool IsSupportedForNetworking() const override { return true; }
 
-	// Item Fucntions
+	// ----- 아이템 -----
+	// 아이템을 새로 만드는 것은 UUnitSlotComponent::S_GiveItem. 여기는 이미 이 슬롯에 있는 아이템만 다룬다
 
-	UFUNCTION(BlueprintCallable, Category = "Slot")
-	void EquipItemFromInventoryIndex(UItemBase* ItemBase, int32 SlotIndex = 0);
+	// 인벤토리의 아이템을 그 부위의 EquipSlotIndex번 칸에 낀다. 칸에 있던 장비는 인벤토리로 돌아간다
+	EEquipItemResult S_EquipItem(UItemBase* Item, int32 EquipSlotIndex);
 
-	UFUNCTION(BlueprintCallable, Category = "Slot")
-	void EquipItemDirect(UItemBase* ItemBase);
+	// 인벤토리의 아이템을 그 부위의 첫 빈칸에 낀다. 빈칸이 없으면 NoEmptySlot이고 인벤토리에 그대로 둔다
+	EEquipItemResult S_EquipItemToEmptySlot(UItemBase* Item);
 
-	UFUNCTION(BlueprintCallable, Category = "Slot")
-	void UnequipItemToInventory(FGameplayTag SlotTag, int32 SlotIndex = 0);
+	EEquipItemResult S_UnequipItem(FGameplayTag EquipmentTag, int32 EquipSlotIndex);
 
-	UFUNCTION(BlueprintCallable, Category = "Slot")
-	void AddItemToInventory(UItemBase* NewItem);
+	void S_AddItemToInventory(UItemBase* NewItem);
+
+	// 인벤토리나 장비 칸에서 뺀다 (복제 등록은 UUnitSlotComponent::S_DestroyItem이 푼다)
+	void S_RemoveItem(UItemBase* Item);
+
+	bool ContainsItem(const UItemBase* Item) const;
+	bool IsInInventory(const UItemBase* Item) const;
+
+	const TArray<FInventoryEntry>& GetInventoryEntries() const { return SlotInventory.Entries; }
+	const TArray<FEquippedItemEntry>& GetEquippedItemEntries() const { return EquippedItem.Entries; }
 
 	UFUNCTION(BlueprintCallable, Category = "Slot")
 	void SetUnit(AUnit* NewUnit);
@@ -76,15 +84,24 @@ protected:
 	UFUNCTION()
 	void OnRep_OwnerPlayerState();
 
+	UFUNCTION()
+	void OnRep_CurrentUnit();
+
 private:
 	bool HasAuthorityFromOuter() const;
+
+	// 칸 구성 검사와 고유 태그 검사. 교체될 장비(같은 부위·같은 칸)는 고유 태그 검사에서 뺀다
+	EEquipItemResult CanEquipAt(const UItemBase* Item, int32 EquipSlotIndex) const;
+
+	int32 GetEquipmentSlotCount(const FGameplayTag& EquipmentTag) const;
 
 	void BroadcastOwnerChanged();
 
 	// ======================================== PROPERTIES ========================================
 protected:
 	// The current unit occupying this slot
-	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Slot|Unit")
+	// 클라에서는 장비 목록보다 늦게 올 수 있다 → OnRep에서 장비 보정을 다시 넣는다
+	UPROPERTY(ReplicatedUsing = OnRep_CurrentUnit, BlueprintReadOnly, Category = "Slot|Unit")
 	TObjectPtr<AUnit> CurrentUnit;
 
 	UPROPERTY()

@@ -4,6 +4,7 @@
 #include "Components/WidgetComponent.h"
 #include "GameplayTagContainer.h"
 #include "Types/SPUIStructure.h"
+#include "Types/SynchroPostTypes.h"
 #include "UnitHealthBarComponent.generated.h"
 
 class AUnit;
@@ -63,6 +64,18 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	// 장비·상태 효과로 최대 체력이 바뀌었을 때 (같은 액터의 UStatComponent)
+	void HandleMaxHealthChanged(int32 NewMaxHealth);
+
+	// 현재 체력이 바뀌었을 때 (서버: 피해·회복·장비, 클라: 체력 OnRep). 전투 화면 밖에서만 바에 반영한다
+	UFUNCTION()
+	void HandleHealthChanged(int32 NewHealth, const FSPHealthActionData& ActionData);
+
+	// 전투 화면 밖(배치·노드 선택)에서 바를 서버가 확정한 현재·최대 체력에 맞춘다.
+	// 전투 화면 중에는 아무것도 안 한다: 연출이 체력을 순서대로 보여 준다 (NotifyHealthPresented)
+	void SyncToConfirmedHealthOutsideCombat();
 
 	/** 정책 + 연출 체력 + 사건 이유를 종합해 표시 여부를 결정한다. */
 	virtual void UpdateVisibility();
@@ -88,6 +101,8 @@ private:
 	bool bHasSettings = false;
 
 	TWeakObjectPtr<const UMeshComponent> HeightSource;
+
+	FDelegateHandle MaxHealthChangedHandle;
 
 	/** 피격 후 체력바를 붙잡아 둘 시간(초). 연출이 끝나기 전에 사라지지 않게 한다. */
 	UPROPERTY(EditDefaultsOnly, Category = "Health Bar")

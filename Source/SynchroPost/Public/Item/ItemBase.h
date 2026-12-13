@@ -49,9 +49,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Item")
 	TArray<FStatModifierEntry> GetStatModifierEntries() const;
 
+protected:
+	UFUNCTION()
+	void OnRep_ItemData();
+
 	// ======================================== PROPERTIES ========================================
 protected:
-	UPROPERTY(EditAnywhere, BlueprintReadOnly , Category = "Item")
+	// 만들 때 한 번 정해진다. DA 패키지가 클라에 아직 안 올라왔으면 아이템 객체보다 늦게 채워질 수 있다
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_ItemData, Category = "Item")
 	TObjectPtr<UItemDataAsset> ItemData;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Item")

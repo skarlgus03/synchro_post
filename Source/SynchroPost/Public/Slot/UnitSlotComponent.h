@@ -2,10 +2,13 @@
 
 #include "CoreMinimal.h"
 #include "Types/SynchroPostTypes.h"
+#include "Types/SPItemStructure.h"
 #include "Components/ActorComponent.h"
 #include "UnitSlotComponent.generated.h"
 
 class UUnitSlot;
+class UItemBase;
+class UItemDataAsset;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSlotOwnerChanged, UUnitSlot*, Slot);
 
@@ -59,6 +62,24 @@ public:
 	TArray<UUnitSlot*>& GetUnitSlots()  { return UnitSlots; }
 	UUnitSlot* GetUnitSlotByIndex(int32 Index) ;
 
+	// ----- 아이템 -----
+
+	// 아이템을 만들어 그 슬롯의 인벤토리에 넣는다. 아이템의 Outer와 복제 등록은 이 컴포넌트가 맡는다
+	// (슬롯은 UObject라 서브오브젝트 목록이 없다. 슬롯 사이로 옮겨도 등록은 그대로다)
+	UItemBase* S_GiveItem(int32 UnitSlotIndex, UItemDataAsset* ItemData);
+
+	// 아이템을 슬롯에서 빼고 복제 등록을 푼다. 장착 중이면 해제부터 한다
+	void S_DestroyItem(UItemBase* Item);
+
+	// 클라: 아이템의 DA가 늦게 도착했을 때. 그 아이템을 가진 슬롯의 장비 보정을 다시 계산한다
+	void NotifyItemDataReplicated(UItemBase* Item);
+
+	UUnitSlot* FindSlotOfItem(const UItemBase* Item) const;
+
+	// 부위의 칸 수. 칸 구성에 없는 부위면 0
+	int32 GetEquipmentSlotCount(const FGameplayTag& EquipmentTag) const;
+	const TArray<FEquipmentSlotRule>& GetEquipmentSlotRules() const { return EquipmentSlotRules; }
+
 protected:
 	// Called when the game starts
 	virtual void BeginPlay() override;
@@ -74,4 +95,9 @@ protected:
 	// 유닛 슬롯의 최대 슬롯수를 설정합니다. 기본값 6
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UnitSlot")
 	int32 MaxSlots = 6;
+
+	// 슬롯 하나의 장비 칸 구성. 복제하지 않는다: 클래스 기본값이라 모든 기기가 같다.
+	// 바꾸려면 GameState BP의 이 컴포넌트 기본값을 고친다
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UnitSlot|Equipment")
+	TArray<FEquipmentSlotRule> EquipmentSlotRules;
 };

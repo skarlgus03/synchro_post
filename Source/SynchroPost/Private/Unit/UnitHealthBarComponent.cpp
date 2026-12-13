@@ -9,6 +9,8 @@
 #include "SynchroPost.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Framework/RunProgressComponent.h"
+#include "Types/SPGameplayTags.h"
 
 UUnitHealthBarComponent::UUnitHealthBarComponent()
 {
@@ -156,6 +158,66 @@ void UUnitHealthBarComponent::BeginPlay()
 	SetDrawSize(FVector2D(200.0f, 60.0f));
 
 	SetVisibility(false);
+
+	// 장애물처럼 StatComponent가 없는 액터도 이 컴포넌트를 쓴다
+	if (UStatComponent* StatComponent = GetOwner() ? GetOwner()->FindComponentByClass<UStatComponent>() : nullptr)
+	{
+		MaxHealthChangedHandle = StatComponent->OnMaxHealthChangedEvent.AddUObject(this, &UUnitHealthBarComponent::HandleMaxHealthChanged);
+		StatComponent->OnHealthChangedEvent.AddUniqueDynamic(this, &UUnitHealthBarComponent::HandleHealthChanged);
+	}
+}
+
+void UUnitHealthBarComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UStatComponent* StatComponent = GetOwner() ? GetOwner()->FindComponentByClass<UStatComponent>() : nullptr)
+	{
+		StatComponent->OnMaxHealthChangedEvent.Remove(MaxHealthChangedHandle);
+		StatComponent->OnHealthChangedEvent.RemoveDynamic(this, &UUnitHealthBarComponent::HandleHealthChanged);
+	}
+	MaxHealthChangedHandle.Reset();
+	Super::EndPlay(EndPlayReason);
+}
+
+void UUnitHealthBarComponent::HandleMaxHealthChanged(int32 NewMaxHealth)
+{
+	// 유닛 초기화 때도 불리지만, 그때는 곧 Refresh가 현재 체력으로 다시 맞춘다
+	UUnitHealthBarWidget* BarWidget = GetBarWidget();
+	if (BarWidget == nullptr)
+	{
+		return;
+	}
+
+	// 서버가 현재 체력에 더한 차이를 여기서 또 더하지 않는다. 클라는 현재 체력과 장비를 다른 순서로 받는다
+	// (재접속: 조정된 현재 체력이 장비보다 먼저 와서 차이가 두 번 들어간다)
+	BarWidget->SetMaxHealth(NewMaxHealth);
+	SyncToConfirmedHealthOutsideCombat();
+	UpdateVisibility();
+}
+
+void UUnitHealthBarComponent::HandleHealthChanged(int32 NewHealth, const FSPHealthActionData& ActionData)
+{
+	SyncToConfirmedHealthOutsideCombat();
+}
+
+void UUnitHealthBarComponent::SyncToConfirmedHealthOutsideCombat()
+{
+	UUnitHealthBarWidget* BarWidget = GetBarWidget();
+	const UStatComponent* StatComponent = GetOwner() ? GetOwner()->FindComponentByClass<UStatComponent>() : nullptr;
+	if (BarWidget == nullptr || StatComponent == nullptr)
+	{
+		return;
+	}
+
+	// UI = 화면 단계 × 로컬 연출 상태. 전투가 끝났어도 이 기기에서 연출이 안 끝났으면 GetDisplayPhase는 Combat이다
+	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
+	if (RunProgress == nullptr || RunProgress->GetDisplayPhase() == ERunPhase::Combat)
+	{
+		return;
+	}
+
+	BarWidget->SetMaxHealth(StatComponent->GetStat(SPTags::Stat::Combat::Primary::MaxHealth));
+	BarWidget->AnimateToHealth(StatComponent->GetCurrentHealth());
+	UpdateVisibility();
 }
 
 void UUnitHealthBarComponent::UpdateVisibility()

@@ -10,6 +10,18 @@ class UUnitStatDataAsset;
 class UUnitDataAsset;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnHealthChanged, int32, NewHealth, const FSPHealthActionData&, ActionData);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnMaxHealthChanged, int32 /*NewMaxHealth*/);
+
+// 보정이 어디에 더해지는가. FStatModifier의 태그 위치로 정한다. 종류마다 읽는 칸이 다르다:
+//   Stat       (Stat.Combat.* 등 나머지): (기본 + FlatValue 합) × (1 + PercentValue 합 / 100), 마지막에 한 번 반올림
+//   Gimmick    (Stat.Gimmick.*): FlatValue만. 기본 + 합을 1~10으로 자른다. PercentValue는 무시
+//   Resistance (Trait.*): PercentValue만, %p로 더한다 (기본 20% + 10 = 30%). FlatValue는 무시
+enum class EStatModifierTarget : uint8
+{
+	Stat,
+	Gimmick,
+	Resistance,
+};
 
 
 
@@ -22,6 +34,9 @@ class SYNCHROPOST_API UStatComponent : public UActorComponent
 public:
 	UPROPERTY(BlueprintAssignable, Category = "Unit Stat")
 	FOnHealthChanged OnHealthChangedEvent;
+
+	// 모든 기기에서 최종 최대 체력이 바뀌었을 때 (장비, 상태 효과, 초기화). 체력바 최대값용
+	FOnMaxHealthChanged OnMaxHealthChangedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:
@@ -45,6 +60,10 @@ public:
 	// 체력 변화 적용
 	FSPHealthActionData ApplyHealthChange(const FSPHealthActionData& ActionData);
 
+	// 테스트용 (sp.Unit.SetHealth). 방어·내성 없이 현재 체력을 0~최대로 맞추고 체력 변경을 알린다
+	// → 서버의 생사 판정(AUnit::HandleHealthChanged)이 돈다. 전투 연출 이벤트(피해 숫자)는 만들지 않는다
+	void S_SetCurrentHealthForDebug(int32 NewHealth);
+
 	// 장비 모디파이어를 받아 저장합니다.
 	UFUNCTION(BlueprintCallable, Category = "Stat")
 	void SetSlotModifiers(const TArray<FStatModifierEntry>& NewModifiers);
@@ -57,8 +76,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Stat")
 	void RemoveStatusEffectModifiers(UObject* Source);
 
+	// 기믹 스탯의 기본값을 바꾼다. 장비 보정은 따로 더해지므로 장비를 빼면 이 값으로 돌아온다
 	UFUNCTION(BlueprintCallable, Category = "Gimmick Stat")
 	void ModifyGimmickStat(FGameplayTag StatTag, int32 Delta);
+
+	static EStatModifierTarget GetModifierTarget(const FGameplayTag& StatTag);
 
 	UFUNCTION(BlueprintCallable, Category = "Unit Stat")
 	int32 GetStat(FGameplayTag StatTag) const;
@@ -112,9 +134,13 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit Stat")
 	TMap<FGameplayTag, int32> Resistances;
 
-	// 기믹 스탯 맵
+	// 기믹 스탯 기본값 (1~10). 최종값은 GetGimmickStat = Clamp(기본 + 장비·상태 효과 보정, 1, 10)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit Stat")
 	TMap<FGameplayTag, int32> GimmickStatMap;
+
+	// 보정 고정값 합. UpdateCachedStatModifier가 채운다
+	TMap<FGameplayTag, int32> GimmickModifierByTag;
+	TMap<FGameplayTag, int32> ResistanceModifierByTag;
 
 	// ===== 캐싱용 스탯 모디파이어 배열 =====
 

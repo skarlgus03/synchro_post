@@ -7,6 +7,9 @@
 #include "Unit/Unit.h"
 #include "Slot/UnitSlot.h"
 #include "Math/DamageMath.h"
+#include "Slot/UnitSlotComponent.h"
+#include "SynchroPost.h"
+#include "HAL/IConsoleManager.h"
 
 
 
@@ -203,14 +206,46 @@ void UStatComponent::UpdateCachedStatModifier()
 	TArray<FStatModifierEntry> AllModifiers = SlotStatModifiers; 
 	AllModifiers.Append(StatusEffectModifiers); 
 
+	GimmickModifierByTag.Reset();
+	ResistanceModifierByTag.Reset();
+
 	for (const FStatModifierEntry& ModifierEntry : AllModifiers)
 	{
-		if (FUnitStat* TargetStat = StatMap.Find(ModifierEntry.StatModifier.StatTag))
+		const FStatModifier& Modifier = ModifierEntry.StatModifier;
+		switch (GetModifierTarget(Modifier.StatTag))
 		{
-			TargetStat->CachedModifier.FlatValue += ModifierEntry.StatModifier.FlatValue;
-			TargetStat->CachedModifier.PercentValue += ModifierEntry.StatModifier.PercentValue;
+		case EStatModifierTarget::Gimmick:
+			GimmickModifierByTag.FindOrAdd(Modifier.StatTag) += Modifier.FlatValue;
+			break;
+		case EStatModifierTarget::Resistance:
+			ResistanceModifierByTag.FindOrAdd(Modifier.StatTag) += Modifier.PercentValue;	// %p
+			break;
+		case EStatModifierTarget::Stat:
+			if (FUnitStat* TargetStat = StatMap.Find(Modifier.StatTag))
+			{
+				TargetStat->CachedModifier.FlatValue += Modifier.FlatValue;
+				TargetStat->CachedModifier.PercentValue += Modifier.PercentValue;
+			}
+			break;
 		}
 	}
+}
+
+EStatModifierTarget UStatComponent::GetModifierTarget(const FGameplayTag& StatTag)
+{
+	// 둘 다 네이티브 태그의 부모라 항상 있다 (SPGameplayTags.cpp)
+	static const FGameplayTag GimmickRootTag = FGameplayTag::RequestGameplayTag(TEXT("Stat.Gimmick"));
+	static const FGameplayTag TraitRootTag = FGameplayTag::RequestGameplayTag(TEXT("Trait"));
+
+	if (StatTag.MatchesTag(GimmickRootTag))
+	{
+		return EStatModifierTarget::Gimmick;
+	}
+	if (StatTag.MatchesTag(TraitRootTag))
+	{
+		return EStatModifierTarget::Resistance;
+	}
+	return EStatModifierTarget::Stat;
 }
 
 void UStatComponent::OnRep_CurrentHealth()
@@ -230,12 +265,29 @@ void UStatComponent::RefreshAllStats()
 		Pair.Value.UpdateFinalValue();
 	}
 
+	const int32 NewMaxHealth = GetStat(SPTags::Stat::Combat::Primary::MaxHealth);
+
 	// 클라에서 최대 체력 차이를 더하면 재접속이나 장비 복제 때 이미 받은 현재 체력을 덮어쓴다.
 	if (GetOwner() != nullptr && GetOwner()->HasAuthority())
 	{
-		const int32 NewMaxHealth = GetStat(SPTags::Stat::Combat::Primary::MaxHealth);
 		const int32 HealthDelta = NewMaxHealth - OldMaxHealth;
-		CurrentHealth = FMath::Clamp(CurrentHealth + HealthDelta, 0, NewMaxHealth);
+		if (OldMaxHealth <= 0)
+		{
+			// 스탯 초기화 (InitializeStats가 표를 비운 뒤). 첫 스폰은 0 + 최대 체력
+			CurrentHealth = FMath::Clamp(CurrentHealth + HealthDelta, 0, NewMaxHealth);
+		}
+		else if (CurrentHealth > 0)
+		{
+			// 최대 체력 변경(장비, 상태 효과)은 유닛을 죽이지 않는다: 살아 있으면 최소 1.
+			// 생사 판정(AUnit::HandleHealthChanged)을 거치지 않으므로 여기서 0을 만들면 체력 0인 생존 유닛이 남는다
+			CurrentHealth = FMath::Clamp(CurrentHealth + HealthDelta, FMath::Min(1, NewMaxHealth), NewMaxHealth);
+		}
+		// 죽은 유닛(0)은 그대로 둔다: 최대 체력 변경으로 살아나지 않는다
+	}
+
+	if (NewMaxHealth != OldMaxHealth)
+	{
+		OnMaxHealthChangedEvent.Broadcast(NewMaxHealth);
 	}
 }
 
@@ -283,6 +335,45 @@ FSPHealthActionData UStatComponent::ApplyHeal(FSPHealthActionData HealData)
 	return HealData;
 }
 
+void UStatComponent::S_SetCurrentHealthForDebug(int32 NewHealth)
+{
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
+	{
+		return;
+	}
+
+	CurrentHealth = FMath::Clamp(NewHealth, 0, GetStat(SPTags::Stat::Combat::Primary::MaxHealth));
+	OnHealthChangedEvent.Broadcast(CurrentHealth, FSPHealthActionData());
+}
+
+// 테스트용: 슬롯 유닛의 현재 체력을 맞춘다. 서버(리슨 서버) 창에서. 0이면 사망, 0에서 올리면 부활 처리가 돈다
+static FAutoConsoleCommandWithWorldAndArgs GUnitSetHealth(
+	TEXT("sp.Unit.SetHealth"),
+	TEXT("슬롯 유닛의 현재 체력을 맞춘다 (0~최대, max = 최대). sp.Unit.SetHealth <슬롯> <체력|max>"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (World == nullptr || World->GetNetMode() == NM_Client)
+		{
+			UE_LOG(LogSP, Warning, TEXT("[Unit] 서버 창에서 실행할 것"));
+			return;
+		}
+		UUnitSlotComponent* SlotComponent = UUnitSlotComponent::Get(World);
+		UUnitSlot* Slot = (SlotComponent && Args.Num() >= 2) ? SlotComponent->GetUnitSlotByIndex(FCString::Atoi(*Args[0])) : nullptr;
+		AUnit* Unit = Slot ? Slot->GetCurrentUnit() : nullptr;
+		UStatComponent* Stats = Unit ? Unit->GetStatComponent() : nullptr;
+		if (Stats == nullptr)
+		{
+			UE_LOG(LogSP, Warning, TEXT("[Unit] 사용법: sp.Unit.SetHealth <슬롯> <체력|max> (유닛 있는 슬롯)"));
+			return;
+		}
+
+		const int32 MaxHealth = Stats->GetStat(SPTags::Stat::Combat::Primary::MaxHealth);
+		const int32 NewHealth = Args[1].Equals(TEXT("max"), ESearchCase::IgnoreCase) ? MaxHealth : FCString::Atoi(*Args[1]);
+		Stats->S_SetCurrentHealthForDebug(NewHealth);
+		UE_LOG(LogSP, Display, TEXT("[Unit] 체력 설정 | Slot=%s Unit=%s 체력=%d/%d 사망=%s"),
+			*Args[0], *Unit->GetName(), Stats->GetCurrentHealth(), MaxHealth, Unit->IsDead() ? TEXT("예") : TEXT("아니오"));
+	}));
+
 void UStatComponent::SetSlotModifiers(const TArray<FStatModifierEntry>& NewModifiers)
 {
 	SlotStatModifiers = NewModifiers;
@@ -306,7 +397,9 @@ void UStatComponent::RemoveStatusEffectModifiers(UObject* Source)
 
 void UStatComponent::ModifyGimmickStat(FGameplayTag StatTag, int32 Delta)
 {
-	int32 Current = GetGimmickStat(StatTag);
+	// 최종값(GetGimmickStat)이 아니라 기본값에 더한다. 최종값에 더하면 장비 보정이 기본값으로 굳는다
+	const int32* BaseGimmickStat = GimmickStatMap.Find(StatTag);
+	const int32 Current = BaseGimmickStat ? *BaseGimmickStat : GimmickStatDefault;
 	GimmickStatMap.Add(StatTag, FMath::Clamp(Current + Delta, GimmickStatMin, GimmickStatMax));
 }
 
@@ -321,18 +414,15 @@ int32 UStatComponent::GetStat(FGameplayTag StatTag) const
 
 int32 UStatComponent::GetResistance(FGameplayTag StatTag) const
 {
-	if (const int32* Resistance = Resistances.Find(StatTag))
-	{
-		return *Resistance;
-	}
-	return 0;
+	const int32* BaseResistance = Resistances.Find(StatTag);
+	const int32* ResistanceModifier = ResistanceModifierByTag.Find(StatTag);
+	return (BaseResistance ? *BaseResistance : 0) + (ResistanceModifier ? *ResistanceModifier : 0);
 }
 
 int32 UStatComponent::GetGimmickStat(FGameplayTag StatTag) const
 {
-	if (const int32* GimmickStat = GimmickStatMap.Find(StatTag))
-	{
-		return *GimmickStat;
-	}
-	return GimmickStatDefault;
+	const int32* BaseGimmickStat = GimmickStatMap.Find(StatTag);
+	const int32* GimmickModifier = GimmickModifierByTag.Find(StatTag);
+	const int32 Total = (BaseGimmickStat ? *BaseGimmickStat : GimmickStatDefault) + (GimmickModifier ? *GimmickModifier : 0);
+	return FMath::Clamp(Total, GimmickStatMin, GimmickStatMax);
 }
