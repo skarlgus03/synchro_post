@@ -65,7 +65,7 @@ void UCombatEventComponent::S_WaitForPresentations(FTimerDelegate OnReady)
 	}
 
 	// 턴이 외부에서 바뀌었다면 이전 대기를 새 턴으로 교체한다.
-	GetWorld()->GetTimerManager().ClearTimer(WaitTimeoutHandle);
+	GetWorld()->GetTimerManager().ClearTimer(WaitTimerHandle);
 	WaitingPlayers.Reset();
 	OnPresentationsReady = MoveTemp(OnReady);
 	++ActiveWaitId;
@@ -86,7 +86,7 @@ void UCombatEventComponent::S_WaitForPresentations(FTimerDelegate OnReady)
 	}
 
 	const float Timeout = FMath::Max(0.1f, GetDefault<USynchroPostSettings>()->AITurnWaitTimeoutSeconds);
-	GetWorld()->GetTimerManager().SetTimer(WaitTimeoutHandle, this, &UCombatEventComponent::S_HandleWaitTimeout, Timeout, false);
+	GetWorld()->GetTimerManager().SetTimer(WaitTimerHandle, this, &UCombatEventComponent::S_HandleWaitTimeout, Timeout, false);
 	UE_LOG(LogSP, Log, TEXT("[AI] (Server) 대기 #%d: 이벤트 #%d, %d명"), ActiveWaitId, WaitEventSerial, WaitingPlayers.Num());
 	NetMulticast_RequestPresentationComplete(WaitStageSerial, ActiveWaitId, WaitEventSerial);
 }
@@ -151,13 +151,13 @@ void UCombatEventComponent::S_HandleWaitTimeout()
 
 void UCombatEventComponent::S_FinishWait()
 {
-	GetWorld()->GetTimerManager().ClearTimer(WaitTimeoutHandle);
+	GetWorld()->GetTimerManager().ClearTimer(WaitTimerHandle);
 	WaitingPlayers.Reset();
 	FTimerDelegate Ready = MoveTemp(OnPresentationsReady);
 	// 호스트의 즉시 응답이나 참가자 목록 변경 도중에 다음 턴으로 재진입하지 않는다.
 	if (Ready.IsBound())
 	{
-		WaitTimeoutHandle = GetWorld()->GetTimerManager().SetTimerForNextTick(Ready);
+		WaitTimerHandle = GetWorld()->GetTimerManager().SetTimerForNextTick(Ready);
 	}
 }
 

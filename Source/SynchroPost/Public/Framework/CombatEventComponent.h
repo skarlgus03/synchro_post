@@ -151,7 +151,7 @@ protected:
 	int32 ActiveWaitId = 0;
 	int32 WaitStageSerial = 0;
 	int32 WaitEventSerial = 0;
-	FTimerHandle WaitTimeoutHandle;
+	FTimerHandle WaitTimerHandle;
 	FTimerDelegate OnPresentationsReady;
 
 	// 로컬: 이전 대기가 만료됐으면 최신 요청만 보고한다.
