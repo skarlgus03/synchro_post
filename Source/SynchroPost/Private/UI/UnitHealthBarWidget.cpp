@@ -22,14 +22,12 @@ void UUnitHealthBarWidget::AnimateToHealth(int32 NewHealth)
 	TargetHealth = static_cast<float>(NewHealth);
 }
 
-void UUnitHealthBarWidget::ApplyMaxHealthChange(int32 NewMaxHealth)
+void UUnitHealthBarWidget::SetMaxHealth(int32 NewMaxHealth)
 {
-	const int32 ClampedMaxHealth = FMath::Max(NewMaxHealth, 1);
-	const float HealthDelta = static_cast<float>(ClampedMaxHealth - MaxHealth);
-	MaxHealth = ClampedMaxHealth;
+	MaxHealth = FMath::Max(NewMaxHealth, 1);
 
-	DisplayedHealth = FMath::Clamp(DisplayedHealth + HealthDelta, 0.f, static_cast<float>(MaxHealth));
-	TargetHealth = FMath::Clamp(TargetHealth + HealthDelta, 0.f, static_cast<float>(MaxHealth));
+	DisplayedHealth = FMath::Clamp(DisplayedHealth, 0.f, static_cast<float>(MaxHealth));
+	TargetHealth = FMath::Clamp(TargetHealth, 0.f, static_cast<float>(MaxHealth));
 
 	if (ProgressBar_Health)
 	{

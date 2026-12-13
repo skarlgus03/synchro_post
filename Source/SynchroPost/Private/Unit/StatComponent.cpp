@@ -7,6 +7,9 @@
 #include "Unit/Unit.h"
 #include "Slot/UnitSlot.h"
 #include "Math/DamageMath.h"
+#include "Slot/UnitSlotComponent.h"
+#include "SynchroPost.h"
+#include "HAL/IConsoleManager.h"
 
 
 
@@ -268,7 +271,18 @@ void UStatComponent::RefreshAllStats()
 	if (GetOwner() != nullptr && GetOwner()->HasAuthority())
 	{
 		const int32 HealthDelta = NewMaxHealth - OldMaxHealth;
-		CurrentHealth = FMath::Clamp(CurrentHealth + HealthDelta, 0, NewMaxHealth);
+		if (OldMaxHealth <= 0)
+		{
+			// 스탯 초기화 (InitializeStats가 표를 비운 뒤). 첫 스폰은 0 + 최대 체력
+			CurrentHealth = FMath::Clamp(CurrentHealth + HealthDelta, 0, NewMaxHealth);
+		}
+		else if (CurrentHealth > 0)
+		{
+			// 최대 체력 변경(장비, 상태 효과)은 유닛을 죽이지 않는다: 살아 있으면 최소 1.
+			// 생사 판정(AUnit::HandleHealthChanged)을 거치지 않으므로 여기서 0을 만들면 체력 0인 생존 유닛이 남는다
+			CurrentHealth = FMath::Clamp(CurrentHealth + HealthDelta, FMath::Min(1, NewMaxHealth), NewMaxHealth);
+		}
+		// 죽은 유닛(0)은 그대로 둔다: 최대 체력 변경으로 살아나지 않는다
 	}
 
 	if (NewMaxHealth != OldMaxHealth)
@@ -320,6 +334,45 @@ FSPHealthActionData UStatComponent::ApplyHeal(FSPHealthActionData HealData)
 
 	return HealData;
 }
+
+void UStatComponent::S_SetCurrentHealthForDebug(int32 NewHealth)
+{
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
+	{
+		return;
+	}
+
+	CurrentHealth = FMath::Clamp(NewHealth, 0, GetStat(SPTags::Stat::Combat::Primary::MaxHealth));
+	OnHealthChangedEvent.Broadcast(CurrentHealth, FSPHealthActionData());
+}
+
+// 테스트용: 슬롯 유닛의 현재 체력을 맞춘다. 서버(리슨 서버) 창에서. 0이면 사망, 0에서 올리면 부활 처리가 돈다
+static FAutoConsoleCommandWithWorldAndArgs GUnitSetHealth(
+	TEXT("sp.Unit.SetHealth"),
+	TEXT("슬롯 유닛의 현재 체력을 맞춘다 (0~최대, max = 최대). sp.Unit.SetHealth <슬롯> <체력|max>"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (World == nullptr || World->GetNetMode() == NM_Client)
+		{
+			UE_LOG(LogSP, Warning, TEXT("[Unit] 서버 창에서 실행할 것"));
+			return;
+		}
+		UUnitSlotComponent* SlotComponent = UUnitSlotComponent::Get(World);
+		UUnitSlot* Slot = (SlotComponent && Args.Num() >= 2) ? SlotComponent->GetUnitSlotByIndex(FCString::Atoi(*Args[0])) : nullptr;
+		AUnit* Unit = Slot ? Slot->GetCurrentUnit() : nullptr;
+		UStatComponent* Stats = Unit ? Unit->GetStatComponent() : nullptr;
+		if (Stats == nullptr)
+		{
+			UE_LOG(LogSP, Warning, TEXT("[Unit] 사용법: sp.Unit.SetHealth <슬롯> <체력|max> (유닛 있는 슬롯)"));
+			return;
+		}
+
+		const int32 MaxHealth = Stats->GetStat(SPTags::Stat::Combat::Primary::MaxHealth);
+		const int32 NewHealth = Args[1].Equals(TEXT("max"), ESearchCase::IgnoreCase) ? MaxHealth : FCString::Atoi(*Args[1]);
+		Stats->S_SetCurrentHealthForDebug(NewHealth);
+		UE_LOG(LogSP, Display, TEXT("[Unit] 체력 설정 | Slot=%s Unit=%s 체력=%d/%d 사망=%s"),
+			*Args[0], *Unit->GetName(), Stats->GetCurrentHealth(), MaxHealth, Unit->IsDead() ? TEXT("예") : TEXT("아니오"));
+	}));
 
 void UStatComponent::SetSlotModifiers(const TArray<FStatModifierEntry>& NewModifiers)
 {

@@ -60,6 +60,10 @@ public:
 	// 체력 변화 적용
 	FSPHealthActionData ApplyHealthChange(const FSPHealthActionData& ActionData);
 
+	// 테스트용 (sp.Unit.SetHealth). 방어·내성 없이 현재 체력을 0~최대로 맞추고 체력 변경을 알린다
+	// → 서버의 생사 판정(AUnit::HandleHealthChanged)이 돈다. 전투 연출 이벤트(피해 숫자)는 만들지 않는다
+	void S_SetCurrentHealthForDebug(int32 NewHealth);
+
 	// 장비 모디파이어를 받아 저장합니다.
 	UFUNCTION(BlueprintCallable, Category = "Stat")
 	void SetSlotModifiers(const TArray<FStatModifierEntry>& NewModifiers);
