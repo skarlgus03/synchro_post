@@ -52,33 +52,6 @@ namespace SPTags
 		}
 	}
 
-	namespace Source
-	{
-		namespace Item
-		{
-			namespace Equipment
-			{
-				UE_DEFINE_GAMEPLAY_TAG(Weapon, "Source.Item.Equipment.Weapon");
-				namespace Armor
-				{
-					UE_DEFINE_GAMEPLAY_TAG(Head, "Source.Item.Equipment.Armor.Head");
-					UE_DEFINE_GAMEPLAY_TAG(Chest, "Source.Item.Equipment.Armor.Chest");
-					UE_DEFINE_GAMEPLAY_TAG(Hands, "Source.Item.Equipment.Armor.Hands");
-					UE_DEFINE_GAMEPLAY_TAG(Feet, "Source.Item.Equipment.Armor.Feet");
-				}
-				namespace Accessory
-				{
-					UE_DEFINE_GAMEPLAY_TAG(Ring, "Source.Item.Equipment.Accessory.Ring");
-					UE_DEFINE_GAMEPLAY_TAG(Necklace, "Source.Item.Equipment.Accessory.Necklace");
-				}
-			}
-			namespace Consumable
-			{
-				UE_DEFINE_GAMEPLAY_TAG(Potion, "Source.Item.Consumable.Potion");
-			}
-		}
-	}
-
 	namespace Action
 	{
 		namespace Damage
@@ -119,11 +92,8 @@ namespace SPTags
 				UE_DEFINE_GAMEPLAY_TAG(Hands, "Item.Equipment.Armor.Hands");
 				UE_DEFINE_GAMEPLAY_TAG(Feet, "Item.Equipment.Armor.Feet");
 			}
-			namespace Accessory
-			{
-				UE_DEFINE_GAMEPLAY_TAG(Ring, "Item.Equipment.Accessory.Ring");
-				UE_DEFINE_GAMEPLAY_TAG(Necklace, "Item.Equipment.Accessory.Necklace");
-			}
+			UE_DEFINE_GAMEPLAY_TAG(Accessory, "Item.Equipment.Accessory");
+			UE_DEFINE_GAMEPLAY_TAG(Artifact, "Item.Equipment.Artifact");
 		}
 		namespace Consumable
 		{

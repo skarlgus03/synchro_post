@@ -10,6 +10,18 @@ class UUnitStatDataAsset;
 class UUnitDataAsset;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnHealthChanged, int32, NewHealth, const FSPHealthActionData&, ActionData);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnMaxHealthChanged, int32 /*NewMaxHealth*/);
+
+// 보정이 어디에 더해지는가. FStatModifier의 태그 위치로 정한다. 종류마다 읽는 칸이 다르다:
+//   Stat       (Stat.Combat.* 등 나머지): (기본 + FlatValue 합) × (1 + PercentValue 합 / 100), 마지막에 한 번 반올림
+//   Gimmick    (Stat.Gimmick.*): FlatValue만. 기본 + 합을 1~10으로 자른다. PercentValue는 무시
+//   Resistance (Trait.*): PercentValue만, %p로 더한다 (기본 20% + 10 = 30%). FlatValue는 무시
+enum class EStatModifierTarget : uint8
+{
+	Stat,
+	Gimmick,
+	Resistance,
+};
 
 
 
@@ -22,6 +34,9 @@ class SYNCHROPOST_API UStatComponent : public UActorComponent
 public:
 	UPROPERTY(BlueprintAssignable, Category = "Unit Stat")
 	FOnHealthChanged OnHealthChangedEvent;
+
+	// 모든 기기에서 최종 최대 체력이 바뀌었을 때 (장비, 상태 효과, 초기화). 체력바 최대값용
+	FOnMaxHealthChanged OnMaxHealthChangedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:
@@ -57,8 +72,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Stat")
 	void RemoveStatusEffectModifiers(UObject* Source);
 
+	// 기믹 스탯의 기본값을 바꾼다. 장비 보정은 따로 더해지므로 장비를 빼면 이 값으로 돌아온다
 	UFUNCTION(BlueprintCallable, Category = "Gimmick Stat")
 	void ModifyGimmickStat(FGameplayTag StatTag, int32 Delta);
+
+	static EStatModifierTarget GetModifierTarget(const FGameplayTag& StatTag);
 
 	UFUNCTION(BlueprintCallable, Category = "Unit Stat")
 	int32 GetStat(FGameplayTag StatTag) const;
@@ -112,9 +130,13 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit Stat")
 	TMap<FGameplayTag, int32> Resistances;
 
-	// 기믹 스탯 맵
+	// 기믹 스탯 기본값 (1~10). 최종값은 GetGimmickStat = Clamp(기본 + 장비·상태 효과 보정, 1, 10)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit Stat")
 	TMap<FGameplayTag, int32> GimmickStatMap;
+
+	// 보정 고정값 합. UpdateCachedStatModifier가 채운다
+	TMap<FGameplayTag, int32> GimmickModifierByTag;
+	TMap<FGameplayTag, int32> ResistanceModifierByTag;
 
 	// ===== 캐싱용 스탯 모디파이어 배열 =====
 

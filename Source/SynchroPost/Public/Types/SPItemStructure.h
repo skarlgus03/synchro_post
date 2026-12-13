@@ -5,11 +5,40 @@
 #include "Net/Serialization/FastArraySerializer.h"
 #include "Item/ItemBase.h"
 #include "GameplayTagContainer.h"
+#include "SynchroPost.h"
 #include "SPItemStructure.generated.h"
 
 
 struct FInventoryList;
 struct FEquippedItemList;
+
+// 부위 하나의 칸 수. UUnitSlotComponent::EquipmentSlotRules에 둔다
+USTRUCT(BlueprintType)
+struct FEquipmentSlotRule
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment", meta = (Categories = "Item.Equipment"))
+	FGameplayTag EquipmentTag;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment", meta = (ClampMin = "1"))
+	int32 SlotCount = 1;
+};
+
+// 장착·해제·지급 요청의 결과. 3-3 UI가 거부 이유를 보여 줄 때 쓴다
+UENUM(BlueprintType)
+enum class EEquipItemResult : uint8
+{
+	Success,
+	NotAuthority,
+	InvalidItem,
+	NotInInventory,
+	NoSlotForTag,			// 칸 구성에 없는 부위
+	SlotIndexOutOfRange,	// 그 부위의 칸 수를 넘는 번호
+	UniqueTagConflict,		// 같은 슬롯에 같은 고유 태그 장비가 이미 있다 (교체될 장비는 빼고 본다)
+	NoEmptySlot,			// 바로 장착: 빈칸이 없어 인벤토리에만 넣었다
+	NotEquipped,			// 해제: 그 칸이 비어 있다
+};
 
 USTRUCT(BlueprintType)
 struct FInventoryEntry : public FFastArraySerializerItem
@@ -19,31 +48,19 @@ struct FInventoryEntry : public FFastArraySerializerItem
 	UPROPERTY()
 	TObjectPtr<UItemBase> Item = nullptr;
 
+	// 클라에서 항목이 아이템 객체보다 먼저 올 수 있다 (아이템은 슬롯보다 늦게 등록된 서브오브젝트).
+	// 그때 Item은 null이고, 객체가 만들어져 참조가 풀리면 PostReplicatedChange가 다시 불린다 (엔진 FastArraySerializer.h, 미해결 GUID 처리)
 	void PostReplicatedAdd(const FFastArraySerializer& InArraySerializer)
 	{
-		if (Item)
-		{
-			UE_LOG(LogTemp, Log, TEXT("Inventory item is added: %s"), *Item->GetName());
-		}
-		else
-		{
-			UE_LOG(LogTemp, Warning, TEXT("Inventory item is added but Item is null!"));
-		}
+		UE_LOG(LogSP, Verbose, TEXT("[Item] (Client) 인벤토리 추가: %s"), Item ? *Item->GetName() : TEXT("아이템 객체 도착 대기"));
 	}
 	void PostReplicatedChange(const FFastArraySerializer& InArraySerializer)
 	{
-		if (Item)
-		{
-			UE_LOG(LogTemp, Log, TEXT("Inventory item is changed: %s"), *Item->GetName());
-		}
-		else
-		{
-			UE_LOG(LogTemp, Warning, TEXT("Inventory item is changed but Item is null!"));
-		}
+		UE_LOG(LogSP, Verbose, TEXT("[Item] (Client) 인벤토리 변경: %s"), Item ? *Item->GetName() : TEXT("아이템 객체 도착 대기"));
 	}
 	void PreReplicatedRemove(const FFastArraySerializer& InArraySerializer)
 	{
-		UE_LOG(LogTemp, Log, TEXT("Inventory item is about to be removed: %s"), *Item->GetName());
+		UE_LOG(LogSP, Verbose, TEXT("[Item] (Client) 인벤토리 제거: %s"), *GetNameSafe(Item));
 	}
 }; 
 
@@ -104,31 +121,18 @@ struct FEquippedItemEntry : public FFastArraySerializerItem
 	UPROPERTY()
 	int32 SlotIndex = 0;
 
+	// 인벤토리 항목과 같다: Item이 null이면 곧 PostReplicatedChange로 채워진다
 	void PostReplicatedAdd(const FFastArraySerializer& InArraySerializer)
 	{
-		if (Item)
-		{
-			UE_LOG(LogTemp, Log, TEXT("Equipped item is added: %s in slot %s"), *Item->GetName(), *SlotTag.ToString());
-		}
-		else
-		{
-			UE_LOG(LogTemp, Warning, TEXT("Equipped item is added but Item is null in slot %s!"), *SlotTag.ToString());
-		}
+		UE_LOG(LogSP, Verbose, TEXT("[Item] (Client) 장비 추가: %s[%d] %s"), *SlotTag.ToString(), SlotIndex, Item ? *Item->GetName() : TEXT("아이템 객체 도착 대기"));
 	}
 	void PostReplicatedChange(const FFastArraySerializer& InArraySerializer)
 	{
-		if (Item)
-		{
-			UE_LOG(LogTemp, Log, TEXT("Equipped item is changed: %s in slot %s"), *Item->GetName(), *SlotTag.ToString());
-		}
-		else
-		{
-			UE_LOG(LogTemp, Warning, TEXT("Equipped item is changed but Item is null in slot %s!"), *SlotTag.ToString());
-		}
+		UE_LOG(LogSP, Verbose, TEXT("[Item] (Client) 장비 변경: %s[%d] %s"), *SlotTag.ToString(), SlotIndex, Item ? *Item->GetName() : TEXT("아이템 객체 도착 대기"));
 	}
 	void PreReplicatedRemove(const FFastArraySerializer& InArraySerializer)
 	{
-		UE_LOG(LogTemp, Log, TEXT("Equipped item is about to be removed: %s from slot %s"), *Item->GetName(), *SlotTag.ToString());
+		UE_LOG(LogSP, Verbose, TEXT("[Item] (Client) 장비 제거: %s[%d] %s"), *SlotTag.ToString(), SlotIndex, *GetNameSafe(Item));
 	}
 };
 
@@ -161,6 +165,7 @@ struct FEquippedItemList : public FFastArraySerializer
 
 			FEquippedItemEntry& NewEntry = Entries.AddDefaulted_GetRef();
 			NewEntry.SlotTag = SlotTag;
+			NewEntry.SlotIndex = SlotIndex;
 			NewEntry.Item = NewItem;
 			MarkItemDirty(NewEntry);
 		}

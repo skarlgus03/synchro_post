@@ -203,14 +203,46 @@ void UStatComponent::UpdateCachedStatModifier()
 	TArray<FStatModifierEntry> AllModifiers = SlotStatModifiers; 
 	AllModifiers.Append(StatusEffectModifiers); 
 
+	GimmickModifierByTag.Reset();
+	ResistanceModifierByTag.Reset();
+
 	for (const FStatModifierEntry& ModifierEntry : AllModifiers)
 	{
-		if (FUnitStat* TargetStat = StatMap.Find(ModifierEntry.StatModifier.StatTag))
+		const FStatModifier& Modifier = ModifierEntry.StatModifier;
+		switch (GetModifierTarget(Modifier.StatTag))
 		{
-			TargetStat->CachedModifier.FlatValue += ModifierEntry.StatModifier.FlatValue;
-			TargetStat->CachedModifier.PercentValue += ModifierEntry.StatModifier.PercentValue;
+		case EStatModifierTarget::Gimmick:
+			GimmickModifierByTag.FindOrAdd(Modifier.StatTag) += Modifier.FlatValue;
+			break;
+		case EStatModifierTarget::Resistance:
+			ResistanceModifierByTag.FindOrAdd(Modifier.StatTag) += Modifier.PercentValue;	// %p
+			break;
+		case EStatModifierTarget::Stat:
+			if (FUnitStat* TargetStat = StatMap.Find(Modifier.StatTag))
+			{
+				TargetStat->CachedModifier.FlatValue += Modifier.FlatValue;
+				TargetStat->CachedModifier.PercentValue += Modifier.PercentValue;
+			}
+			break;
 		}
 	}
+}
+
+EStatModifierTarget UStatComponent::GetModifierTarget(const FGameplayTag& StatTag)
+{
+	// 둘 다 네이티브 태그의 부모라 항상 있다 (SPGameplayTags.cpp)
+	static const FGameplayTag GimmickRootTag = FGameplayTag::RequestGameplayTag(TEXT("Stat.Gimmick"));
+	static const FGameplayTag TraitRootTag = FGameplayTag::RequestGameplayTag(TEXT("Trait"));
+
+	if (StatTag.MatchesTag(GimmickRootTag))
+	{
+		return EStatModifierTarget::Gimmick;
+	}
+	if (StatTag.MatchesTag(TraitRootTag))
+	{
+		return EStatModifierTarget::Resistance;
+	}
+	return EStatModifierTarget::Stat;
 }
 
 void UStatComponent::OnRep_CurrentHealth()
@@ -230,12 +262,18 @@ void UStatComponent::RefreshAllStats()
 		Pair.Value.UpdateFinalValue();
 	}
 
+	const int32 NewMaxHealth = GetStat(SPTags::Stat::Combat::Primary::MaxHealth);
+
 	// 클라에서 최대 체력 차이를 더하면 재접속이나 장비 복제 때 이미 받은 현재 체력을 덮어쓴다.
 	if (GetOwner() != nullptr && GetOwner()->HasAuthority())
 	{
-		const int32 NewMaxHealth = GetStat(SPTags::Stat::Combat::Primary::MaxHealth);
 		const int32 HealthDelta = NewMaxHealth - OldMaxHealth;
 		CurrentHealth = FMath::Clamp(CurrentHealth + HealthDelta, 0, NewMaxHealth);
+	}
+
+	if (NewMaxHealth != OldMaxHealth)
+	{
+		OnMaxHealthChangedEvent.Broadcast(NewMaxHealth);
 	}
 }
 
@@ -306,7 +344,9 @@ void UStatComponent::RemoveStatusEffectModifiers(UObject* Source)
 
 void UStatComponent::ModifyGimmickStat(FGameplayTag StatTag, int32 Delta)
 {
-	int32 Current = GetGimmickStat(StatTag);
+	// 최종값(GetGimmickStat)이 아니라 기본값에 더한다. 최종값에 더하면 장비 보정이 기본값으로 굳는다
+	const int32* BaseGimmickStat = GimmickStatMap.Find(StatTag);
+	const int32 Current = BaseGimmickStat ? *BaseGimmickStat : GimmickStatDefault;
 	GimmickStatMap.Add(StatTag, FMath::Clamp(Current + Delta, GimmickStatMin, GimmickStatMax));
 }
 
@@ -321,18 +361,15 @@ int32 UStatComponent::GetStat(FGameplayTag StatTag) const
 
 int32 UStatComponent::GetResistance(FGameplayTag StatTag) const
 {
-	if (const int32* Resistance = Resistances.Find(StatTag))
-	{
-		return *Resistance;
-	}
-	return 0;
+	const int32* BaseResistance = Resistances.Find(StatTag);
+	const int32* ResistanceModifier = ResistanceModifierByTag.Find(StatTag);
+	return (BaseResistance ? *BaseResistance : 0) + (ResistanceModifier ? *ResistanceModifier : 0);
 }
 
 int32 UStatComponent::GetGimmickStat(FGameplayTag StatTag) const
 {
-	if (const int32* GimmickStat = GimmickStatMap.Find(StatTag))
-	{
-		return *GimmickStat;
-	}
-	return GimmickStatDefault;
+	const int32* BaseGimmickStat = GimmickStatMap.Find(StatTag);
+	const int32* GimmickModifier = GimmickModifierByTag.Find(StatTag);
+	const int32 Total = (BaseGimmickStat ? *BaseGimmickStat : GimmickStatDefault) + (GimmickModifier ? *GimmickModifier : 0);
+	return FMath::Clamp(Total, GimmickStatMin, GimmickStatMax);
 }

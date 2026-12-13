@@ -14,122 +14,219 @@ UUnitSlot::UUnitSlot()
 
 }
 
-void UUnitSlot::EquipItemFromInventoryIndex(UItemBase* ItemBase, int32 SlotIndex)
+EEquipItemResult UUnitSlot::S_EquipItem(UItemBase* Item, int32 EquipSlotIndex)
 {
 	if (HasAuthorityFromOuter() == false)
 	{
-		return;
+		return EEquipItemResult::NotAuthority;
 	}
-	if (ItemBase == nullptr || ItemBase->GetItemDataAsset() == nullptr)
+	if (Item == nullptr || Item->GetItemDataAsset() == nullptr)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("EquipItemFromInventory called with null ItemBase or ItemDataAsset"));
-		return;
+		UE_LOG(LogSP, Warning, TEXT("[Item] 장착 거부: 아이템이나 DA가 없다 | Slot=%s"), *GetName());
+		return EEquipItemResult::InvalidItem;
 	}
-
-	bool bFoundInInventory = false;
-
-	for (const FInventoryEntry& Entry : SlotInventory.Entries)
+	if (IsInInventory(Item) == false)
 	{
-		if (Entry.Item == ItemBase)
-		{
-			bFoundInInventory = true;
-			break;
-		}
+		UE_LOG(LogSP, Warning, TEXT("[Item] 장착 거부: 이 슬롯 인벤토리에 없다 | Slot=%s Item=%s"), *GetName(), *Item->GetName());
+		return EEquipItemResult::NotInInventory;
 	}
-	if (bFoundInInventory == false)
+
+	const EEquipItemResult CheckResult = CanEquipAt(Item, EquipSlotIndex);
+	if (CheckResult != EEquipItemResult::Success)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Item is not existed in Inventory"));
-		return;
+		UE_LOG(LogSP, Warning, TEXT("[Item] 장착 거부: %s | Slot=%s Item=%s Index=%d"),
+			*UEnum::GetValueAsString(CheckResult), *GetName(), *Item->GetName(), EquipSlotIndex);
+		return CheckResult;
 	}
 
-	FGameplayTag ItemTag = ItemBase->GetItemDataAsset()->EquipmentTag;
-
-	for (const FEquippedItemEntry& Entry : EquippedItem.Entries)
+	const FGameplayTag EquipmentTag = Item->GetItemDataAsset()->EquipmentTag;
+	UItemBase* ReplacedItem = GetEquippedItemByTag(EquipmentTag, EquipSlotIndex);
+	if (ReplacedItem)
 	{
-		if (Entry.SlotTag == ItemTag && Entry.SlotIndex == SlotIndex && Entry.Item != nullptr)
-		{
-			UnequipItemToInventory(ItemTag, SlotIndex);
-			break;
-		}
+		EquippedItem.RemoveItem(EquipmentTag, EquipSlotIndex);
+		ReplacedItem->OnUnequipped();
+		SlotInventory.AddItem(ReplacedItem);
 	}
 
-	SlotInventory.RemoveItem(ItemBase);
-	EquippedItem.AddItem(ItemTag, ItemBase, SlotIndex);
+	SlotInventory.RemoveItem(Item);
+	EquippedItem.AddItem(EquipmentTag, Item, EquipSlotIndex);
+	Item->OnEquipped(this, CurrentUnit);
+
+	UE_LOG(LogSP, Log, TEXT("[Item] 장착 | Slot=%s Item=%s %s[%d] 교체=%s"),
+		*GetName(), *Item->GetName(), *EquipmentTag.ToString(), EquipSlotIndex, *GetNameSafe(ReplacedItem));
 
 	RefreshEquipmentStatModifiers();
+	return EEquipItemResult::Success;
 }
 
-void UUnitSlot::EquipItemDirect(UItemBase* ItemBase)
+EEquipItemResult UUnitSlot::S_EquipItemToEmptySlot(UItemBase* Item)
 {
 	if (HasAuthorityFromOuter() == false)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("EquipItemDirect called on non-authority object"));
-		return;
+		return EEquipItemResult::NotAuthority;
+	}
+	if (Item == nullptr || Item->GetItemDataAsset() == nullptr)
+	{
+		return EEquipItemResult::InvalidItem;
 	}
 
-	if (ItemBase == nullptr || ItemBase->GetItemDataAsset() == nullptr)
+	const FGameplayTag EquipmentTag = Item->GetItemDataAsset()->EquipmentTag;
+	const int32 SlotCount = GetEquipmentSlotCount(EquipmentTag);
+	if (SlotCount == 0)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("EquipItemDirect called with null ItemBase or ItemDataAsset"));
-		return;
+		return S_EquipItem(Item, 0);	// 거부 로그는 S_EquipItem이 남긴다
 	}
 
-	AddItemToInventory(ItemBase);
-	EquipItemFromInventoryIndex(ItemBase);
-}
-
-void UUnitSlot::UnequipItemToInventory(FGameplayTag SlotTag, int32 SlotIndex)
-{
-	if (HasAuthorityFromOuter() == false)
+	for (int32 EquipSlotIndex = 0; EquipSlotIndex < SlotCount; ++EquipSlotIndex)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("UnequipItem called on non-authority object"));
-		return;
-	}
-
-	if (SlotTag.IsValid() == false)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("UnequipItem called with invalid SlotTag"));
-		return;
-	}
-
-	UItemBase* ItemToUnequip = nullptr;
-	for (const FEquippedItemEntry& Entry : EquippedItem.Entries)
-	{
-		if (Entry.SlotTag == SlotTag && Entry.SlotIndex == SlotIndex)
+		if (GetEquippedItemByTag(EquipmentTag, EquipSlotIndex) == nullptr)
 		{
-			ItemToUnequip = Entry.Item;
-			break;
+			return S_EquipItem(Item, EquipSlotIndex);
 		}
 	}
 
+	UE_LOG(LogSP, Log, TEXT("[Item] 빈칸 없음, 인벤토리에 둔다 | Slot=%s Item=%s"), *GetName(), *Item->GetName());
+	return EEquipItemResult::NoEmptySlot;
+}
+
+EEquipItemResult UUnitSlot::S_UnequipItem(FGameplayTag EquipmentTag, int32 EquipSlotIndex)
+{
+	if (HasAuthorityFromOuter() == false)
+	{
+		return EEquipItemResult::NotAuthority;
+	}
+
+	UItemBase* ItemToUnequip = GetEquippedItemByTag(EquipmentTag, EquipSlotIndex);
 	if (ItemToUnequip == nullptr)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("No item equipped in slot with tag: %s"), *SlotTag.ToString());
-		return;
+		UE_LOG(LogSP, Warning, TEXT("[Item] 해제 거부: 빈칸 | Slot=%s %s[%d]"), *GetName(), *EquipmentTag.ToString(), EquipSlotIndex);
+		return EEquipItemResult::NotEquipped;
 	}
 
-	EquippedItem.RemoveItem(SlotTag, SlotIndex);
+	EquippedItem.RemoveItem(EquipmentTag, EquipSlotIndex);
+	ItemToUnequip->OnUnequipped();
 	SlotInventory.AddItem(ItemToUnequip);
 
+	UE_LOG(LogSP, Log, TEXT("[Item] 해제 | Slot=%s Item=%s %s[%d]"), *GetName(), *ItemToUnequip->GetName(), *EquipmentTag.ToString(), EquipSlotIndex);
+
 	RefreshEquipmentStatModifiers();
+	return EEquipItemResult::Success;
 }
 
-void UUnitSlot::AddItemToInventory(UItemBase* NewItem)
+void UUnitSlot::S_AddItemToInventory(UItemBase* NewItem)
 {
-	if (HasAuthorityFromOuter() == false)
+	if (HasAuthorityFromOuter() == false || NewItem == nullptr)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("AddItemToInventory called on non-authority object"));
 		return;
 	}
-
-	if (NewItem == nullptr)
+	if (ContainsItem(NewItem))
 	{
-		UE_LOG(LogTemp, Warning, TEXT("AddItemToInventory called with null NewItem"));
+		UE_LOG(LogSP, Warning, TEXT("[Item] 인벤토리 추가 거부: 이미 있다 | Slot=%s Item=%s"), *GetName(), *NewItem->GetName());
 		return;
 	}
-
 	SlotInventory.AddItem(NewItem);
-	UE_LOG(LogTemp, Log, TEXT("Added item to inventory: %s"), *NewItem->GetName());
+}
 
+void UUnitSlot::S_RemoveItem(UItemBase* Item)
+{
+	if (HasAuthorityFromOuter() == false || Item == nullptr)
+	{
+		return;
+	}
+
+	for (const FEquippedItemEntry& Entry : EquippedItem.Entries)
+	{
+		if (Entry.Item == Item)
+		{
+			const FGameplayTag EquipmentTag = Entry.SlotTag;
+			const int32 EquipSlotIndex = Entry.SlotIndex;
+			EquippedItem.RemoveItem(EquipmentTag, EquipSlotIndex);
+			Item->OnUnequipped();
+			RefreshEquipmentStatModifiers();
+			return;
+		}
+	}
+	SlotInventory.RemoveItem(Item);
+}
+
+bool UUnitSlot::ContainsItem(const UItemBase* Item) const
+{
+	if (Item == nullptr)
+	{
+		return false;
+	}
+	if (IsInInventory(Item))
+	{
+		return true;
+	}
+	for (const FEquippedItemEntry& Entry : EquippedItem.Entries)
+	{
+		if (Entry.Item == Item)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UUnitSlot::IsInInventory(const UItemBase* Item) const
+{
+	if (Item == nullptr)
+	{
+		return false;
+	}
+	for (const FInventoryEntry& Entry : SlotInventory.Entries)
+	{
+		if (Entry.Item == Item)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+EEquipItemResult UUnitSlot::CanEquipAt(const UItemBase* Item, int32 EquipSlotIndex) const
+{
+	const UItemDataAsset* ItemData = Item ? Item->GetItemDataAsset() : nullptr;
+	if (ItemData == nullptr)
+	{
+		return EEquipItemResult::InvalidItem;
+	}
+
+	const int32 SlotCount = GetEquipmentSlotCount(ItemData->EquipmentTag);
+	if (SlotCount == 0)
+	{
+		return EEquipItemResult::NoSlotForTag;
+	}
+	if (EquipSlotIndex < 0 || EquipSlotIndex >= SlotCount)
+	{
+		return EEquipItemResult::SlotIndexOutOfRange;
+	}
+
+	if (ItemData->UniqueTags.IsEmpty() == false)
+	{
+		for (const FEquippedItemEntry& Entry : EquippedItem.Entries)
+		{
+			// 교체될 장비는 빼고 본다 → 같은 계열 상위 장비로 갈아낄 수 있다
+			const bool bWillBeReplaced = Entry.SlotTag == ItemData->EquipmentTag && Entry.SlotIndex == EquipSlotIndex;
+			if (bWillBeReplaced || Entry.Item == nullptr || Entry.Item == Item || Entry.Item->GetItemDataAsset() == nullptr)
+			{
+				continue;
+			}
+			if (Entry.Item->GetItemDataAsset()->UniqueTags.HasAnyExact(ItemData->UniqueTags))
+			{
+				return EEquipItemResult::UniqueTagConflict;
+			}
+		}
+	}
+
+	return EEquipItemResult::Success;
+}
+
+int32 UUnitSlot::GetEquipmentSlotCount(const FGameplayTag& EquipmentTag) const
+{
+	const UUnitSlotComponent* SlotComponent = GetTypedOuter<UUnitSlotComponent>();
+	return SlotComponent ? SlotComponent->GetEquipmentSlotCount(EquipmentTag) : 0;
 }
 
 void UUnitSlot::SetUnit(AUnit* NewUnit)
@@ -150,14 +247,14 @@ void UUnitSlot::SetUnit(AUnit* NewUnit)
 		return;
 	}
 
-	CurrentUnit = NewUnit;
-
-	if (CurrentUnit)
+	// 슬롯의 장비는 슬롯에 남는다. 떠나는 유닛에게서는 보정을 걷는다
+	if (CurrentUnit && CurrentUnit->GetStatComponent())
 	{
-		CurrentUnit->SetCurrentSlot(this);
+		CurrentUnit->GetStatComponent()->SetSlotModifiers(TArray<FStatModifierEntry>());
 	}
 
-	RefreshEquipmentStatModifiers();
+	CurrentUnit = NewUnit;
+	OnRep_CurrentUnit();
 }
 
 void UUnitSlot::RefreshEquipmentStatModifiers()
@@ -183,7 +280,7 @@ void UUnitSlot::PushStatModifiersToStatComponent()
 	}
 	if (CurrentUnit->GetStatComponent() == nullptr)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("CurrentUnit has no StatComponent"));
+		UE_LOG(LogSP, Warning, TEXT("[Item] 유닛에 StatComponent가 없다 | Unit=%s"), *CurrentUnit->GetName());
 		return;
 	}
 	TArray<FStatModifierEntry> NewModifiers;
@@ -224,6 +321,15 @@ void UUnitSlot::OnRep_EquippedItem()
 void UUnitSlot::OnRep_OwnerPlayerState()
 {
 	BroadcastOwnerChanged();
+}
+
+void UUnitSlot::OnRep_CurrentUnit()
+{
+	if (CurrentUnit)
+	{
+		CurrentUnit->SetCurrentSlot(this);
+	}
+	RefreshEquipmentStatModifiers();
 }
 
 bool UUnitSlot::HasAuthorityFromOuter() const

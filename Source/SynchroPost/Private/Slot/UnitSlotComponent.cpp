@@ -4,6 +4,186 @@
 #include "SynchroPost.h"
 #include "Framework/SPPlayerState.h"
 #include "Framework/SPGameState.h"
+#include "Item/ItemBase.h"
+#include "Item/ItemDataAsset.h"
+#include "Types/SPGameplayTags.h"
+#include "Slot/UnitSlot.h"
+#include "Unit/Unit.h"
+#include "Unit/StatComponent.h"
+#include "Engine/ObjectLibrary.h"
+#include "HAL/IConsoleManager.h"
+
+// ===== 테스트용 명령 (3-1). 지급·장착·해제는 서버(리슨 서버) 창에서, Dump는 어느 창에서나 =====
+namespace UnitSlotDebug
+{
+	static UUnitSlotComponent* GetServerSlotComponent(UWorld* World)
+	{
+		if (World == nullptr || World->GetNetMode() == NM_Client)
+		{
+			UE_LOG(LogSP, Warning, TEXT("[Item] 서버 창에서 실행할 것"));
+			return nullptr;
+		}
+		return UUnitSlotComponent::Get(World);
+	}
+
+	// 이름(DA_WoodenSword) 또는 경로(/Game/.../DA_WoodenSword.DA_WoodenSword)
+	static UItemDataAsset* FindItemDataAsset(const FString& NameOrPath)
+	{
+		if (NameOrPath.StartsWith(TEXT("/")))
+		{
+			return LoadObject<UItemDataAsset>(nullptr, *NameOrPath);
+		}
+
+		UObjectLibrary* Library = UObjectLibrary::CreateLibrary(UItemDataAsset::StaticClass(), false, true);
+		Library->LoadAssetDataFromPath(TEXT("/Game"));
+		TArray<FAssetData> AssetDatas;
+		Library->GetAssetDataList(AssetDatas);
+		for (const FAssetData& AssetData : AssetDatas)
+		{
+			if (AssetData.AssetName.ToString().Equals(NameOrPath, ESearchCase::IgnoreCase))
+			{
+				return Cast<UItemDataAsset>(AssetData.GetAsset());
+			}
+		}
+		return nullptr;
+	}
+
+	// Item.Equipment.Weapon / Weapon / Chest / Accessory 처럼 끝 이름만 써도 된다
+	static FGameplayTag FindEquipmentTag(const FString& Name)
+	{
+		for (const FString& Candidate : { Name, TEXT("Item.Equipment.") + Name, TEXT("Item.Equipment.Armor.") + Name })
+		{
+			const FGameplayTag Tag = FGameplayTag::RequestGameplayTag(FName(*Candidate), false);
+			if (Tag.IsValid())
+			{
+				return Tag;
+			}
+		}
+		return FGameplayTag();
+	}
+
+	static UItemBase* GetInventoryItem(UUnitSlot* Slot, int32 InventoryIndex)
+	{
+		const TArray<FInventoryEntry>& Entries = Slot->GetInventoryEntries();
+		return Entries.IsValidIndex(InventoryIndex) ? Entries[InventoryIndex].Item.Get() : nullptr;
+	}
+
+	static void DumpSlot(UUnitSlot* Slot, int32 UnitSlotIndex, bool bIsServer)
+	{
+		AUnit* Unit = Slot->GetCurrentUnit();
+		UE_LOG(LogSP, Display, TEXT("[Item] ===== 슬롯 %d (%s) 유닛=%s ====="), UnitSlotIndex, bIsServer ? TEXT("Server") : TEXT("Client"), *GetNameSafe(Unit));
+
+		const TArray<FInventoryEntry>& InventoryEntries = Slot->GetInventoryEntries();
+		for (int32 i = 0; i < InventoryEntries.Num(); ++i)
+		{
+			const UItemBase* Item = InventoryEntries[i].Item;
+			UE_LOG(LogSP, Display, TEXT("[Item]  인벤 %d: %s DA=%s"), i, *GetNameSafe(Item), Item ? *GetNameSafe(Item->GetItemDataAsset()) : TEXT("-"));
+		}
+		for (const FEquippedItemEntry& Entry : Slot->GetEquippedItemEntries())
+		{
+			const UItemBase* Item = Entry.Item;
+			UE_LOG(LogSP, Display, TEXT("[Item]  장착 %s[%d]: %s DA=%s"), *Entry.SlotTag.ToString(), Entry.SlotIndex,
+				*GetNameSafe(Item), Item ? *GetNameSafe(Item->GetItemDataAsset()) : TEXT("-"));
+		}
+
+		const UStatComponent* Stats = Unit ? Unit->GetStatComponent() : nullptr;
+		if (Stats)
+		{
+			UE_LOG(LogSP, Display, TEXT("[Item]  체력 %d/%d 물공 %d 행운 %d 힘 %d 얼음저항 %d"),
+				Stats->GetCurrentHealth(),
+				Stats->GetStat(SPTags::Stat::Combat::Primary::MaxHealth),
+				Stats->GetStat(SPTags::Stat::Combat::Primary::AtkPhysical),
+				Stats->GetGimmickStat(SPTags::Stat::Gimmick::Luck),
+				Stats->GetGimmickStat(SPTags::Stat::Gimmick::Strength),
+				Stats->GetResistance(SPTags::Trait::Element::Ice));
+		}
+	}
+}
+
+static FAutoConsoleCommandWithWorldAndArgs GItemGive(
+	TEXT("sp.Item.Give"),
+	TEXT("슬롯에 아이템을 지급한다. sp.Item.Give <슬롯> <DA 이름|경로> [equip]"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		UUnitSlotComponent* SlotComponent = UnitSlotDebug::GetServerSlotComponent(World);
+		if (SlotComponent == nullptr || Args.Num() < 2)
+		{
+			UE_LOG(LogSP, Warning, TEXT("[Item] 사용법: sp.Item.Give <슬롯> <DA 이름|경로> [equip]"));
+			return;
+		}
+		UItemDataAsset* ItemData = UnitSlotDebug::FindItemDataAsset(Args[1]);
+		if (ItemData == nullptr)
+		{
+			UE_LOG(LogSP, Warning, TEXT("[Item] DA를 찾지 못했다: %s"), *Args[1]);
+			return;
+		}
+		const int32 UnitSlotIndex = FCString::Atoi(*Args[0]);
+		UItemBase* NewItem = SlotComponent->S_GiveItem(UnitSlotIndex, ItemData);
+		if (NewItem && Args.Num() >= 3 && Args[2].Equals(TEXT("equip"), ESearchCase::IgnoreCase))
+		{
+			const EEquipItemResult Result = SlotComponent->GetUnitSlotByIndex(UnitSlotIndex)->S_EquipItemToEmptySlot(NewItem);
+			UE_LOG(LogSP, Display, TEXT("[Item] 바로 장착 결과: %s"), *UEnum::GetValueAsString(Result));
+		}
+	}));
+
+static FAutoConsoleCommandWithWorldAndArgs GItemEquip(
+	TEXT("sp.Item.Equip"),
+	TEXT("인벤토리 아이템을 낀다. 칸을 빼면 첫 빈칸. sp.Item.Equip <슬롯> <인벤 순서> [칸]"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		UUnitSlotComponent* SlotComponent = UnitSlotDebug::GetServerSlotComponent(World);
+		UUnitSlot* Slot = (SlotComponent && Args.Num() >= 2) ? SlotComponent->GetUnitSlotByIndex(FCString::Atoi(*Args[0])) : nullptr;
+		if (Slot == nullptr)
+		{
+			UE_LOG(LogSP, Warning, TEXT("[Item] 사용법: sp.Item.Equip <슬롯> <인벤 순서> [칸]"));
+			return;
+		}
+		UItemBase* Item = UnitSlotDebug::GetInventoryItem(Slot, FCString::Atoi(*Args[1]));
+		const EEquipItemResult Result = (Args.Num() >= 3)
+			? Slot->S_EquipItem(Item, FCString::Atoi(*Args[2]))
+			: Slot->S_EquipItemToEmptySlot(Item);
+		UE_LOG(LogSP, Display, TEXT("[Item] 장착 결과: %s"), *UEnum::GetValueAsString(Result));
+	}));
+
+static FAutoConsoleCommandWithWorldAndArgs GItemUnequip(
+	TEXT("sp.Item.Unequip"),
+	TEXT("장비를 인벤토리로 뺀다. sp.Item.Unequip <슬롯> <부위: Weapon|Head|Chest|Hands|Feet|Accessory|Artifact> [칸]"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		UUnitSlotComponent* SlotComponent = UnitSlotDebug::GetServerSlotComponent(World);
+		UUnitSlot* Slot = (SlotComponent && Args.Num() >= 2) ? SlotComponent->GetUnitSlotByIndex(FCString::Atoi(*Args[0])) : nullptr;
+		const FGameplayTag EquipmentTag = (Args.Num() >= 2) ? UnitSlotDebug::FindEquipmentTag(Args[1]) : FGameplayTag();
+		if (Slot == nullptr || EquipmentTag.IsValid() == false)
+		{
+			UE_LOG(LogSP, Warning, TEXT("[Item] 사용법: sp.Item.Unequip <슬롯> <부위> [칸]"));
+			return;
+		}
+		const int32 EquipSlotIndex = (Args.Num() >= 3) ? FCString::Atoi(*Args[2]) : 0;
+		const EEquipItemResult Result = Slot->S_UnequipItem(EquipmentTag, EquipSlotIndex);
+		UE_LOG(LogSP, Display, TEXT("[Item] 해제 결과: %s"), *UEnum::GetValueAsString(Result));
+	}));
+
+static FAutoConsoleCommandWithWorldAndArgs GItemDump(
+	TEXT("sp.Item.Dump"),
+	TEXT("슬롯의 인벤토리·장비·주요 스탯을 로그로 찍는다. 클라 창에서도 된다. sp.Item.Dump [슬롯]"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		UUnitSlotComponent* SlotComponent = World ? UUnitSlotComponent::Get(World) : nullptr;
+		if (SlotComponent == nullptr)
+		{
+			UE_LOG(LogSP, Warning, TEXT("[Item] 슬롯 컴포넌트가 없다"));
+			return;
+		}
+		const bool bIsServer = World->GetNetMode() != NM_Client;
+		TArray<UUnitSlot*>& UnitSlots = SlotComponent->GetUnitSlots();
+		for (int32 i = 0; i < UnitSlots.Num(); ++i)
+		{
+			if (UnitSlots[i] && (Args.Num() == 0 || FCString::Atoi(*Args[0]) == i))
+			{
+				UnitSlotDebug::DumpSlot(UnitSlots[i], i, bIsServer);
+			}
+		}
+	}));
 
 UUnitSlotComponent* UUnitSlotComponent::Get(const UObject* WorldContext)
 {
@@ -19,6 +199,21 @@ UUnitSlotComponent::UUnitSlotComponent()
 	SetIsReplicatedByDefault(true);
 
 	bReplicateUsingRegisteredSubObjectList = true;
+
+	// 기본 칸 구성 (아이템 기획 4장): 무기 1, 머리·몸·손·발 1, 장신구 2, 아티팩트 1
+	auto AddEquipmentSlotRule = [this](const FGameplayTag& EquipmentTag, int32 SlotCount)
+	{
+		FEquipmentSlotRule& Rule = EquipmentSlotRules.AddDefaulted_GetRef();
+		Rule.EquipmentTag = EquipmentTag;
+		Rule.SlotCount = SlotCount;
+	};
+	AddEquipmentSlotRule(SPTags::Item::Equipment::Weapon, 1);
+	AddEquipmentSlotRule(SPTags::Item::Equipment::Armor::Head, 1);
+	AddEquipmentSlotRule(SPTags::Item::Equipment::Armor::Chest, 1);
+	AddEquipmentSlotRule(SPTags::Item::Equipment::Armor::Hands, 1);
+	AddEquipmentSlotRule(SPTags::Item::Equipment::Armor::Feet, 1);
+	AddEquipmentSlotRule(SPTags::Item::Equipment::Accessory, 2);
+	AddEquipmentSlotRule(SPTags::Item::Equipment::Artifact, 1);
 }
 
 // Called when the game starts
@@ -258,4 +453,84 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 			 S_SetSlotOwner(i, NewOwner);
 		 }
 	 }
+ }
+
+ UItemBase* UUnitSlotComponent::S_GiveItem(int32 UnitSlotIndex, UItemDataAsset* ItemData)
+ {
+	 if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
+	 {
+		 return nullptr;
+	 }
+	 UUnitSlot* Slot = GetUnitSlotByIndex(UnitSlotIndex);
+	 if (Slot == nullptr || ItemData == nullptr)
+	 {
+		 UE_LOG(LogSP, Warning, TEXT("[Item] 지급 거부: 슬롯이나 DA가 없다 | Slot=%d Item=%s"), UnitSlotIndex, *GetNameSafe(ItemData));
+		 return nullptr;
+	 }
+
+	 TSubclassOf<UItemBase> ItemClass = ItemData->ItemBaseClass;
+	 if (ItemClass == nullptr)
+	 {
+		 ItemClass = UItemBase::StaticClass();
+	 }
+
+	 UItemBase* NewItem = NewObject<UItemBase>(this, ItemClass);
+	 NewItem->InitializeItem(ItemData);
+
+	 // 등록하지 않으면 복제되지 않는다 (bReplicateUsingRegisteredSubObjectList)
+	 AddReplicatedSubObject(NewItem);
+	 Slot->S_AddItemToInventory(NewItem);
+
+	 UE_LOG(LogSP, Log, TEXT("[Item] 지급 | Slot=%d Item=%s (%s)"), UnitSlotIndex, *NewItem->GetName(), *ItemData->GetName());
+	 return NewItem;
+ }
+
+ void UUnitSlotComponent::S_DestroyItem(UItemBase* Item)
+ {
+	 if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false || Item == nullptr)
+	 {
+		 return;
+	 }
+
+	 if (UUnitSlot* Slot = FindSlotOfItem(Item))
+	 {
+		 Slot->S_RemoveItem(Item);
+	 }
+	 RemoveReplicatedSubObject(Item);
+ }
+
+ void UUnitSlotComponent::NotifyItemDataReplicated(UItemBase* Item)
+ {
+	 if (UUnitSlot* Slot = FindSlotOfItem(Item))
+	 {
+		 Slot->RefreshEquipmentStatModifiers();
+	 }
+ }
+
+ UUnitSlot* UUnitSlotComponent::FindSlotOfItem(const UItemBase* Item) const
+ {
+	 if (Item == nullptr)
+	 {
+		 return nullptr;
+	 }
+	 for (UUnitSlot* Slot : UnitSlots)
+	 {
+		 if (Slot && Slot->ContainsItem(Item))
+		 {
+			 return Slot;
+		 }
+	 }
+	 return nullptr;
+ }
+
+ int32 UUnitSlotComponent::GetEquipmentSlotCount(const FGameplayTag& EquipmentTag) const
+ {
+	 for (const FEquipmentSlotRule& Rule : EquipmentSlotRules)
+	 {
+		 if (Rule.EquipmentTag == EquipmentTag)
+		 {
+			 return FMath::Max(Rule.SlotCount, 0);
+		 }
+	 }
+	 return 0;
  }

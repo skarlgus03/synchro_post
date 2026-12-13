@@ -22,6 +22,21 @@ void UUnitHealthBarWidget::AnimateToHealth(int32 NewHealth)
 	TargetHealth = static_cast<float>(NewHealth);
 }
 
+void UUnitHealthBarWidget::ApplyMaxHealthChange(int32 NewMaxHealth)
+{
+	const int32 ClampedMaxHealth = FMath::Max(NewMaxHealth, 1);
+	const float HealthDelta = static_cast<float>(ClampedMaxHealth - MaxHealth);
+	MaxHealth = ClampedMaxHealth;
+
+	DisplayedHealth = FMath::Clamp(DisplayedHealth + HealthDelta, 0.f, static_cast<float>(MaxHealth));
+	TargetHealth = FMath::Clamp(TargetHealth + HealthDelta, 0.f, static_cast<float>(MaxHealth));
+
+	if (ProgressBar_Health)
+	{
+		ProgressBar_Health->SetPercent(DisplayedHealth / MaxHealth);
+	}
+}
+
 void UUnitHealthBarWidget::ShowDamageNumber(int32 Amount, bool bIsCritical, const FGameplayTagContainer& TypeTags)
 {
 	if (DamageNumberWidgetClass == nullptr || Panel_DamageNumbers == nullptr)

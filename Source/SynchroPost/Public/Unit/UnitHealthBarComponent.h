@@ -63,6 +63,10 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	// 장비·상태 효과로 최대 체력이 바뀌었을 때 (같은 액터의 UStatComponent)
+	void HandleMaxHealthChanged(int32 NewMaxHealth);
 
 	/** 정책 + 연출 체력 + 사건 이유를 종합해 표시 여부를 결정한다. */
 	virtual void UpdateVisibility();
@@ -88,6 +92,8 @@ private:
 	bool bHasSettings = false;
 
 	TWeakObjectPtr<const UMeshComponent> HeightSource;
+
+	FDelegateHandle MaxHealthChangedHandle;
 
 	/** 피격 후 체력바를 붙잡아 둘 시간(초). 연출이 끝나기 전에 사라지지 않게 한다. */
 	UPROPERTY(EditDefaultsOnly, Category = "Health Bar")

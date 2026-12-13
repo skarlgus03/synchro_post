@@ -156,6 +156,32 @@ void UUnitHealthBarComponent::BeginPlay()
 	SetDrawSize(FVector2D(200.0f, 60.0f));
 
 	SetVisibility(false);
+
+	// 장애물처럼 StatComponent가 없는 액터도 이 컴포넌트를 쓴다
+	if (UStatComponent* StatComponent = GetOwner() ? GetOwner()->FindComponentByClass<UStatComponent>() : nullptr)
+	{
+		MaxHealthChangedHandle = StatComponent->OnMaxHealthChangedEvent.AddUObject(this, &UUnitHealthBarComponent::HandleMaxHealthChanged);
+	}
+}
+
+void UUnitHealthBarComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UStatComponent* StatComponent = GetOwner() ? GetOwner()->FindComponentByClass<UStatComponent>() : nullptr)
+	{
+		StatComponent->OnMaxHealthChangedEvent.Remove(MaxHealthChangedHandle);
+	}
+	MaxHealthChangedHandle.Reset();
+	Super::EndPlay(EndPlayReason);
+}
+
+void UUnitHealthBarComponent::HandleMaxHealthChanged(int32 NewMaxHealth)
+{
+	// 유닛 초기화 때도 불리지만, 그때는 곧 Refresh가 현재 체력으로 다시 맞춘다
+	if (UUnitHealthBarWidget* BarWidget = GetBarWidget())
+	{
+		BarWidget->ApplyMaxHealthChange(NewMaxHealth);
+		UpdateVisibility();
+	}
 }
 
 void UUnitHealthBarComponent::UpdateVisibility()
