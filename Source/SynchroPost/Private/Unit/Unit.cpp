@@ -40,6 +40,8 @@ AUnit::AUnit()
 	}
 
 	bReplicates = true;
+	// 서버에서 사망 유닛을 숨기고 충돌을 꺼도 클라가 남은 피격·사망 연출에 쓸 액터를 유지한다.
+	bAlwaysRelevant = true;
 	SetReplicateMovement(false);
 
 	SkillComponent = CreateDefaultSubobject<USkillComponent>(TEXT("SkillComponent"));
@@ -172,6 +174,10 @@ void AUnit::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 void AUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	// 호스트의 숨김이 클라의 사망 연출보다 앞서지 않도록 표시 시점은 각 기기의 연출과 상태 보정에 맡긴다.
+	DisableReplicatedLifetimeProperty(StaticClass(), AActor::StaticClass(), AActor::GetHiddenPropertyName(), OutLifetimeProps);
+
 	DOREPLIFETIME(AUnit, GridPosition);
 	DOREPLIFETIME(AUnit, ReplicatedUnitData);
 	DOREPLIFETIME(AUnit, Faction);
