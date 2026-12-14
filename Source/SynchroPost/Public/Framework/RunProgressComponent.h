@@ -11,6 +11,7 @@ class ULevel;
 class ASPPlayerController;
 class AUnit;
 class ASPPlayerState;
+class UItemDataAsset;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnRunPhaseChanged, ERunPhase, NewPhase);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnLocalDeployReadyChanged, bool, bCanReady);
@@ -75,11 +76,19 @@ public:
 	// 연출 큐가 전투 종료 이벤트를 처리했을 때 (모든 기기, 로컬)
 	void MarkCombatEndPresented(int32 StageSerial);
 
-	// 서버 전용. 보상 완료 요청 검증 (나중에 보상 선택이 매개변수로 추가된다)
-	void S_RequestFinishReward(const APlayerController* Requester, int32 StageSerial);
+	/*
+		----- 보상 (결정 0030) -----
+	*/
 
-	// 이 플레이어가 이번 스테이지 보상을 끝냈나 (서버, 클라 공통)
-	bool IsRewardDone(const ASPPlayerState* PS) const;
+	// 공개 중인 보상을 그 슬롯으로 받겠다는 요청. 스테이지 번호 → 단계 → 공개 순번 → 슬롯 담당자를 검사하고,
+	// 지급에 성공한 뒤에만 순번을 넘긴다. 거부하면 요청자에게 Client_RewardClaimRejected를 보낸다
+	void S_RequestClaimReward(ASPPlayerController* Requester, int32 StageSerial, int32 RevealIndex, int32 UnitSlotIndex);
+
+	// 이번 스테이지 보상을 다 나눠 줬나 (서버, 클라 공통). 모두에게 같은 값이다
+	bool IsRewardFinished() const;
+
+	// StageSerial이 현재 번호와 같을 때만 유효
+	const FRewardReveal& GetRewardReveal() const { return RewardReveal; }
 
 	// 이 플레이어가 이번 스테이지 준비를 마쳤나 (서버, 클라 공통)
 	bool IsPlayerReady(const ASPPlayerState* PS) const;
@@ -161,6 +170,15 @@ private:
 
 	UFUNCTION()
 	void OnRep_VoteResult();
+
+	UFUNCTION()
+	void OnRep_RewardReveal();
+
+	// 노드 선택 단계로 넘어갈 때 현재 노드 종류의 보상 목록에서 아이템을 뽑아 대기열을 채운다
+	void S_BuildRewardQueue();
+
+	// 대기열의 RevealIndex번 아이템을 공개 상태로 맞춘다
+	void S_RevealReward(int32 RevealIndex, const FRewardClaim& LastClaim);
 
 	bool AreAllPlayersVoted() const;
 
@@ -261,6 +279,13 @@ private:
 	FNodeVoteResult VoteResult;
 
 	FTimerHandle VoteRevealTimerHandle;
+
+	// 이번 스테이지 보상 대기열. 서버만 안다 (하나씩 공개 → 다음 아이템은 복제하지 않는다)
+	UPROPERTY()
+	TArray<TObjectPtr<UItemDataAsset>> PendingRewardItems;
+
+	UPROPERTY(ReplicatedUsing = OnRep_RewardReveal)
+	FRewardReveal RewardReveal;
 
 	// 이 기기에서 화면에 뜬 스테이지 번호
 	int32 LocallyShownSerial = 0;

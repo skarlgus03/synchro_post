@@ -8,6 +8,7 @@
 class UStageDataAsset;
 class UUnitDataAsset;
 class ASPPlayerState;
+class UItemDataAsset;
 
 
 UENUM(BlueprintType)
@@ -260,5 +261,59 @@ enum class ECombatResult : uint8
 {
 	Victory,
 	Defeat
+};
+
+// 보상 받기 요청이 거부된 이유 (결정 0030)
+UENUM(BlueprintType)
+enum class ERewardClaimRejectReason : uint8
+{
+	None,
+	NotRewardPhase,		// 보상 단계가 아님 (지난 스테이지 요청 포함)
+	AlreadyClaimed,		// 그 아이템은 이미 누가 받았다 (공개 순번 불일치)
+	InvalidSlot,		// 없는 슬롯
+	NotMySlot,			// 요청자가 맡은 슬롯이 아님
+	GiveFailed			// 지급 실패 (아이템 생성 실패)
+};
+
+// 공개된 보상 하나를 누가 받았나
+USTRUCT(BlueprintType)
+struct FRewardClaim
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Reward")
+	TObjectPtr<UItemDataAsset> Item;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Reward")
+	int32 UnitSlotIndex = INDEX_NONE;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Reward")
+	TObjectPtr<ASPPlayerState> Claimer;
+};
+
+// 이번 스테이지 보상 공개 상태. StageSerial이 현재 번호와 같을 때만 유효.
+// 다음 아이템은 서버만 안다 (하나씩 공개). 이 구조체 하나로 결과 창을 다 그릴 수 있게 직전 수령도 담는다
+USTRUCT(BlueprintType)
+struct FRewardReveal
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Reward")
+	int32 StageSerial = 0;
+
+	// 지금 공개 중인 아이템의 순번 (0부터). TotalCount와 같으면 다 받았다
+	UPROPERTY(BlueprintReadOnly, Category = "Reward")
+	int32 RevealIndex = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Reward")
+	int32 TotalCount = 0;
+
+	// 다 받았으면 nullptr
+	UPROPERTY(BlueprintReadOnly, Category = "Reward")
+	TObjectPtr<UItemDataAsset> CurrentItem;
+
+	// 이번 스테이지에서 마지막으로 받은 것. 아직 아무도 안 받았으면 Item이 nullptr
+	UPROPERTY(BlueprintReadOnly, Category = "Reward")
+	FRewardClaim LastClaim;
 };
 

@@ -14,6 +14,7 @@ class UShopStageDataAsset;
 class UUpgradeStageDataAsset;
 class UDraftStageDataAsset;
 class UEventStageDataAsset;
+class URewardTableDataAsset;
 
 UCLASS()
 class SYNCHROPOST_API UFloorDataAsset : public UPrimaryDataAsset
@@ -58,4 +59,13 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Floor|Stage")
 	TArray<TObjectPtr<UEventStageDataAsset>> EventStagePool;
+
+
+	// 전투 보상 목록 (결정 0030). 비어 있으면 그 전투는 보상 없이 바로 투표로 간다
+
+	UPROPERTY(EditAnywhere, Category = "Floor|Reward")
+	TObjectPtr<URewardTableDataAsset> CombatRewardTable;
+
+	UPROPERTY(EditAnywhere, Category = "Floor|Reward")
+	TObjectPtr<URewardTableDataAsset> EliteRewardTable;
 };

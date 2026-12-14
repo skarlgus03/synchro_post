@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
 #include "Types/SPSkillStructure.h"
+#include "Types/SPGameFlowStructure.h"
 #include "SPPlayerController.generated.h"
 
 class AGridVisualizer;
@@ -12,6 +13,7 @@ class UGridActionMode;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSelectionChanged, AActor*, NewSelected);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnCommandRejected, ECommandBlockReason /*Reason*/);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnRewardClaimRejected, ERewardClaimRejectReason /*Reason*/);
 
 UCLASS()
 class SYNCHROPOST_API ASPPlayerController : public APlayerController
@@ -26,6 +28,9 @@ public:
 
 	// 서버가 이 기기의 명령(이동·스킬·턴 끝)을 거부했을 때 이 기기에서 알린다. 화면 표시는 아직 없다
 	FOnCommandRejected OnCommandRejectedEvent;
+
+	// 서버가 이 기기의 보상 받기를 거부했을 때 이 기기에서 알린다
+	FOnRewardClaimRejected OnRewardClaimRejectedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:
@@ -104,8 +109,9 @@ public:
 	UFUNCTION(Server, Reliable)
 	void Server_SetReady(int32 StageSerial, bool bReady);
 
+	// 공개 순번 RevealIndex의 보상을 UnitSlotIndex번 슬롯으로 받겠다 (결정 0030)
 	UFUNCTION(Server, Reliable)
-	void Server_FinishReward(int32 StageSerial);
+	void Server_ClaimReward(int32 StageSerial, int32 RevealIndex, int32 UnitSlotIndex);
 
 	UFUNCTION(Server, Reliable)
 	void Server_VoteNode(int32 StageSerial, int32 NodeIndex);
@@ -114,9 +120,15 @@ public:
 	UFUNCTION(Client, Reliable)
 	void Client_CommandRejected(ECommandBlockReason Reason);
 
+	// 보상 받기가 거부됐을 때 (늦게 눌렀거나 내 슬롯이 아님). 결과 창이 이유를 보여준다
+	UFUNCTION(Client, Reliable)
+	void Client_RewardClaimRejected(ERewardClaimRejectReason Reason);
+
 	// 테스트용 콘솔 명령
+
+	// 공개 중인 보상을 그 슬롯으로 요청한다. RevealIndex를 주면 그 순번으로 보낸다 (늦은 요청 거부 확인용)
 	UFUNCTION(Exec)
-	void SPFinishReward();
+	void SPClaimReward(int32 UnitSlotIndex, int32 RevealIndex = -1);
 
 	UFUNCTION(Exec)
 	void SPReady(int32 bReady = 1);
