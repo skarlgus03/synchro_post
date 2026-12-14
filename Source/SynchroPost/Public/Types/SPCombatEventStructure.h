@@ -195,6 +195,36 @@ struct FStateSyncPayload
 };
 
 USTRUCT(BlueprintType)
+struct FDoTDamagePayload
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	FGameplayTag EffectTag;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	int32 Amount = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	int32 HealthAfterChange = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	bool bIsCriticalHit = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	FGameplayTagContainer ActionTypeTags;
+};
+
+USTRUCT(BlueprintType)
+struct FStatusExpiredPayload
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	FGameplayTag EffectTag;
+};
+
+USTRUCT(BlueprintType)
 struct FCombatEndPayload
 {
 	GENERATED_BODY()

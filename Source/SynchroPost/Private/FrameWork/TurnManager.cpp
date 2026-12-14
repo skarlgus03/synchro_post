@@ -4,7 +4,6 @@
 #include "Framework/TurnStateComponent.h"
 #include "Framework/SPGameState.h"
 #include "Framework/CombatEventComponent.h"
-#include "Framework/SPGameState.h"
 #include "SynchroPost.h"
 
 void UTurnManager::StartCombat(const TArray<AUnit*>& InParticipants)
@@ -44,12 +43,18 @@ void UTurnManager::StartCombat(const TArray<AUnit*>& InParticipants)
 void UTurnManager::EndCurrentUnitTurn()
 {
 	UTurnStateComponent* TurnState = GetTurnStateComponent();
-	if (TurnState == nullptr || TurnState->GetCurrentUnit() == nullptr)
+	if (bCombatActive == false || TurnState == nullptr || TurnState->GetCurrentUnit() == nullptr)
 	{
 		return;
 	}
 	
-	ActedThisRound.Add(TurnState->GetCurrentUnit());
+	AUnit* Unit = TurnState->GetCurrentUnit();
+	ActedThisRound.Add(Unit);
+	// 다음 유닛을 고르기 전에 만료, 사망 반응, 승패 판정까지 마친다.
+	{
+		FCombatActionScope ActionScope(GetCombatEventComponent());
+		Unit->HandleTurnEnd(Unit);
+	}
 	AdvanceToNextUnit();
 }
 
@@ -83,6 +88,12 @@ void UTurnManager::StartUnitTurn(AUnit* Unit)
 	if (UTurnStateComponent* TurnState = GetTurnStateComponent())
 	{
 		TurnState->S_SetCurrentUnit(Unit);
+		// 시작 효과로 쓰러진 유닛은 입력이나 AI를 기다리지 않는다.
+		if (bCombatActive && TurnState->GetCurrentUnit() == Unit && IsValidParticipant(Unit) == false)
+		{
+			ActedThisRound.Add(Unit);
+			AdvanceToNextUnit();
+		}
 	}
 }
 

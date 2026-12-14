@@ -100,7 +100,7 @@ void AUnit::BeginPlay()
 		if (UTurnStateComponent* TurnState = SPGameState->GetTurnStateComponent())
 		{
 			TurnState->OnUnitTurnStartEvent.AddDynamic(this, &AUnit::HandleTurnStart);
-			TurnState->OnUnitTurnEndEvent.AddDynamic(this, &AUnit::HandleTurnEnd);
+			// 종료 처리는 TurnManager가 직접 호출한다. 전투 정리 때도 종료 알림은 발생한다.
 		}
 	}
 
@@ -411,22 +411,29 @@ void AUnit::HandleTurnStart(AUnit* Unit)
 		return;
 	}
 
-	if (GridMoveComponent)
 	{
-		GridMoveComponent->RefillMovePoint();
-	}
-	if (SkillComponent)
-	{
-		SkillComponent->HandleUnitTurnStart(this);
-	}
-	if (StateComponent)
-	{
-		StateComponent->HandleUnitTurnStart(this);
+		FCombatActionScope ActionScope(HasAuthority() ? GetCombatEventComponent() : nullptr);
+		if (GridMoveComponent)
+		{
+			GridMoveComponent->RefillMovePoint();
+		}
+		if (SkillComponent)
+		{
+			SkillComponent->HandleUnitTurnStart(this);
+		}
+		if (StateComponent)
+		{
+			StateComponent->HandleUnitTurnStart(this);
+		}
 	}
 
-	if (HasAuthority() && AIBrain && GetControllingPlayerState() == nullptr)
+	if (HasAuthority() && AIBrain && IsDead() == false && GetControllingPlayerState() == nullptr)
 	{
-		AIBrain->BeginTurn();
+		const UTurnStateComponent* TurnState = UTurnStateComponent::Get(this);
+		if (TurnState && TurnState->GetCurrentUnit() == this)
+		{
+			AIBrain->BeginTurn();
+		}
 	}
 }
 
