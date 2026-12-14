@@ -522,12 +522,12 @@ void ASPPlayerController::Client_CommandRejected_Implementation(ECommandBlockRea
 	OnCommandRejectedEvent.Broadcast(Reason);
 }
 
-void ASPPlayerController::Client_RewardClaimRejected_Implementation(ERewardClaimRejectReason Reason)
+void ASPPlayerController::Client_RewardClaimRejected_Implementation(ERewardClaimRejectReason Reason, int32 StageSerial, int32 RevealIndex)
 {
-	UE_LOG(LogSP, Warning, TEXT("[Reward] 서버가 보상 받기를 거부함 - %s (%s)"),
-		*UEnum::GetValueAsString(Reason), HasAuthority() ? TEXT("Server") : TEXT("Client"));
+	UE_LOG(LogSP, Warning, TEXT("[Reward] 서버가 보상 받기를 거부함 - %s | Stage=%d 순번=%d (%s)"),
+		*UEnum::GetValueAsString(Reason), StageSerial, RevealIndex, HasAuthority() ? TEXT("Server") : TEXT("Client"));
 
-	OnRewardClaimRejectedEvent.Broadcast(Reason);
+	OnRewardClaimRejectedEvent.Broadcast(Reason, StageSerial, RevealIndex);
 }
 
 void ASPPlayerController::SPClaimReward(int32 UnitSlotIndex, int32 RevealIndex)

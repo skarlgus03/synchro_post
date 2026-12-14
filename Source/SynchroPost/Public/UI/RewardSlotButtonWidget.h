@@ -23,6 +23,9 @@ class SYNCHROPOST_API URewardSlotButtonWidget : public UUserWidget
 
 	// ========================================== EVENTS ==========================================
 public:
+	// 버튼을 누른 순간 (뗄 때 클릭이 실행되므로, 누를 때 본 보상을 기억하는 데 쓴다)
+	FOnRewardSlotClicked OnRewardSlotPressedEvent;
+
 	FOnRewardSlotClicked OnRewardSlotClickedEvent;
 
 	// ========================================= FUNCTIONS ========================================
@@ -40,6 +43,9 @@ protected:
 	void BP_OnSlotSet(AUnit* Unit, bool bIsMine);
 
 private:
+	UFUNCTION()
+	void HandlePressed();
+
 	UFUNCTION()
 	void HandleClicked();
 

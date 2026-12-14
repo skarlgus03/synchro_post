@@ -11,6 +11,7 @@ void URewardSlotButtonWidget::NativeOnInitialized()
 
 	if (Button_Claim)
 	{
+		Button_Claim->OnPressed.AddDynamic(this, &URewardSlotButtonWidget::HandlePressed);
 		Button_Claim->OnClicked.AddDynamic(this, &URewardSlotButtonWidget::HandleClicked);
 	}
 }
@@ -39,6 +40,11 @@ void URewardSlotButtonWidget::SetSlot(int32 InUnitSlotIndex, AUnit* Unit, const 
 		bShownIsMine = bIsMine;
 		BP_OnSlotSet(Unit, bIsMine);
 	}
+}
+
+void URewardSlotButtonWidget::HandlePressed()
+{
+	OnRewardSlotPressedEvent.Broadcast(UnitSlotIndex);
 }
 
 void URewardSlotButtonWidget::HandleClicked()

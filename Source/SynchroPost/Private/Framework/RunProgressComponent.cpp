@@ -299,7 +299,7 @@ void URunProgressComponent::S_RequestClaimReward(ASPPlayerController* Requester,
 			RevealIndex, RewardReveal.RevealIndex, UnitSlotIndex);
 		if (Requester)
 		{
-			Requester->Client_RewardClaimRejected(RejectReason);
+			Requester->Client_RewardClaimRejected(RejectReason, StageSerial, RevealIndex);
 		}
 		return;
 	}

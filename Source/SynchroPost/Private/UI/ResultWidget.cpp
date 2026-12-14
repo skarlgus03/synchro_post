@@ -9,6 +9,7 @@
 #include "Slot/UnitSlot.h"
 #include "Slot/UnitSlotComponent.h"
 #include "UI/RewardSlotButtonWidget.h"
+#include "SynchroPost.h"
 
 namespace ResultWidgetPrivate
 {
@@ -91,6 +92,7 @@ void UResultWidget::RefreshAll()
 	{
 		ShownStageSerial = Reveal.StageSerial;
 		ShownRevealIndex = Reveal.RevealIndex;
+		PendingClaimStageSerial = INDEX_NONE;
 		PendingClaimRevealIndex = INDEX_NONE;
 		if (TextBlock_RejectMessage)
 		{
@@ -148,6 +150,7 @@ void UResultWidget::RefreshRewardSlots(const FRewardReveal& Reveal, bool bIsReve
 	while (Panel_RewardSlots->GetChildrenCount() < ShownSlotIndices.Num())
 	{
 		URewardSlotButtonWidget* SlotButton = CreateWidget<URewardSlotButtonWidget>(this, RewardSlotButtonClass);
+		SlotButton->OnRewardSlotPressedEvent.AddUObject(this, &UResultWidget::HandleRewardSlotPressed);
 		SlotButton->OnRewardSlotClickedEvent.AddUObject(this, &UResultWidget::HandleRewardSlotClicked);
 		Panel_RewardSlots->AddChild(SlotButton);
 	}
@@ -171,6 +174,18 @@ void UResultWidget::RefreshRewardSlots(const FRewardReveal& Reveal, bool bIsReve
 	}
 }
 
+void UResultWidget::HandleRewardSlotPressed(int32 UnitSlotIndex)
+{
+	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
+	if (RunProgress == nullptr)
+	{
+		return;
+	}
+	PressedStageSerial = RunProgress->GetRewardReveal().StageSerial;
+	PressedRevealIndex = RunProgress->GetRewardReveal().RevealIndex;
+	PressedSlotIndex = UnitSlotIndex;
+}
+
 void UResultWidget::HandleRewardSlotClicked(int32 UnitSlotIndex)
 {
 	const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
@@ -180,15 +195,38 @@ void UResultWidget::HandleRewardSlotClicked(int32 UnitSlotIndex)
 		return;
 	}
 
-	// 지금 보고 있는 순번을 싣는다. 그사이 다른 사람이 가져갔으면 서버가 순번 불일치로 거부한다
-	const int32 RevealIndex = RunProgress->GetRewardReveal().RevealIndex;
-	PendingClaimRevealIndex = RevealIndex;
-	PC->Server_ClaimReward(RunProgress->GetStageLoadSerial(), RevealIndex, UnitSlotIndex);
+	// 버튼은 뗄 때 클릭된다 (UButton 기본 ClickMethod = DownAndUp, SButton::OnMouseButtonUp).
+	// 누른 채로 다음 아이템이 공개됐으면 누를 때 본 아이템이 아니므로 보내지 않는다
+	const FRewardReveal& Reveal = RunProgress->GetRewardReveal();
+	const bool bIsSameAsPressed = PressedStageSerial == Reveal.StageSerial
+		&& PressedRevealIndex == Reveal.RevealIndex
+		&& PressedSlotIndex == UnitSlotIndex;
+	PressedStageSerial = INDEX_NONE;
+	PressedRevealIndex = INDEX_NONE;
+	PressedSlotIndex = INDEX_NONE;
+	if (bIsSameAsPressed == false)
+	{
+		UE_LOG(LogSP, Log, TEXT("[Reward] 누른 뒤 공개 아이템이 바뀌어 요청 취소 | 슬롯=%d 순번=%d"), UnitSlotIndex, Reveal.RevealIndex);
+		return;
+	}
+
+	// 그사이 다른 사람이 가져갔으면 서버가 순번 불일치로 거부한다
+	PendingClaimStageSerial = Reveal.StageSerial;
+	PendingClaimRevealIndex = Reveal.RevealIndex;
+	PC->Server_ClaimReward(RunProgress->GetStageLoadSerial(), Reveal.RevealIndex, UnitSlotIndex);
 	RefreshAll();
 }
 
-void UResultWidget::HandleRewardClaimRejected(ERewardClaimRejectReason Reason)
+void UResultWidget::HandleRewardClaimRejected(ERewardClaimRejectReason Reason, int32 StageSerial, int32 RevealIndex)
 {
+	// 지난 요청의 거부 (그사이 다음 아이템이 공개되어 새로 요청했을 수 있다): 지금 대기를 풀지 않는다.
+	// 지난 아이템을 누가 받았는지는 LastClaim으로 이미 보인다
+	if (StageSerial != PendingClaimStageSerial || RevealIndex != PendingClaimRevealIndex)
+	{
+		return;
+	}
+
+	PendingClaimStageSerial = INDEX_NONE;
 	PendingClaimRevealIndex = INDEX_NONE;
 	if (TextBlock_RejectMessage)
 	{

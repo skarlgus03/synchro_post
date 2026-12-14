@@ -13,7 +13,7 @@ class UGridActionMode;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSelectionChanged, AActor*, NewSelected);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnCommandRejected, ECommandBlockReason /*Reason*/);
-DECLARE_MULTICAST_DELEGATE_OneParam(FOnRewardClaimRejected, ERewardClaimRejectReason /*Reason*/);
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnRewardClaimRejected, ERewardClaimRejectReason /*Reason*/, int32 /*StageSerial*/, int32 /*RevealIndex*/);
 
 UCLASS()
 class SYNCHROPOST_API ASPPlayerController : public APlayerController
@@ -120,9 +120,10 @@ public:
 	UFUNCTION(Client, Reliable)
 	void Client_CommandRejected(ECommandBlockReason Reason);
 
-	// 보상 받기가 거부됐을 때 (늦게 눌렀거나 내 슬롯이 아님). 결과 창이 이유를 보여준다
+	// 보상 받기가 거부됐을 때 (늦게 눌렀거나 내 슬롯이 아님). StageSerial·RevealIndex는 거부된 요청에 실렸던 값.
+	// 결과 창은 지금 기다리는 요청의 거부일 때만 대기를 푼다
 	UFUNCTION(Client, Reliable)
-	void Client_RewardClaimRejected(ERewardClaimRejectReason Reason);
+	void Client_RewardClaimRejected(ERewardClaimRejectReason Reason, int32 StageSerial, int32 RevealIndex);
 
 	// 테스트용 콘솔 명령
 

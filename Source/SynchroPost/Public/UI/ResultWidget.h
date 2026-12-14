@@ -40,9 +40,11 @@ private:
 	UFUNCTION()
 	void HandleSlotOwnerChanged(UUnitSlot* ChangedSlot);
 
+	void HandleRewardSlotPressed(int32 UnitSlotIndex);
+
 	void HandleRewardSlotClicked(int32 UnitSlotIndex);
 
-	void HandleRewardClaimRejected(ERewardClaimRejectReason Reason);
+	void HandleRewardClaimRejected(ERewardClaimRejectReason Reason, int32 StageSerial, int32 RevealIndex);
 
 	void RefreshRewardSlots(const FRewardReveal& Reveal, bool bIsRevealing);
 
@@ -71,8 +73,14 @@ protected:
 	TSubclassOf<URewardSlotButtonWidget> RewardSlotButtonClass;
 
 private:
-	// 이 순번에 요청을 보내고 답을 기다리는 중. 그동안 칸을 잠가 연타를 막는다
+	// 이 스테이지·순번에 요청을 보내고 답을 기다리는 중. 그동안 칸을 잠가 연타를 막는다
+	int32 PendingClaimStageSerial = INDEX_NONE;
 	int32 PendingClaimRevealIndex = INDEX_NONE;
+
+	// 버튼을 누른 순간 보고 있던 보상. 뗄 때(클릭) 바뀌었으면 요청하지 않는다
+	int32 PressedStageSerial = INDEX_NONE;
+	int32 PressedRevealIndex = INDEX_NONE;
+	int32 PressedSlotIndex = INDEX_NONE;
 
 	// 마지막으로 그린 공개 상태 (바뀔 때만 BP 이벤트·거부 메시지 정리)
 	int32 ShownStageSerial = INDEX_NONE;
