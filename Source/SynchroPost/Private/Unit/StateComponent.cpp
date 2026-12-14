@@ -2,6 +2,7 @@
 #include "Net/UnrealNetwork.h"
 #include "Unit/Unit.h"
 #include "Framework/TurnManager.h"
+#include "Framework/CombatEventComponent.h"
 #include "StatusEffect/StatusEffectBase.h"
 #include "SynchroPost.h"
 #include "StatusEffect/StatusEffectDataAsset.h"
@@ -164,6 +165,15 @@ void UStateComponent::ReduceDurationByOneTurn()
 	for (const FStateTagEntry& ExpiredEntry : Expired)
 	{
 		RemoveStatusEffect(ExpiredEntry);
+		if (UCombatEventComponent* EventComp = UCombatEventComponent::Get(this))
+		{
+			FStatusExpiredPayload ExpiredEffect;
+			ExpiredEffect.EffectTag = ExpiredEntry.GetTag();
+			FCombatEvent Event;
+			Event.Source = OwnerUnit;
+			Event.Payload = FInstancedStruct::Make(ExpiredEffect);
+			EventComp->PushEvent(Event);
+		}
 	}
 
 }

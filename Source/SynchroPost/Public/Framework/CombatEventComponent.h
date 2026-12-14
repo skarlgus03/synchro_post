@@ -11,6 +11,7 @@ class APlayerState;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPresentingChanged, bool, bPresenting);
 DECLARE_MULTICAST_DELEGATE(FOnCombatActionFinished);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnStatusExpiredPresented, AUnit*, Unit, FGameplayTag, EffectTag);
 
 UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
 class SYNCHROPOST_API UCombatEventComponent : public UActorComponent
@@ -22,6 +23,10 @@ public:
 	// 재생 중, 유휴 상태가 서로 바뀔 때만 호출되는 델리게이트.
 	UPROPERTY(BlueprintAssignable, Category = "Combat Event")
 	FOnPresentingChanged OnPresentingChangedEvent;
+
+	// 연출 전용. 상태 목록은 서버에서 이미 갱신했다.
+	UPROPERTY(BlueprintAssignable, Category = "Combat Event")
+	FOnStatusExpiredPresented OnStatusExpiredPresentedEvent;
 
 	// 서버: 가장 바깥 행동이 끝나고 보류된 여파까지 전부 보낸 직후
 	FOnCombatActionFinished OnActionFinishedEvent;

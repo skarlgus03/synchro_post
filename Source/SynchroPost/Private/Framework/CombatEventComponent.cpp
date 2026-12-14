@@ -10,6 +10,7 @@
 #include "GameFramework/PlayerState.h"
 #include "HAL/IConsoleManager.h"
 #include "Interfaces/StateSyncable.h"
+#include "Interfaces/Damageable.h"
 
 static TAutoConsoleVariable<float> CVarPresentationTimeoutOverride(
 	TEXT("sp.CombatEvent.TimeoutOverride"),
@@ -227,9 +228,27 @@ void UCombatEventComponent::ProcessNextQueuedEvent()
 	// 이벤트 종류를 고르기만 한다. 보여주는 방법은 각 Present 함수가 맡는다
 	// 새 이벤트 종류를 추가하면 여기와 FinalizeEvent 둘 다 분기를 넣는다 (끝난 모습이 없으면 Finalize는 생략 가능)
 	if (bDebugSkipPresentation && (Event.Payload.GetPtr<FSkillEventPayload>() || Event.Payload.GetPtr<FUnitsDiedPayload>()
-		|| Event.Payload.GetPtr<FUnitRevivedPayload>() || Event.Payload.GetPtr<FMoveEventPayload>()))
+		|| Event.Payload.GetPtr<FUnitRevivedPayload>() || Event.Payload.GetPtr<FMoveEventPayload>()
+		|| Event.Payload.GetPtr<FDoTDamagePayload>() || Event.Payload.GetPtr<FStatusExpiredPayload>()))
 	{
 		UE_LOG(LogSP, Log, TEXT("[Q] 디버그: #%d 연출 건너뜀"), Event.Serial);
+		NotifyPresentationFinished(Event.Serial);
+	}
+	else if (const FDoTDamagePayload* Damage = Event.Payload.GetPtr<FDoTDamagePayload>())
+	{
+		if (AUnit* Unit = Event.Source.Get())
+		{
+			IDamageable::Execute_ApplyVisualDamage(Unit, Damage->Amount, Damage->HealthAfterChange,
+				Damage->bIsCriticalHit, Damage->ActionTypeTags);
+		}
+		NotifyPresentationFinished(Event.Serial);
+	}
+	else if (const FStatusExpiredPayload* Expired = Event.Payload.GetPtr<FStatusExpiredPayload>())
+	{
+		if (AUnit* Unit = Event.Source.Get())
+		{
+			OnStatusExpiredPresentedEvent.Broadcast(Unit, Expired->EffectTag);
+		}
 		NotifyPresentationFinished(Event.Serial);
 	}
 	else if (const FSkillEventPayload* SkillPayload = Event.Payload.GetPtr<FSkillEventPayload>())
@@ -284,7 +303,14 @@ void UCombatEventComponent::ForceFinishPresentation()
 // ProcessNextQueuedEvent의 분기와 짝. 새 이벤트 종류를 추가하면 여기도 확인할 것
 void UCombatEventComponent::FinalizeEvent(const FCombatEvent& Event)
 {
-	if (const FSkillEventPayload* SkillPayload = Event.Payload.GetPtr<FSkillEventPayload>())
+	if (const FDoTDamagePayload* Damage = Event.Payload.GetPtr<FDoTDamagePayload>())
+	{
+		if (AUnit* Unit = Event.Source.Get())
+		{
+			Unit->FinalizePresentedHealth(Damage->HealthAfterChange);
+		}
+	}
+	else if (const FSkillEventPayload* SkillPayload = Event.Payload.GetPtr<FSkillEventPayload>())
 	{
 		if (USkillBase* Skill = FindSkillForEvent(Event, *SkillPayload))
 		{

@@ -95,17 +95,14 @@ void AUnit::BeginPlay()
 
 	// BeginPlay 때 GameState는 항상 있다: 클라 BeginPlay는 GameState 복제가 월드를 시작시킨 뒤에만 돈다
 	// (AActor::PostNetInit → World->HasBegunPlay, AGameStateBase::OnRep_ReplicatedHasBegunPlay → AWorldSettings::NotifyBeginPlay)
-	if (ASPGameState* SPGameState = GetWorld()->GetGameState<ASPGameState>())
-	{
-		if (UTurnStateComponent* TurnState = SPGameState->GetTurnStateComponent())
-		{
-			TurnState->OnUnitTurnStartEvent.AddDynamic(this, &AUnit::HandleTurnStart);
-			TurnState->OnUnitTurnEndEvent.AddDynamic(this, &AUnit::HandleTurnEnd);
-		}
-	}
-
 	if (HasAuthority() == false)
 	{
+		// 클라는 OnRep에서 이동력을 갱신한다. 서버는 방송이 끝난 뒤 TurnManager가 직접 호출한다.
+		if (UTurnStateComponent* TurnState = UTurnStateComponent::Get(this))
+		{
+			TurnState->OnUnitTurnStartEvent.AddDynamic(this, &AUnit::HandleTurnStart);
+		}
+
 		TryApplyInitialSync();
 	}
 }
@@ -411,22 +408,29 @@ void AUnit::HandleTurnStart(AUnit* Unit)
 		return;
 	}
 
-	if (GridMoveComponent)
 	{
-		GridMoveComponent->RefillMovePoint();
-	}
-	if (SkillComponent)
-	{
-		SkillComponent->HandleUnitTurnStart(this);
-	}
-	if (StateComponent)
-	{
-		StateComponent->HandleUnitTurnStart(this);
+		FCombatActionScope ActionScope(HasAuthority() ? GetCombatEventComponent() : nullptr);
+		if (GridMoveComponent)
+		{
+			GridMoveComponent->RefillMovePoint();
+		}
+		if (SkillComponent)
+		{
+			SkillComponent->HandleUnitTurnStart(this);
+		}
+		if (StateComponent)
+		{
+			StateComponent->HandleUnitTurnStart(this);
+		}
 	}
 
-	if (HasAuthority() && AIBrain && GetControllingPlayerState() == nullptr)
+	if (HasAuthority() && AIBrain && IsDead() == false && GetControllingPlayerState() == nullptr)
 	{
-		AIBrain->BeginTurn();
+		const UTurnStateComponent* TurnState = UTurnStateComponent::Get(this);
+		if (TurnState && TurnState->GetCurrentUnit() == this)
+		{
+			AIBrain->BeginTurn();
+		}
 	}
 }
 
