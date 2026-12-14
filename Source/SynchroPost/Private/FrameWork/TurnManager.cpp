@@ -88,6 +88,14 @@ void UTurnManager::StartUnitTurn(AUnit* Unit)
 	if (UTurnStateComponent* TurnState = GetTurnStateComponent())
 	{
 		TurnState->S_SetCurrentUnit(Unit);
+		if (bCombatActive == false || TurnState->GetCurrentUnit() != Unit)
+		{
+			return;
+		}
+
+		// 시작 효과로 전투가 끝나도 턴 시작 방송 도중에 종료 방송이 끼어들지 않게 한다.
+		Unit->HandleTurnStart(Unit);
+
 		// 시작 효과로 쓰러진 유닛은 입력이나 AI를 기다리지 않는다.
 		if (bCombatActive && TurnState->GetCurrentUnit() == Unit && IsValidParticipant(Unit) == false)
 		{
