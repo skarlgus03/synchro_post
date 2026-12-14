@@ -2,6 +2,10 @@
 #include "Framework/RunProgressComponent.h"
 #include "GameFlow/FloorDataAsset.h"
 #include "GameFlow/SpawnTableDataAsset.h"
+#include "GameFlow/RewardTableDataAsset.h"
+#include "Item/ItemDataAsset.h"
+#include "Slot/UnitSlot.h"
+#include "Slot/UnitSlotComponent.h"
 #include "Framework/SynchroPostSettings.h"
 #include "GameFlow/StageDataAsset.h"
 #include "Engine/LevelStreamingDynamic.h"
@@ -39,6 +43,7 @@ void URunProgressComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 	DOREPLIFETIME(URunProgressComponent, ReachableNodes);
 	DOREPLIFETIME(URunProgressComponent, StageParticipants);
 	DOREPLIFETIME(URunProgressComponent, VoteResult);
+	DOREPLIFETIME(URunProgressComponent, RewardReveal);
 }
 
 void URunProgressComponent::S_SetRunPhase(ERunPhase NewPhase)
@@ -60,6 +65,9 @@ void URunProgressComponent::S_SetRunPhase(ERunPhase NewPhase)
 			Choice.NodeIndex = NodeIndex;
 			Choice.StageType = ResolvedNodeGraph[NodeIndex].StageType;
 		}
+
+		// 단계 알림보다 먼저 채워서, 알림을 받은 화면이 보상을 바로 읽을 수 있게
+		S_BuildRewardQueue();
 	}
 
 	// 서버는 직접 호출함
@@ -205,9 +213,11 @@ void URunProgressComponent::MarkCombatEndPresented(int32 StageSerial)
 	NotifyPlayerProgressChanged();
 }
 
-bool URunProgressComponent::IsRewardDone(const ASPPlayerState* PS) const
+bool URunProgressComponent::IsRewardFinished() const
 {
-	return PS && StageLoadSerial > 0 && PS->GetRewardDoneSerial() == StageLoadSerial;
+	return StageLoadSerial > 0
+		&& RewardReveal.StageSerial == StageLoadSerial
+		&& RewardReveal.RevealIndex >= RewardReveal.TotalCount;
 }
 
 bool URunProgressComponent::IsPlayerReady(const ASPPlayerState* PS) const
@@ -225,7 +235,7 @@ EPlayerActivity URunProgressComponent::GetPlayerActivity(const ASPPlayerState* P
 	{
 	case ERunPhase::Deploy:		return IsPlayerReady(PS) ? EPlayerActivity::Ready : EPlayerActivity::Deploying;
 	case ERunPhase::NodeSelect:
-		if (IsRewardDone(PS) == false)
+		if (IsRewardFinished() == false)
 		{
 			return EPlayerActivity::Rewarding;
 		}
@@ -245,7 +255,7 @@ ERunPhase URunProgressComponent::GetDisplayPhase() const
 	return RunPhase;
 }
 
-void URunProgressComponent::S_RequestFinishReward(const APlayerController* Requester, int32 StageSerial)
+void URunProgressComponent::S_RequestClaimReward(ASPPlayerController* Requester, int32 StageSerial, int32 RevealIndex, int32 UnitSlotIndex)
 {
 	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	{
@@ -253,35 +263,93 @@ void URunProgressComponent::S_RequestFinishReward(const APlayerController* Reque
 	}
 
 	ASPPlayerState* PS = Requester ? Requester->GetPlayerState<ASPPlayerState>() : nullptr;
+	UUnitSlotComponent* SlotComponent = UUnitSlotComponent::Get(this);
+	const UUnitSlot* TargetSlot = SlotComponent ? SlotComponent->GetUnitSlotByIndex(UnitSlotIndex) : nullptr;
 
-	const TCHAR* RejectReason = nullptr;
-	if (PS == nullptr)
+	ERewardClaimRejectReason RejectReason = ERewardClaimRejectReason::None;
+	if (PS == nullptr || StageSerial != StageLoadSerial || RunPhase != ERunPhase::NodeSelect
+		|| RewardReveal.StageSerial != StageLoadSerial)
 	{
-		RejectReason = TEXT("PlayerState 없음");
+		RejectReason = ERewardClaimRejectReason::NotRewardPhase;
 	}
-	else if (StageSerial != StageLoadSerial)
+	// RPC는 게임 스레드에서 하나씩 처리된다. 같은 아이템에 두 요청이 와도 앞의 것이 순번을 넘기므로 뒤의 것은 여기서 걸린다
+	else if (IsRewardFinished() || RevealIndex != RewardReveal.RevealIndex)
 	{
-		RejectReason = TEXT("스테이지 번호 불일치");
+		RejectReason = ERewardClaimRejectReason::AlreadyClaimed;
 	}
-	else if (RunPhase != ERunPhase::NodeSelect)
+	else if (TargetSlot == nullptr)
 	{
-		RejectReason = TEXT("전투 후 단계가 아님");
+		RejectReason = ERewardClaimRejectReason::InvalidSlot;
 	}
-	else if (IsRewardDone(PS))
+	// 담당자 기준: 죽은 유닛의 슬롯도 받을 수 있고, 끊긴 사람의 슬롯은 대신 맡은 호스트가 받는다
+	else if (TargetSlot->GetOwnerPlayerState() != PS)
 	{
-		RejectReason = TEXT("이미 완료");
+		RejectReason = ERewardClaimRejectReason::NotMySlot;
+	}
+	else if (PendingRewardItems.IsValidIndex(RevealIndex) == false
+		|| SlotComponent->S_GiveItem(UnitSlotIndex, PendingRewardItems[RevealIndex]) == nullptr)
+	{
+		RejectReason = ERewardClaimRejectReason::GiveFailed;
 	}
 
-	if (RejectReason)
+	if (RejectReason != ERewardClaimRejectReason::None)
 	{
-		UE_LOG(LogSP, Warning, TEXT("[RunProgress] 보상 완료 거부: %s | 요청자=%s Serial=%d(현재 %d)"),
-			RejectReason, *GetNameSafe(Requester), StageSerial, StageLoadSerial);
+		UE_LOG(LogSP, Warning, TEXT("[RunProgress] 보상 받기 거부: %s | 요청자=%s Serial=%d(현재 %d) 순번=%d(현재 %d) 슬롯=%d"),
+			*UEnum::GetValueAsString(RejectReason), *GetNameSafe(Requester), StageSerial, StageLoadSerial,
+			RevealIndex, RewardReveal.RevealIndex, UnitSlotIndex);
+		if (Requester)
+		{
+			Requester->Client_RewardClaimRejected(RejectReason, StageSerial, RevealIndex);
+		}
 		return;
 	}
 
-	// (나중) 여기서 고른 보상을 검증하고 지급한다
-	PS->S_SetRewardDoneSerial(StageSerial);
-	UE_LOG(LogSP, Log, TEXT("[RunProgress] %s 보상 완료 (Stage %d)"), *GetNameSafe(PS), StageSerial);
+	// 지급에 성공한 뒤에만 순번을 넘긴다 (결정 0030)
+	FRewardClaim Claim;
+	Claim.Item = PendingRewardItems[RevealIndex];
+	Claim.UnitSlotIndex = UnitSlotIndex;
+	Claim.Claimer = PS;
+	UE_LOG(LogSP, Log, TEXT("[RunProgress] 보상 %d/%d → 슬롯 %d (%s, %s)"), RevealIndex + 1, RewardReveal.TotalCount,
+		UnitSlotIndex, *GetNameSafe(Claim.Item), *GetNameSafe(PS));
+
+	S_RevealReward(RevealIndex + 1, Claim);
+}
+
+void URunProgressComponent::S_BuildRewardQueue()
+{
+	PendingRewardItems.Reset();
+
+	const URewardTableDataAsset* RewardTable = nullptr;
+	if (CurrentFloor && ResolvedNodeGraph.IsValidIndex(CurrentNodeIndex))
+	{
+		switch (ResolvedNodeGraph[CurrentNodeIndex].StageType)
+		{
+		case EStageType::Combat:	RewardTable = CurrentFloor->CombatRewardTable; break;
+		case EStageType::Elite:		RewardTable = CurrentFloor->EliteRewardTable; break;
+		default:					break;
+		}
+	}
+	if (RewardTable)
+	{
+		PendingRewardItems.Append(RewardTable->RollRewardItems());
+	}
+
+	UE_LOG(LogSP, Log, TEXT("[RunProgress] 보상 대기열 %d개 (Stage %d, 표=%s)"),
+		PendingRewardItems.Num(), StageLoadSerial, *GetNameSafe(RewardTable));
+
+	S_RevealReward(0, FRewardClaim());
+}
+
+void URunProgressComponent::S_RevealReward(int32 RevealIndex, const FRewardClaim& LastClaim)
+{
+	RewardReveal.StageSerial = StageLoadSerial;
+	RewardReveal.RevealIndex = RevealIndex;
+	RewardReveal.TotalCount = PendingRewardItems.Num();
+	RewardReveal.CurrentItem = PendingRewardItems.IsValidIndex(RevealIndex) ? PendingRewardItems[RevealIndex] : nullptr;
+	RewardReveal.LastClaim = LastClaim;
+
+	// 서버는 직접 호출함
+	OnRep_RewardReveal();
 }
 
 void URunProgressComponent::S_RequestVote(const APlayerController* Requester, int32 StageSerial, int32 NodeIndex)
@@ -306,9 +374,9 @@ void URunProgressComponent::S_RequestVote(const APlayerController* Requester, in
 	{
 		RejectReason = TEXT("노드 선택 단계가 아님");
 	}
-	else if (IsRewardDone(PS) == false)
+	else if (IsRewardFinished() == false)
 	{
-		RejectReason = TEXT("보상 확인 전");
+		RejectReason = TEXT("보상을 다 나눠 주기 전");
 	}
 	else if (IsVoteResolved())
 	{
@@ -922,6 +990,13 @@ void URunProgressComponent::S_RequestSetReady(const APlayerController* Requester
 		RejectReason = TEXT("지난 스테이지의 요청");
 	}
 
+	if (RejectReason)
+	{
+		UE_LOG(LogSP, Warning, TEXT("[RunProgress] 준비 거부: %s | 요청자=%s Serial=%d(현재 %d)"),
+			RejectReason, *GetNameSafe(Requester), StageSerial, StageLoadSerial);
+		return;
+	}
+
 	PS->S_SetReadyStageSerial(bReady ? StageSerial : 0);
 	UE_LOG(LogSP, Log, TEXT("[RunProgress] %s 준비 %s (Stage %d)"),
 		*GetNameSafe(PS), bReady ? TEXT("완료") : TEXT("취소"), StageSerial);
@@ -933,6 +1008,11 @@ void URunProgressComponent::S_RequestSetReady(const APlayerController* Requester
 }
 
 void URunProgressComponent::OnRep_VoteResult()
+{
+	NotifyPlayerProgressChanged();
+}
+
+void URunProgressComponent::OnRep_RewardReveal()
 {
 	NotifyPlayerProgressChanged();
 }

@@ -121,9 +121,8 @@ void ASPHUD::RefreshLayout()
 	// ── 단계별 창 ──
 	const ERunPhase Phase = RunProgress->GetDisplayPhase();
 	const bool bPostCombat = Phase == ERunPhase::NodeSelect;
-	const bool bMyRewardDone = bPostCombat && RunProgress->IsRewardDone(PC->GetPlayerState<ASPPlayerState>());
-	// 추첨 뒤에 들어온 사람(재접속 = 새 PlayerState)은 보상 기록이 없다. 추첨이 끝났으면 보상은 건너뛰고 결과를 보여준다
-	const bool bShowNodeSelection = bPostCombat && (bMyRewardDone || RunProgress->IsVoteResolved());
+	// 보상은 서버 대기열 하나라 모두에게 같이 끝난다 (결정 0030). 재접속해도 그대로다
+	const bool bShowNodeSelection = bPostCombat && RunProgress->IsRewardFinished();
 
 	if (SPHUDPrivate::SetWindowShown(LayoutWidget->Deploy_Window, Phase == ERunPhase::Deploy))
 	{

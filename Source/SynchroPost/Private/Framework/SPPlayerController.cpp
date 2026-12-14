@@ -498,11 +498,11 @@ void ASPPlayerController::Server_SetReady_Implementation(int32 StageSerial, bool
 	}
 }
 
-void ASPPlayerController::Server_FinishReward_Implementation(int32 StageSerial)
+void ASPPlayerController::Server_ClaimReward_Implementation(int32 StageSerial, int32 RevealIndex, int32 UnitSlotIndex)
 {
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
-		RunProgress->S_RequestFinishReward(this, StageSerial);
+		RunProgress->S_RequestClaimReward(this, StageSerial, RevealIndex, UnitSlotIndex);
 	}
 }
 
@@ -522,11 +522,20 @@ void ASPPlayerController::Client_CommandRejected_Implementation(ECommandBlockRea
 	OnCommandRejectedEvent.Broadcast(Reason);
 }
 
-void ASPPlayerController::SPFinishReward()
+void ASPPlayerController::Client_RewardClaimRejected_Implementation(ERewardClaimRejectReason Reason, int32 StageSerial, int32 RevealIndex)
+{
+	UE_LOG(LogSP, Warning, TEXT("[Reward] 서버가 보상 받기를 거부함 - %s | Stage=%d 순번=%d (%s)"),
+		*UEnum::GetValueAsString(Reason), StageSerial, RevealIndex, HasAuthority() ? TEXT("Server") : TEXT("Client"));
+
+	OnRewardClaimRejectedEvent.Broadcast(Reason, StageSerial, RevealIndex);
+}
+
+void ASPPlayerController::SPClaimReward(int32 UnitSlotIndex, int32 RevealIndex)
 {
 	if (const URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
-		Server_FinishReward(RunProgress->GetStageLoadSerial());
+		const int32 RequestRevealIndex = RevealIndex >= 0 ? RevealIndex : RunProgress->GetRewardReveal().RevealIndex;
+		Server_ClaimReward(RunProgress->GetStageLoadSerial(), RequestRevealIndex, UnitSlotIndex);
 	}
 }
 

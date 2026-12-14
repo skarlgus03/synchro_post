@@ -25,9 +25,6 @@ public:
 	// 이 플레이어가 준비한 스테이지 번호. 현재 StageSerial과 같아야 준비 완료로 간주. 0 = 준비 안함
 	int32 GetReadyStageSerial() const { return ReadyStageSerial; }
 
-	// 이 플레이어가 보상 단계를 끝낸 스테이지 번호
-	int32 GetRewardDoneSerial() const { return RewardDoneSerial; }
-
 	// 이번 노드 선택의 내 표 (유효 여부는 RunProgressComponent::GetVoteNode)
 	const FNodeVote& GetNodeVote() const { return NodeVote; }
 
@@ -49,8 +46,6 @@ public:
 	// 서버 전용
 	void S_SetReadyStageSerial(int32 NewSerial);
 
-	void S_SetRewardDoneSerial(int32 NewSerial);
-
 protected:
 	// 재접속 복원용. 엔진은 나갈 때 이 PS를 복제해 보관하고(AddInactivePlayer → Duplicate),
 	// 같은 사람이 돌아오면 그 복제본을 되살린다(FindInactivePlayer). 여기서 복사한 값만 살아남는다.
@@ -58,9 +53,6 @@ protected:
 
 	UFUNCTION()
 	void OnRep_ReadyStageSerial();
-
-	UFUNCTION()
-	void OnRep_RewardDoneSerial();
 
 	UFUNCTION()
 	void OnRep_NodeVote();
@@ -72,9 +64,6 @@ protected:
 protected:
 	UPROPERTY(ReplicatedUsing = OnRep_ReadyStageSerial)
 	int32 ReadyStageSerial = 0;
-
-	UPROPERTY(ReplicatedUsing = OnRep_RewardDoneSerial)
-	int32 RewardDoneSerial = 0;
 
 	UPROPERTY(ReplicatedUsing = OnRep_NodeVote)
 	FNodeVote NodeVote;
