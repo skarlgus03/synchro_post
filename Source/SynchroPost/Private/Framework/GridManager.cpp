@@ -1,5 +1,5 @@
 ﻿
-#include "FrameWork/GridManager.h"
+#include "Framework/GridManager.h"
 #include "Grid/TileMapDataAsset.h"
 #include "Unit/GridMoveComponent.h"
 #include "Unit/Unit.h"

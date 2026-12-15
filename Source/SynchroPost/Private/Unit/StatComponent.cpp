@@ -1,6 +1,6 @@
 ﻿#include "Unit/StatComponent.h"
 #include "Unit/UnitDataAsset.h"
-#include "FrameWork/SynchroPostSettings.h"
+#include "Framework/SynchroPostSettings.h"
 #include "UObject/UObjectGlobals.h"
 #include "Unit/UnitResistanceDataAsset.h"
 #include "Net/UnrealNetwork.h"
