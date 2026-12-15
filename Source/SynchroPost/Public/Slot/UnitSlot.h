@@ -79,6 +79,9 @@ public:
 
 protected:
 	UFUNCTION()
+	void OnRep_SlotInventory();
+
+	UFUNCTION()
 	void OnRep_EquippedItem();
 
 	UFUNCTION()
@@ -96,6 +99,9 @@ private:
 	int32 GetEquipmentSlotCount(const FGameplayTag& EquipmentTag) const;
 
 	void BroadcastOwnerChanged();
+
+	// 인벤토리·장비·유닛이 바뀐 뒤 창이 다시 그리게 한다. 스탯 보정을 다시 계산한 뒤에 부른다
+	void BroadcastItemsChanged();
 
 	// ======================================== PROPERTIES ========================================
 protected:
@@ -119,7 +125,8 @@ protected:
 	FSlotEconomyData SlotEconomyData;
 
 	// The inventory of items in this slot
-	UPROPERTY(Replicated)
+	// FastArray도 RepNotify가 불린다. 항목의 아이템 객체가 늦게 풀려도 다시 불린다 (엔진 RepLayout.cpp QueueRepNotifyForCustomDeltaProperty)
+	UPROPERTY(ReplicatedUsing = OnRep_SlotInventory)
 	FInventoryList SlotInventory;
 
 	UPROPERTY(Replicated, ReplicatedUsing=OnRep_EquippedItem)

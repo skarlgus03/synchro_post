@@ -12,6 +12,8 @@
 #include "Framework/SPGameState.h"
 #include "Framework/TurnStateComponent.h"
 #include "Slot/UnitSlotComponent.h"
+#include "Slot/UnitSlot.h"
+#include "Item/ItemBase.h"
 #include "GameFramework/PlayerState.h"
 #include "SynchroPost.h"
 #include "Unit/SkillComponent.h"
@@ -514,6 +516,34 @@ void ASPPlayerController::Server_VoteNode_Implementation(int32 StageSerial, int3
 	}
 }
 
+void ASPPlayerController::Server_EquipItem_Implementation(int32 UnitSlotIndex, UItemBase* Item, int32 EquipSlotIndex)
+{
+	UUnitSlotComponent* SlotComponent = UUnitSlotComponent::Get(this);
+	if (SlotComponent == nullptr)
+	{
+		return;
+	}
+	const EEquipItemResult Result = SlotComponent->S_RequestEquipItem(PlayerState, UnitSlotIndex, Item, EquipSlotIndex);
+	if (Result != EEquipItemResult::Success)
+	{
+		Client_EquipItemRejected(Result, UnitSlotIndex);
+	}
+}
+
+void ASPPlayerController::Server_UnequipItem_Implementation(int32 UnitSlotIndex, FGameplayTag EquipmentTag, int32 EquipSlotIndex)
+{
+	UUnitSlotComponent* SlotComponent = UUnitSlotComponent::Get(this);
+	if (SlotComponent == nullptr)
+	{
+		return;
+	}
+	const EEquipItemResult Result = SlotComponent->S_RequestUnequipItem(PlayerState, UnitSlotIndex, EquipmentTag, EquipSlotIndex);
+	if (Result != EEquipItemResult::Success)
+	{
+		Client_EquipItemRejected(Result, UnitSlotIndex);
+	}
+}
+
 void ASPPlayerController::Client_CommandRejected_Implementation(ECommandBlockReason Reason)
 {
 	UE_LOG(LogSP, Warning, TEXT("[Cmd] 서버가 명령을 거부함 - %s (%s)"),
@@ -528,6 +558,44 @@ void ASPPlayerController::Client_RewardClaimRejected_Implementation(ERewardClaim
 		*UEnum::GetValueAsString(Reason), StageSerial, RevealIndex, HasAuthority() ? TEXT("Server") : TEXT("Client"));
 
 	OnRewardClaimRejectedEvent.Broadcast(Reason, StageSerial, RevealIndex);
+}
+
+void ASPPlayerController::Client_EquipItemRejected_Implementation(EEquipItemResult Reason, int32 UnitSlotIndex)
+{
+	UE_LOG(LogSP, Warning, TEXT("[Item] 서버가 장비 변경을 거부함 - %s | Slot=%d (%s)"),
+		*UEnum::GetValueAsString(Reason), UnitSlotIndex, HasAuthority() ? TEXT("Server") : TEXT("Client"));
+
+	OnEquipItemRejectedEvent.Broadcast(Reason, UnitSlotIndex);
+}
+
+void ASPPlayerController::SPEquip(int32 UnitSlotIndex, int32 InventoryIndex, int32 EquipSlotIndex)
+{
+	UUnitSlotComponent* SlotComponent = UUnitSlotComponent::Get(this);
+	UUnitSlot* Slot = SlotComponent ? SlotComponent->GetUnitSlotByIndex(UnitSlotIndex) : nullptr;
+	// 이 기기의 복제본 순서다. 서버 순서와 다를 수 있지만 아이템 포인터로 보내므로 고른 아이템 그대로 간다
+	const TArray<FInventoryEntry>* Entries = Slot ? &Slot->GetInventoryEntries() : nullptr;
+	UItemBase* Item = (Entries && Entries->IsValidIndex(InventoryIndex)) ? (*Entries)[InventoryIndex].Item.Get() : nullptr;
+	UE_LOG(LogSP, Display, TEXT("[Item] SPEquip 요청 | Slot=%d 인벤=%d Item=%s 칸=%d"), UnitSlotIndex, InventoryIndex, *GetNameSafe(Item), EquipSlotIndex);
+	Server_EquipItem(UnitSlotIndex, Item, EquipSlotIndex < 0 ? INDEX_NONE : EquipSlotIndex);
+}
+
+void ASPPlayerController::SPUnequip(int32 UnitSlotIndex, const FString& EquipmentName, int32 EquipSlotIndex)
+{
+	FGameplayTag EquipmentTag;
+	for (const FString& Candidate : { EquipmentName, TEXT("Item.Equipment.") + EquipmentName, TEXT("Item.Equipment.Armor.") + EquipmentName })
+	{
+		EquipmentTag = FGameplayTag::RequestGameplayTag(FName(*Candidate), false);
+		if (EquipmentTag.IsValid())
+		{
+			break;
+		}
+	}
+	if (EquipmentTag.IsValid() == false)
+	{
+		UE_LOG(LogSP, Warning, TEXT("[Item] SPUnequip: 부위를 찾지 못했다 - %s"), *EquipmentName);
+		return;
+	}
+	Server_UnequipItem(UnitSlotIndex, EquipmentTag, EquipSlotIndex);
 }
 
 void ASPPlayerController::SPClaimReward(int32 UnitSlotIndex, int32 RevealIndex)

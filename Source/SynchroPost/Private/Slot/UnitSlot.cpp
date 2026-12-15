@@ -56,6 +56,7 @@ EEquipItemResult UUnitSlot::S_EquipItem(UItemBase* Item, int32 EquipSlotIndex)
 		*GetName(), *Item->GetName(), *EquipmentTag.ToString(), EquipSlotIndex, *GetNameSafe(ReplacedItem));
 
 	RefreshEquipmentStatModifiers();
+	BroadcastItemsChanged();
 	return EEquipItemResult::Success;
 }
 
@@ -110,6 +111,7 @@ EEquipItemResult UUnitSlot::S_UnequipItem(FGameplayTag EquipmentTag, int32 Equip
 	UE_LOG(LogSP, Log, TEXT("[Item] 해제 | Slot=%s Item=%s %s[%d]"), *GetName(), *ItemToUnequip->GetName(), *EquipmentTag.ToString(), EquipSlotIndex);
 
 	RefreshEquipmentStatModifiers();
+	BroadcastItemsChanged();
 	return EEquipItemResult::Success;
 }
 
@@ -125,6 +127,7 @@ void UUnitSlot::S_AddItemToInventory(UItemBase* NewItem)
 		return;
 	}
 	SlotInventory.AddItem(NewItem);
+	BroadcastItemsChanged();
 }
 
 void UUnitSlot::S_RemoveItem(UItemBase* Item)
@@ -143,10 +146,12 @@ void UUnitSlot::S_RemoveItem(UItemBase* Item)
 			EquippedItem.RemoveItem(EquipmentTag, EquipSlotIndex);
 			Item->OnUnequipped();
 			RefreshEquipmentStatModifiers();
+			BroadcastItemsChanged();
 			return;
 		}
 	}
 	SlotInventory.RemoveItem(Item);
+	BroadcastItemsChanged();
 }
 
 bool UUnitSlot::ContainsItem(const UItemBase* Item) const
@@ -313,9 +318,15 @@ void UUnitSlot::SetOwnerPlayerState(APlayerState* NewOwner)
 	BroadcastOwnerChanged();
 }
 
+void UUnitSlot::OnRep_SlotInventory()
+{
+	BroadcastItemsChanged();
+}
+
 void UUnitSlot::OnRep_EquippedItem()
 {
 	RefreshEquipmentStatModifiers();
+	BroadcastItemsChanged();
 }
 
 void UUnitSlot::OnRep_OwnerPlayerState()
@@ -330,6 +341,7 @@ void UUnitSlot::OnRep_CurrentUnit()
 		CurrentUnit->SetCurrentSlot(this);
 	}
 	RefreshEquipmentStatModifiers();
+	BroadcastItemsChanged();
 }
 
 bool UUnitSlot::HasAuthorityFromOuter() const
@@ -363,5 +375,13 @@ void UUnitSlot::BroadcastOwnerChanged()
 	else
 	{
 		UE_LOG(LogSP, Warning, TEXT("[Slot] %s: Outer에 UnitSlotComponent 없음 — 소유권 변경 알림 불가"), *GetName());
+	}
+}
+
+void UUnitSlot::BroadcastItemsChanged()
+{
+	if (UUnitSlotComponent* SlotComp = GetTypedOuter<UUnitSlotComponent>())
+	{
+		SlotComp->NotifySlotItemsChanged(this);
 	}
 }

@@ -4,16 +4,19 @@
 #include "GameFramework/PlayerController.h"
 #include "Types/SPSkillStructure.h"
 #include "Types/SPGameFlowStructure.h"
+#include "Types/SPItemStructure.h"
 #include "SPPlayerController.generated.h"
 
 class AGridVisualizer;
 class UTileMapDataAsset;
 class AUnit;
 class UGridActionMode;
+class UItemBase;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSelectionChanged, AActor*, NewSelected);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnCommandRejected, ECommandBlockReason /*Reason*/);
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnRewardClaimRejected, ERewardClaimRejectReason /*Reason*/, int32 /*StageSerial*/, int32 /*RevealIndex*/);
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnEquipItemRejected, EEquipItemResult /*Reason*/, int32 /*UnitSlotIndex*/);
 
 UCLASS()
 class SYNCHROPOST_API ASPPlayerController : public APlayerController
@@ -31,6 +34,9 @@ public:
 
 	// 서버가 이 기기의 보상 받기를 거부했을 때 이 기기에서 알린다
 	FOnRewardClaimRejected OnRewardClaimRejectedEvent;
+
+	// 서버가 이 기기의 장착·해제 요청을 거부했을 때 이 기기에서 알린다
+	FOnEquipItemRejected OnEquipItemRejectedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:
@@ -116,6 +122,15 @@ public:
 	UFUNCTION(Server, Reliable)
 	void Server_VoteNode(int32 StageSerial, int32 NodeIndex);
 
+	// 인벤토리의 Item을 그 부위 EquipSlotIndex번 칸에 낀다 (INDEX_NONE = 첫 빈칸). 칸에 있던 장비는 인벤토리로.
+	// 아이템은 순서가 아니라 포인터로 보낸다: FastArray 순서는 기기마다 다를 수 있다 (결정 0027).
+	// StageSerial은 싣지 않는다: 진행 RPC가 아니고, 서버가 지금 상태로 다시 검사한다
+	UFUNCTION(Server, Reliable)
+	void Server_EquipItem(int32 UnitSlotIndex, UItemBase* Item, int32 EquipSlotIndex);
+
+	UFUNCTION(Server, Reliable)
+	void Server_UnequipItem(int32 UnitSlotIndex, FGameplayTag EquipmentTag, int32 EquipSlotIndex);
+
 	// 클라는 명령 RPC를 보낸 직후 액션 모드를 닫는다. 레이스로 거부되면 클릭이 씹힌 것처럼 보여서 이유를 알려준다
 	UFUNCTION(Client, Reliable)
 	void Client_CommandRejected(ECommandBlockReason Reason);
@@ -125,11 +140,23 @@ public:
 	UFUNCTION(Client, Reliable)
 	void Client_RewardClaimRejected(ERewardClaimRejectReason Reason, int32 StageSerial, int32 RevealIndex);
 
+	// 장착·해제가 거부됐을 때. 성공은 따로 알리지 않는다 (슬롯 복제가 도착하면 창이 다시 그린다)
+	UFUNCTION(Client, Reliable)
+	void Client_EquipItemRejected(EEquipItemResult Reason, int32 UnitSlotIndex);
+
 	// 테스트용 콘솔 명령
 
 	// 공개 중인 보상을 그 슬롯으로 요청한다. RevealIndex를 주면 그 순번으로 보낸다 (늦은 요청 거부 확인용)
 	UFUNCTION(Exec)
 	void SPClaimReward(int32 UnitSlotIndex, int32 RevealIndex = -1);
+
+	// 요청 경로(Server_EquipItem)로 보낸다 → 거부 확인용. 칸을 빼면 첫 빈칸
+	UFUNCTION(Exec)
+	void SPEquip(int32 UnitSlotIndex, int32 InventoryIndex, int32 EquipSlotIndex = -1);
+
+	// 부위: Weapon|Head|Chest|Hands|Feet|Accessory|Artifact (또는 태그 전체 이름)
+	UFUNCTION(Exec)
+	void SPUnequip(int32 UnitSlotIndex, const FString& EquipmentName, int32 EquipSlotIndex = 0);
 
 	UFUNCTION(Exec)
 	void SPReady(int32 bReady = 1);

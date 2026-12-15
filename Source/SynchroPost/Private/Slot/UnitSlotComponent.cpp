@@ -4,6 +4,7 @@
 #include "SynchroPost.h"
 #include "Framework/SPPlayerState.h"
 #include "Framework/SPGameState.h"
+#include "Framework/RunProgressComponent.h"
 #include "Item/ItemBase.h"
 #include "Item/ItemDataAsset.h"
 #include "Types/SPGameplayTags.h"
@@ -504,7 +505,68 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 	 if (UUnitSlot* Slot = FindSlotOfItem(Item))
 	 {
 		 Slot->RefreshEquipmentStatModifiers();
+		 NotifySlotItemsChanged(Slot);
 	 }
+ }
+
+ EEquipItemResult UUnitSlotComponent::CanPlayerChangeEquipment(const APlayerState* PlayerState, int32 UnitSlotIndex) const
+ {
+	 // 장비는 준비 단계에서만 바꾼다. 전투 중 사용(소모품)은 M3 밖 (아이템 기획 3장)
+	 const URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
+	 const ERunPhase Phase = RunProgress ? RunProgress->GetRunPhase() : ERunPhase::None;
+	 if (Phase != ERunPhase::Deploy && Phase != ERunPhase::NodeSelect)
+	 {
+		 return EEquipItemResult::WrongPhase;
+	 }
+	 const UUnitSlot* Slot = UnitSlots.IsValidIndex(UnitSlotIndex) ? UnitSlots[UnitSlotIndex] : nullptr;
+	 if (Slot == nullptr)
+	 {
+		 return EEquipItemResult::InvalidSlot;
+	 }
+	 // 담당자 기준: 끊긴 사람의 슬롯은 호스트가, 유닛이 죽은 슬롯도 바꿀 수 있다 (장비는 슬롯 것, 0029)
+	 if (PlayerState == nullptr || Slot->GetOwnerPlayerState() != PlayerState)
+	 {
+		 return EEquipItemResult::NotSlotOwner;
+	 }
+	 return EEquipItemResult::Success;
+ }
+
+ EEquipItemResult UUnitSlotComponent::S_RequestEquipItem(const APlayerState* Requester, int32 UnitSlotIndex, UItemBase* Item, int32 EquipSlotIndex)
+ {
+	 if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
+	 {
+		 return EEquipItemResult::NotAuthority;
+	 }
+
+	 EEquipItemResult Result = CanPlayerChangeEquipment(Requester, UnitSlotIndex);
+	 if (Result == EEquipItemResult::Success)
+	 {
+		 // 아이템이 이 슬롯 것이 아니면 S_EquipItem이 NotInInventory로 거부한다
+		 UUnitSlot* Slot = UnitSlots[UnitSlotIndex];
+		 Result = (EquipSlotIndex == INDEX_NONE) ? Slot->S_EquipItemToEmptySlot(Item) : Slot->S_EquipItem(Item, EquipSlotIndex);
+	 }
+
+	 UE_LOG(LogSP, Log, TEXT("[Item] 장착 요청: %s | 요청자=%s Slot=%d Item=%s Index=%d"),
+		 *UEnum::GetValueAsString(Result), *GetNameSafe(Requester), UnitSlotIndex, *GetNameSafe(Item), EquipSlotIndex);
+	 return Result;
+ }
+
+ EEquipItemResult UUnitSlotComponent::S_RequestUnequipItem(const APlayerState* Requester, int32 UnitSlotIndex, FGameplayTag EquipmentTag, int32 EquipSlotIndex)
+ {
+	 if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
+	 {
+		 return EEquipItemResult::NotAuthority;
+	 }
+
+	 EEquipItemResult Result = CanPlayerChangeEquipment(Requester, UnitSlotIndex);
+	 if (Result == EEquipItemResult::Success)
+	 {
+		 Result = UnitSlots[UnitSlotIndex]->S_UnequipItem(EquipmentTag, EquipSlotIndex);
+	 }
+
+	 UE_LOG(LogSP, Log, TEXT("[Item] 해제 요청: %s | 요청자=%s Slot=%d %s[%d]"),
+		 *UEnum::GetValueAsString(Result), *GetNameSafe(Requester), UnitSlotIndex, *EquipmentTag.ToString(), EquipSlotIndex);
+	 return Result;
  }
 
  UUnitSlot* UUnitSlotComponent::FindSlotOfItem(const UItemBase* Item) const
