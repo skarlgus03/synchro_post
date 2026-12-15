@@ -38,6 +38,10 @@ enum class EEquipItemResult : uint8
 	UniqueTagConflict,		// 같은 슬롯에 같은 고유 태그 장비가 이미 있다 (교체될 장비는 빼고 본다)
 	NoEmptySlot,			// 바로 장착: 빈칸이 없어 인벤토리에만 넣었다
 	NotEquipped,			// 해제: 그 칸이 비어 있다
+	// 아래는 클라 요청(3-3)에서만 나온다
+	InvalidSlot,			// 그런 유닛 슬롯이 없다
+	NotSlotOwner,			// 요청자가 그 슬롯의 담당자가 아니다
+	WrongPhase,				// 준비 단계(배치, 노드 선택)가 아니다
 };
 
 USTRUCT(BlueprintType)

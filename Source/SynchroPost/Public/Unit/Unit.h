@@ -174,6 +174,8 @@ public:
 	void SetFaction(EFaction NewFaction);
 
 	UUnitSlot* GetCurrentSlot() const { return CurrentSlot; }
+	// 클라에서는 ReplicatedUnitData가 도착해 InitializeUnit이 돌기 전까지 nullptr
+	const UUnitDataAsset* GetUnitData() const { return CurrentUnitData; }
 	EFaction GetFaction() const { return Faction; }
 	FIntPoint GetGridPosition() const { return GridPosition; }
 	int32 GetSpeed() const;

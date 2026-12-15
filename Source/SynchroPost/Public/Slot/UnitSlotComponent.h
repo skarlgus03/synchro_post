@@ -11,6 +11,7 @@ class UItemBase;
 class UItemDataAsset;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSlotOwnerChanged, UUnitSlot*, Slot);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnSlotItemsChanged, UUnitSlot* /*Slot*/);
 
 UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
 class SYNCHROPOST_API UUnitSlotComponent : public UActorComponent
@@ -22,6 +23,10 @@ public:
 	// 슬롯 담당 플레이어가 바뀌었을때
 	UPROPERTY(BlueprintAssignable, Category = "UnitSlot")
 	FOnSlotOwnerChanged OnSlotOwnerChangedEvent;
+
+	// 슬롯의 인벤토리·장비·유닛이 바뀌었을 때 (서버는 바꾼 직후, 클라는 복제 도착 시).
+	// 장비 보정은 이미 다시 계산된 뒤라 유닛 스탯을 바로 읽어도 된다
+	FOnSlotItemsChanged OnSlotItemsChangedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:
@@ -58,6 +63,16 @@ public:
 	void S_SyncSlotOwners(const TMap<int32, APlayerState*>& PlayerStateByNumber, APlayerState* FallbackPlayerState);
 
 	void NotifySlotOwnerChanged(UUnitSlot* Slot) {OnSlotOwnerChangedEvent.Broadcast(Slot); }
+	void NotifySlotItemsChanged(UUnitSlot* Slot) { OnSlotItemsChangedEvent.Broadcast(Slot); }
+
+	// 플레이어의 장착·해제 요청 (ASPPlayerController::Server_EquipItem / Server_UnequipItem).
+	// 검사: 준비 단계(배치, 노드 선택) → 슬롯 → 요청자가 슬롯 담당자 → UUnitSlot의 장착 검사.
+	// EquipSlotIndex가 INDEX_NONE이면 그 부위의 첫 빈칸
+	EEquipItemResult S_RequestEquipItem(const APlayerState* Requester, int32 UnitSlotIndex, UItemBase* Item, int32 EquipSlotIndex);
+	EEquipItemResult S_RequestUnequipItem(const APlayerState* Requester, int32 UnitSlotIndex, FGameplayTag EquipmentTag, int32 EquipSlotIndex);
+
+	// 이 플레이어가 지금 이 슬롯의 장비를 바꿀 수 있나. 서버 검사와 같은 규칙이라 창의 버튼 잠금에도 쓴다
+	EEquipItemResult CanPlayerChangeEquipment(const APlayerState* PlayerState, int32 UnitSlotIndex) const;
 
 	TArray<UUnitSlot*>& GetUnitSlots()  { return UnitSlots; }
 	UUnitSlot* GetUnitSlotByIndex(int32 Index) ;

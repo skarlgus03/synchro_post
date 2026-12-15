@@ -4,6 +4,7 @@
 #include "Components/TextBlock.h"
 #include "UI/PlayerMarkerWidget.h"
 #include "Unit/Unit.h"
+#include "Unit/UnitDataAsset.h"
 
 void URewardSlotButtonWidget::NativeOnInitialized()
 {
@@ -31,6 +32,11 @@ void URewardSlotButtonWidget::SetSlot(int32 InUnitSlotIndex, AUnit* Unit, const 
 	if (TextBlock_SlotNumber)
 	{
 		TextBlock_SlotNumber->SetText(FText::Format(NSLOCTEXT("Reward", "SlotNumber", "슬롯 {0}"), UnitSlotIndex + 1));
+	}
+	if (TextBlock_UnitName)
+	{
+		const UUnitDataAsset* UnitData = Unit ? Unit->GetUnitData() : nullptr;
+		TextBlock_UnitName->SetText(UnitData ? UnitData->UnitName : FText::GetEmpty());
 	}
 
 	if (bHasShown == false || ShownUnit.Get() != Unit || bShownIsMine != bIsMine)

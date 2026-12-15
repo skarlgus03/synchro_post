@@ -9,6 +9,8 @@ class UDeployWidget;
 class UResultWidget;
 class UNodeSelectionWidget;
 class URunEndWidget;
+class UEquipmentWindowWidget;
+class UButton;
 
 /**
  * 화면 전체 틀 (WBP_HUD의 부모).
@@ -36,4 +38,11 @@ public:
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
 	TObjectPtr<URunEndWidget> RunEnd_Window;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
+	TObjectPtr<UEquipmentWindowWidget> Equipment_Window;
+
+	// 장비 창 여닫기. 누르면 ASPHUD::ToggleEquipmentWindow
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional))
+	TObjectPtr<UButton> Button_Equipment;
 };

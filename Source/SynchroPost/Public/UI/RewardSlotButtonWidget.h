@@ -62,6 +62,9 @@ protected:
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> TextBlock_SlotNumber;
 
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> TextBlock_UnitName;
+
 private:
 	int32 UnitSlotIndex = INDEX_NONE;
 

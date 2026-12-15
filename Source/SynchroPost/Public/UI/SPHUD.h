@@ -23,6 +23,13 @@ public:
 	// 상태에서 처음부터 다시 판단해 화면을 맞춘다. 어디서 몇 번 불러도 안전
 	void RefreshLayout();
 
+	// 장비 창 여닫기 (이 기기 로컬). 단축키를 BP 입력에서 붙일 수 있게 노출한다
+	UFUNCTION(BlueprintCallable, Category = "UI")
+	void ToggleEquipmentWindow();
+
+	UFUNCTION(BlueprintCallable, Category = "UI")
+	void SetEquipmentWindowOpen(bool bOpen);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -36,6 +43,7 @@ private:
 	UFUNCTION() void HandlePresentingChanged(bool bPresenting);
 	UFUNCTION() void HandleSlotOwnerChanged(UUnitSlot* Slot);
 	UFUNCTION() void HandleUnitTurnChanged(AUnit* Unit);	// 턴 시작·끝 둘 다
+	UFUNCTION() void HandleEquipmentButtonClicked();
 
 	// ======================================== PROPERTIES ========================================
 protected:
@@ -44,4 +52,8 @@ protected:
 
 	UPROPERTY()
 	TObjectPtr<UHUDLayoutWidget> LayoutWidget;
+
+private:
+	// 플레이어가 장비 창을 열어 두었나. 실제로 보일지는 단계까지 보고 RefreshLayout이 정한다
+	bool bEquipmentWindowOpen = false;
 };

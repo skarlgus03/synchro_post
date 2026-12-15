@@ -5,6 +5,8 @@
 #include "UI/ResultWidget.h"
 #include "UI/NodeSelectionWidget.h"
 #include "UI/RunEndWidget.h"
+#include "UI/EquipmentWindowWidget.h"
+#include "Components/Button.h"
 #include "Framework/SPGameState.h"
 #include "Framework/SPPlayerController.h"
 #include "Framework/SPPlayerState.h"
@@ -81,6 +83,12 @@ void ASPHUD::TryInitialize()
 	SPHUDPrivate::SetWindowShown(LayoutWidget->Result_Window, false);
 	SPHUDPrivate::SetWindowShown(LayoutWidget->NodeSelection_Window, false);
 	SPHUDPrivate::SetWindowShown(LayoutWidget->RunEnd_Window, false);
+	SPHUDPrivate::SetWindowShown(LayoutWidget->Equipment_Window, false);
+
+	if (LayoutWidget->Button_Equipment)
+	{
+		LayoutWidget->Button_Equipment->OnClicked.AddUniqueDynamic(this, &ASPHUD::HandleEquipmentButtonClicked);
+	}
 
 	RunProgress->OnRunPhaseChangedEvent.AddDynamic(this, &ASPHUD::HandleRunPhaseChanged);
 	RunProgress->OnPlayerProgressChangedEvent.AddDynamic(this, &ASPHUD::HandlePlayerProgressChanged);
@@ -142,6 +150,28 @@ void ASPHUD::RefreshLayout()
 	{
 		LayoutWidget->RunEnd_Window->RefreshAll();
 	}
+	// 전투 중에도 보기는 된다 (바꾸기는 창이 준비 단계에서만 연다). 런 끝에서는 닫는다
+	const bool bIsInRun = Phase == ERunPhase::Deploy || Phase == ERunPhase::Combat || Phase == ERunPhase::NodeSelect;
+	if (SPHUDPrivate::SetWindowShown(LayoutWidget->Equipment_Window, bEquipmentWindowOpen && bIsInRun))
+	{
+		LayoutWidget->Equipment_Window->RefreshAll();
+	}
+}
+
+void ASPHUD::ToggleEquipmentWindow()
+{
+	SetEquipmentWindowOpen(bEquipmentWindowOpen == false);
+}
+
+void ASPHUD::SetEquipmentWindowOpen(bool bOpen)
+{
+	bEquipmentWindowOpen = bOpen;
+	RefreshLayout();
+}
+
+void ASPHUD::HandleEquipmentButtonClicked()
+{
+	ToggleEquipmentWindow();
 }
 
 void ASPHUD::HandleRunPhaseChanged(ERunPhase NewPhase) { RefreshLayout(); }
