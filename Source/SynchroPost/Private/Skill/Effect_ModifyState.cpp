@@ -33,11 +33,11 @@ void UEffect_ModifyState::ApplyTo(FSkillEffectContext& Ctx, const FAffectedTarge
 	// 토글 판단은 정확 일치 (계층 매칭이면 하위 태그 상태에 반응할 수 있음)
 	const bool bHasState = StateComp->GetStatusEffectCount(StateTag) > 0;
 
-	// 상태 변경 모드에 따라 적용
+	bool bApplied = false;
 	switch (Mode)
 	{
 	case EStateModifyMode::Apply:
-		StateComp->ApplyStatusEffect(Spec.EffectData, Spec.Duration, Ctx.Caster);
+		bApplied = StateComp->ApplyStatusEffect(Spec.EffectData, Spec.Duration, Ctx.Caster);
 		break;
 
 	case EStateModifyMode::Remove:
@@ -51,8 +51,13 @@ void UEffect_ModifyState::ApplyTo(FSkillEffectContext& Ctx, const FAffectedTarge
 		}
 		else
 		{
-			StateComp->ApplyStatusEffect(Spec.EffectData, Spec.Duration, Ctx.Caster);
+			bApplied = StateComp->ApplyStatusEffect(Spec.EffectData, Spec.Duration, Ctx.Caster);
 		}
 		break;
+	}
+
+	if (bApplied)
+	{
+		Ctx.FindOrAddResult(Target).AppliedStateTags.AddTag(StateTag);
 	}
 }
