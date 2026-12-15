@@ -18,6 +18,11 @@
 #include "Grid/ObstacleDataAsset.h"
 #include "Framework/CombatEventComponent.h"
 #include "Types/SPCombatEventStructure.h"
+#include "Framework/SPTestSettings.h"
+#include "Framework/SPRunDebug.h"
+#include "SynchroPost.h"
+#include "HAL/IConsoleManager.h"
+#include "Engine/Engine.h"
 
 void AStageGameMode::AssembleCurrentStage()
 {
@@ -63,11 +68,76 @@ void AStageGameMode::StartTestRun()
 {
 	SpawnPartyForRun();
 
+	URunProgressComponent* RunProgress = URunProgressComponent::Get(this);
+	if (RunProgress == nullptr)
+	{
+		return;
+	}
+	RunProgress->S_GenerateFloor(TestFloorDataAsset);
+
+	const USPTestSettings* TestSettings = GetDefault<USPTestSettings>();
+
+	int32 StartNodeIndex = 0;
+	if (TestSettings->bOverrideStartStage)
+	{
+		const int32 FoundNodeIndex = SPRunDebug::FindFirstNodeOfType(RunProgress->ResolvedNodeGraph, TestSettings->StartStageType);
+		if (FoundNodeIndex == INDEX_NONE)
+		{
+			UE_LOG(LogSP, Warning, TEXT("[TestStart] 이 층에 %s 노드가 없어 0번에서 시작한다"),
+				*UEnum::GetValueAsString(TestSettings->StartStageType));
+		}
+		else
+		{
+			StartNodeIndex = FoundNodeIndex;
+		}
+	}
+
+	// 자동 준비는 각 창의 컨트롤러가 이 CVar를 읽는다. PIE는 창들이 한 프로세스라 여기서 켜면 모든 창에 적용된다
+	// (끄면 꺼진 값으로 되돌려, 지난 PIE에서 켠 값이 에디터를 끌 때까지 남지 않게 한다)
+	if (IConsoleVariable* AutoReadyCVar = IConsoleManager::Get().FindConsoleVariable(TEXT("sp.Deploy.AutoReady")))
+	{
+		AutoReadyCVar->Set(TestSettings->bAutoReady ? 1 : 0, ECVF_SetByCode);
+	}
+
+	// 단계 알림을 받으려면 노드에 들어가기 전에 바인딩해야 한다
+	if (TestSettings->bAutoWinFirstCombat)
+	{
+		RunProgress->OnRunPhaseChangedEvent.AddUniqueDynamic(this, &AStageGameMode::HandleRunPhaseChangedForTest);
+	}
+
+	UE_LOG(LogSP, Log, TEXT("[TestStart] 런 시작 | 시작 노드=%d 자동 준비=%d 첫 전투 승리=%d 시작 명령=%d개"),
+		StartNodeIndex, TestSettings->bAutoReady, TestSettings->bAutoWinFirstCombat, TestSettings->StartCommands.Num());
+	RunProgress->S_EnterNode(StartNodeIndex);
+
+	// 파티·층·노드가 정해진 뒤에 실행한다 (sp.Item.Give, sp.Unit.SetHealth처럼 슬롯 유닛을 찾는 명령)
+	for (const FString& Command : TestSettings->StartCommands)
+	{
+		if (Command.TrimStartAndEnd().IsEmpty())
+		{
+			continue;
+		}
+		UE_LOG(LogSP, Log, TEXT("[TestStart] 시작 명령: %s"), *Command);
+		GEngine->Exec(GetWorld(), *Command);
+	}
+}
+
+void AStageGameMode::HandleRunPhaseChangedForTest(ERunPhase NewPhase)
+{
+	if (NewPhase != ERunPhase::Combat)
+	{
+		return;
+	}
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
-		RunProgress->S_GenerateFloor(TestFloorDataAsset);
-		RunProgress->S_EnterNode(0);
+		RunProgress->OnRunPhaseChangedEvent.RemoveDynamic(this, &AStageGameMode::HandleRunPhaseChangedForTest);
 	}
+
+	// Combat 알림은 S_TryStartCombat이 턴 매니저를 시작하기 전에 온다 → 전투가 시작된 다음 틱에 끝낸다
+	GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]()
+	{
+		UE_LOG(LogSP, Log, TEXT("[TestStart] 첫 전투 바로 승리"));
+		SPRunDebug::S_ForceCombatResult(GetWorld(), ECombatResult::Victory);
+	}));
 }
 
 void AStageGameMode::SpawnPartyForRun()
