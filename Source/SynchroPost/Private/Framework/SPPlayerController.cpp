@@ -31,6 +31,24 @@ static TAutoConsoleVariable<int32> CVarDeployAutoReady(
 	TEXT("1이면 배치 단계에서 준비 가능해지는 순간 자동으로 준비 (개발용)"),
 	ECVF_Cheat);
 
+namespace SPPlayerControllerPrivate
+{
+	// 개발용 명령의 부위 이름 → 태그. "Weapon", "Head" 같은 짧은 이름이나 태그 전체 이름
+	FGameplayTag FindEquipmentTagByName(const FString& EquipmentName)
+	{
+		for (const FString& Candidate : { EquipmentName, TEXT("Item.Equipment.") + EquipmentName, TEXT("Item.Equipment.Armor.") + EquipmentName })
+		{
+			const FGameplayTag EquipmentTag = FGameplayTag::RequestGameplayTag(FName(*Candidate), false);
+			if (EquipmentTag.IsValid())
+			{
+				return EquipmentTag;
+			}
+		}
+		UE_LOG(LogSP, Warning, TEXT("[Item] 부위를 찾지 못했다 - %s"), *EquipmentName);
+		return FGameplayTag();
+	}
+}
+
 
 
 ASPPlayerController::ASPPlayerController()
@@ -544,6 +562,20 @@ void ASPPlayerController::Server_UnequipItem_Implementation(int32 UnitSlotIndex,
 	}
 }
 
+void ASPPlayerController::Server_TransferItem_Implementation(int32 FromUnitSlotIndex, UItemBase* Item, int32 ToUnitSlotIndex)
+{
+	UUnitSlotComponent* SlotComponent = UUnitSlotComponent::Get(this);
+	if (SlotComponent == nullptr)
+	{
+		return;
+	}
+	const EEquipItemResult Result = SlotComponent->S_RequestTransferItem(PlayerState, FromUnitSlotIndex, Item, ToUnitSlotIndex);
+	if (Result != EEquipItemResult::Success)
+	{
+		Client_EquipItemRejected(Result, FromUnitSlotIndex);
+	}
+}
+
 void ASPPlayerController::Client_CommandRejected_Implementation(ECommandBlockReason Reason)
 {
 	UE_LOG(LogSP, Warning, TEXT("[Cmd] 서버가 명령을 거부함 - %s (%s)"),
@@ -581,21 +613,38 @@ void ASPPlayerController::SPEquip(int32 UnitSlotIndex, int32 InventoryIndex, int
 
 void ASPPlayerController::SPUnequip(int32 UnitSlotIndex, const FString& EquipmentName, int32 EquipSlotIndex)
 {
-	FGameplayTag EquipmentTag;
-	for (const FString& Candidate : { EquipmentName, TEXT("Item.Equipment.") + EquipmentName, TEXT("Item.Equipment.Armor.") + EquipmentName })
-	{
-		EquipmentTag = FGameplayTag::RequestGameplayTag(FName(*Candidate), false);
-		if (EquipmentTag.IsValid())
-		{
-			break;
-		}
-	}
+	const FGameplayTag EquipmentTag = SPPlayerControllerPrivate::FindEquipmentTagByName(EquipmentName);
 	if (EquipmentTag.IsValid() == false)
 	{
-		UE_LOG(LogSP, Warning, TEXT("[Item] SPUnequip: 부위를 찾지 못했다 - %s"), *EquipmentName);
 		return;
 	}
 	Server_UnequipItem(UnitSlotIndex, EquipmentTag, EquipSlotIndex);
+}
+
+void ASPPlayerController::SPGive(int32 FromUnitSlotIndex, int32 InventoryIndex, int32 ToUnitSlotIndex)
+{
+	UUnitSlotComponent* SlotComponent = UUnitSlotComponent::Get(this);
+	UUnitSlot* Slot = SlotComponent ? SlotComponent->GetUnitSlotByIndex(FromUnitSlotIndex) : nullptr;
+	// 이 기기의 복제본 순서다. 아이템 포인터로 보내므로 고른 아이템 그대로 간다 (SPEquip과 같다)
+	const TArray<FInventoryEntry>* Entries = Slot ? &Slot->GetInventoryEntries() : nullptr;
+	UItemBase* Item = (Entries && Entries->IsValidIndex(InventoryIndex)) ? (*Entries)[InventoryIndex].Item.Get() : nullptr;
+	UE_LOG(LogSP, Display, TEXT("[Item] SPGive 요청 | %d → %d 인벤=%d Item=%s"), FromUnitSlotIndex, ToUnitSlotIndex, InventoryIndex, *GetNameSafe(Item));
+	Server_TransferItem(FromUnitSlotIndex, Item, ToUnitSlotIndex);
+}
+
+void ASPPlayerController::SPGiveEquipped(int32 FromUnitSlotIndex, const FString& EquipmentName, int32 EquipSlotIndex, int32 ToUnitSlotIndex)
+{
+	const FGameplayTag EquipmentTag = SPPlayerControllerPrivate::FindEquipmentTagByName(EquipmentName);
+	if (EquipmentTag.IsValid() == false)
+	{
+		return;
+	}
+	UUnitSlotComponent* SlotComponent = UUnitSlotComponent::Get(this);
+	const UUnitSlot* Slot = SlotComponent ? SlotComponent->GetUnitSlotByIndex(FromUnitSlotIndex) : nullptr;
+	UItemBase* Item = Slot ? Slot->GetEquippedItemByTag(EquipmentTag, EquipSlotIndex) : nullptr;
+	UE_LOG(LogSP, Display, TEXT("[Item] SPGiveEquipped 요청 | %d → %d %s[%d] Item=%s"),
+		FromUnitSlotIndex, ToUnitSlotIndex, *EquipmentTag.ToString(), EquipSlotIndex, *GetNameSafe(Item));
+	Server_TransferItem(FromUnitSlotIndex, Item, ToUnitSlotIndex);
 }
 
 void ASPPlayerController::SPClaimReward(int32 UnitSlotIndex, int32 RevealIndex)

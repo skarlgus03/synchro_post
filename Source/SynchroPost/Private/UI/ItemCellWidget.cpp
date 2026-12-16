@@ -25,8 +25,8 @@ void UItemCellWidget::SetCell(UItemBase* InItem, FGameplayTag InEquipmentTag, in
 
 	if (Button_Item)
 	{
+		// 설명은 툴팁이 아니라 클릭하면 뜨는 정보 카드에 보인다 (3-4 TL 결정)
 		Button_Item->SetIsEnabled(bIsCellEnabled);
-		Button_Item->SetToolTipText(ItemData ? ItemData->ItemDescription : FText::GetEmpty());
 	}
 	if (TextBlock_ItemName)
 	{
@@ -40,6 +40,16 @@ void UItemCellWidget::SetCell(UItemBase* InItem, FGameplayTag InEquipmentTag, in
 		bShownIsHighlighted = bIsHighlighted;
 		BP_OnCellSet(const_cast<UItemDataAsset*>(ItemData), bIsHighlighted);
 	}
+}
+
+FReply UItemCellWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	if (InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton && Item.IsValid())
+	{
+		OnItemCellRightClickedEvent.Broadcast(this);
+		return FReply::Handled();
+	}
+	return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
 }
 
 void UItemCellWidget::HandleClicked()
