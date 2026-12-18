@@ -518,6 +518,11 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 	 {
 		 return EEquipItemResult::WrongPhase;
 	 }
+	 // 추첨·발표 중에는 아무것도 바꾸지 않는다 (3-4 TL 결정). 결과가 이미 났고 곧 다음 노드로 들어간다
+	 if (Phase == ERunPhase::NodeSelect && RunProgress->IsVoteResolved())
+	 {
+		 return EEquipItemResult::WrongPhase;
+	 }
 	 const UUnitSlot* Slot = UnitSlots.IsValidIndex(UnitSlotIndex) ? UnitSlots[UnitSlotIndex] : nullptr;
 	 if (Slot == nullptr)
 	 {
@@ -551,7 +556,7 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 	 return Result;
  }
 
- EEquipItemResult UUnitSlotComponent::S_RequestUnequipItem(const APlayerState* Requester, int32 UnitSlotIndex, FGameplayTag EquipmentTag, int32 EquipSlotIndex)
+ EEquipItemResult UUnitSlotComponent::S_RequestUnequipItem(const APlayerState* Requester, int32 UnitSlotIndex, UItemBase* Item)
  {
 	 if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	 {
@@ -559,14 +564,59 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 	 }
 
 	 EEquipItemResult Result = CanPlayerChangeEquipment(Requester, UnitSlotIndex);
+	 const FEquippedItemEntry* Entry = nullptr;
 	 if (Result == EEquipItemResult::Success)
 	 {
-		 Result = UnitSlots[UnitSlotIndex]->S_UnequipItem(EquipmentTag, EquipSlotIndex);
+		 Entry = (Item == nullptr) ? nullptr : UnitSlots[UnitSlotIndex]->GetEquippedItemEntries().FindByPredicate(
+			 [Item](const FEquippedItemEntry& Candidate) { return Candidate.Item == Item; });
+		 Result = (Entry == nullptr)
+			 ? EEquipItemResult::NotEquipped
+			 : UnitSlots[UnitSlotIndex]->S_UnequipItem(Entry->SlotTag, Entry->SlotIndex);	// Entry는 여기서 바뀌므로 뒤에서 쓰지 않는다
 	 }
 
-	 UE_LOG(LogSP, Log, TEXT("[Item] 해제 요청: %s | 요청자=%s Slot=%d %s[%d]"),
-		 *UEnum::GetValueAsString(Result), *GetNameSafe(Requester), UnitSlotIndex, *EquipmentTag.ToString(), EquipSlotIndex);
+	 UE_LOG(LogSP, Log, TEXT("[Item] 해제 요청: %s | 요청자=%s Slot=%d Item=%s"),
+		 *UEnum::GetValueAsString(Result), *GetNameSafe(Requester), UnitSlotIndex, *GetNameSafe(Item));
 	 return Result;
+ }
+
+ EEquipItemResult UUnitSlotComponent::S_RequestTransferItem(const APlayerState* Requester, int32 FromUnitSlotIndex, UItemBase* Item, int32 ToUnitSlotIndex)
+ {
+	 if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
+	 {
+		 return EEquipItemResult::NotAuthority;
+	 }
+
+	 // 보내는 쪽은 장비 변경과 같은 규칙 (단계 → 슬롯 → 담당자)
+	 EEquipItemResult Result = CanPlayerChangeEquipment(Requester, FromUnitSlotIndex);
+	 UUnitSlot* ToSlot = GetUnitSlotByIndex(ToUnitSlotIndex);
+	 if (Result == EEquipItemResult::Success)
+	 {
+		 // 받는 쪽은 유닛만 있으면 누구 슬롯이든 된다 (받는 사람 수락 없음, 0030)
+		 if (ToSlot == nullptr || ToUnitSlotIndex == FromUnitSlotIndex || ToSlot->GetCurrentUnit() == nullptr)
+		 {
+			 Result = EEquipItemResult::InvalidTargetSlot;
+		 }
+		 else if (Item == nullptr || UnitSlots[FromUnitSlotIndex]->ContainsItem(Item) == false)
+		 {
+			 Result = EEquipItemResult::NotInInventory;
+		 }
+	 }
+
+	 if (Result != EEquipItemResult::Success)
+	 {
+		 UE_LOG(LogSP, Warning, TEXT("[Item] 넘기기 거부: %s | 요청자=%s %d → %d Item=%s"),
+			 *UEnum::GetValueAsString(Result), *GetNameSafe(Requester), FromUnitSlotIndex, ToUnitSlotIndex, *GetNameSafe(Item));
+		 return Result;
+	 }
+
+	 // 장착 중이면 S_RemoveItem이 해제하고 보정을 다시 계산한다. 받는 쪽은 인벤토리로만 받는다 (자동 장착 없음).
+	 // 아이템의 Outer·복제 등록은 이 컴포넌트라 그대로 둔다 (0029)
+	 UnitSlots[FromUnitSlotIndex]->S_RemoveItem(Item);
+	 ToSlot->S_AddItemToInventory(Item);
+
+	 UE_LOG(LogSP, Log, TEXT("[Item] 넘기기 | 요청자=%s %d → %d (담당 %s) Item=%s"),
+		 *GetNameSafe(Requester), FromUnitSlotIndex, ToUnitSlotIndex, *GetNameSafe(ToSlot->GetOwnerPlayerState()), *Item->GetName());
+	 return EEquipItemResult::Success;
  }
 
  UUnitSlot* UUnitSlotComponent::FindSlotOfItem(const UItemBase* Item) const

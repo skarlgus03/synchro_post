@@ -69,9 +69,18 @@ public:
 	// 검사: 준비 단계(배치, 노드 선택) → 슬롯 → 요청자가 슬롯 담당자 → UUnitSlot의 장착 검사.
 	// EquipSlotIndex가 INDEX_NONE이면 그 부위의 첫 빈칸
 	EEquipItemResult S_RequestEquipItem(const APlayerState* Requester, int32 UnitSlotIndex, UItemBase* Item, int32 EquipSlotIndex);
-	EEquipItemResult S_RequestUnequipItem(const APlayerState* Requester, int32 UnitSlotIndex, FGameplayTag EquipmentTag, int32 EquipSlotIndex);
 
-	// 이 플레이어가 지금 이 슬롯의 장비를 바꿀 수 있나. 서버 검사와 같은 규칙이라 창의 버튼 잠금에도 쓴다
+	// 해제는 칸이 아니라 아이템으로 받는다. 지금 끼워진 칸을 서버가 찾고, 끼워져 있지 않으면 NotEquipped.
+	// 클라 화면이 늦어도 그 칸에 새로 들어온 다른 장비를 빼지 않는다 (3-4 리뷰)
+	EEquipItemResult S_RequestUnequipItem(const APlayerState* Requester, int32 UnitSlotIndex, UItemBase* Item);
+
+	// 플레이어가 자기 슬롯의 아이템(인벤토리 또는 장착 중)을 다른 슬롯 인벤토리로 넘긴다 (ASPPlayerController::Server_TransferItem, 3-4).
+	// 검사: 보내는 슬롯은 CanPlayerChangeEquipment → 받는 슬롯이 있고 다르고 유닛이 있음 → 아이템이 보내는 슬롯에 있음.
+	// 받는 사람 수락은 없고 누구의 준비도 풀지 않는다 (3-4 TL 결정)
+	EEquipItemResult S_RequestTransferItem(const APlayerState* Requester, int32 FromUnitSlotIndex, UItemBase* Item, int32 ToUnitSlotIndex);
+
+	// 이 플레이어가 지금 이 슬롯의 장비를 바꿀 수 있나 (장착·해제·넘기기 공통). 서버 검사와 같은 규칙이라 창의 버튼 잠금에도 쓴다.
+	// 노드 선택에서 추첨이 끝났으면 WrongPhase
 	EEquipItemResult CanPlayerChangeEquipment(const APlayerState* PlayerState, int32 UnitSlotIndex) const;
 
 	TArray<UUnitSlot*>& GetUnitSlots()  { return UnitSlots; }

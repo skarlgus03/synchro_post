@@ -128,8 +128,15 @@ public:
 	UFUNCTION(Server, Reliable)
 	void Server_EquipItem(int32 UnitSlotIndex, UItemBase* Item, int32 EquipSlotIndex);
 
+	// 끼워진 Item을 해제한다. 칸이 아니라 아이템으로 보낸다: 화면이 늦어도 그 칸에 새로 들어온 다른 장비를 빼지 않는다
 	UFUNCTION(Server, Reliable)
-	void Server_UnequipItem(int32 UnitSlotIndex, FGameplayTag EquipmentTag, int32 EquipSlotIndex);
+	void Server_UnequipItem(int32 UnitSlotIndex, UItemBase* Item);
+
+	// 내 슬롯의 Item(인벤토리 또는 장착 중)을 ToUnitSlotIndex번 슬롯 인벤토리로 넘긴다 (3-4). 받는 사람 수락은 없다.
+	// 장착 요청과 같은 이유로 StageSerial은 싣지 않는다: 누구의 준비도 풀지 않고, 서버가 지금 상태로 다시 검사한다.
+	// 거부되면 Client_EquipItemRejected(이유, FromUnitSlotIndex)
+	UFUNCTION(Server, Reliable)
+	void Server_TransferItem(int32 FromUnitSlotIndex, UItemBase* Item, int32 ToUnitSlotIndex);
 
 	// 클라는 명령 RPC를 보낸 직후 액션 모드를 닫는다. 레이스로 거부되면 클릭이 씹힌 것처럼 보여서 이유를 알려준다
 	UFUNCTION(Client, Reliable)
@@ -140,7 +147,7 @@ public:
 	UFUNCTION(Client, Reliable)
 	void Client_RewardClaimRejected(ERewardClaimRejectReason Reason, int32 StageSerial, int32 RevealIndex);
 
-	// 장착·해제가 거부됐을 때. 성공은 따로 알리지 않는다 (슬롯 복제가 도착하면 창이 다시 그린다)
+	// 장착·해제·넘기기가 거부됐을 때. 성공은 따로 알리지 않는다 (슬롯 복제가 도착하면 창이 다시 그린다)
 	UFUNCTION(Client, Reliable)
 	void Client_EquipItemRejected(EEquipItemResult Reason, int32 UnitSlotIndex);
 
@@ -157,6 +164,14 @@ public:
 	// 부위: Weapon|Head|Chest|Hands|Feet|Accessory|Artifact (또는 태그 전체 이름)
 	UFUNCTION(Exec)
 	void SPUnequip(int32 UnitSlotIndex, const FString& EquipmentName, int32 EquipSlotIndex = 0);
+
+	// 요청 경로(Server_TransferItem)로 보낸다 → 거부 확인용. 인벤토리 InventoryIndex번 아이템을 ToUnitSlotIndex번 슬롯으로
+	UFUNCTION(Exec)
+	void SPGive(int32 FromUnitSlotIndex, int32 InventoryIndex, int32 ToUnitSlotIndex);
+
+	// 장착 중인 아이템을 넘긴다. 부위 이름은 SPUnequip과 같다
+	UFUNCTION(Exec)
+	void SPGiveEquipped(int32 FromUnitSlotIndex, const FString& EquipmentName, int32 EquipSlotIndex, int32 ToUnitSlotIndex);
 
 	UFUNCTION(Exec)
 	void SPReady(int32 bReady = 1);

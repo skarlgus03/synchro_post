@@ -41,7 +41,9 @@ enum class EEquipItemResult : uint8
 	// 아래는 클라 요청(3-3)에서만 나온다
 	InvalidSlot,			// 그런 유닛 슬롯이 없다
 	NotSlotOwner,			// 요청자가 그 슬롯의 담당자가 아니다
-	WrongPhase,				// 준비 단계(배치, 노드 선택)가 아니다
+	WrongPhase,				// 준비 단계(배치, 노드 선택)가 아니다. 노드 선택에서 추첨이 끝난 뒤도 여기
+	// 넘기기(3-4)에서만 나온다
+	InvalidTargetSlot,		// 받을 슬롯이 없거나, 보낼 슬롯과 같거나, 유닛이 없다
 };
 
 USTRUCT(BlueprintType)
