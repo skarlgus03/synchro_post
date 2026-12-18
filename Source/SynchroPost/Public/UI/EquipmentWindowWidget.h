@@ -31,6 +31,24 @@ struct FEquipmentStatRow
 	FText Label;
 };
 
+// 창이 보내고 답을 기다리는 요청의 종류
+enum class EItemRequestType : uint8
+{
+	None,
+	Equip,
+	Unequip,
+	Transfer,
+};
+
+// 답을 기다리는 요청. 그 슬롯에서 이 요청의 결과가 보이거나 거부가 와야 다음 요청을 받는다.
+// 슬롯 변경 알림만으로 풀면 다른 플레이어가 넘긴 아이템 알림에도 풀린다 (3-4 리뷰)
+struct FPendingItemRequest
+{
+	EItemRequestType RequestType = EItemRequestType::None;
+	int32 UnitSlotIndex = INDEX_NONE;
+	TWeakObjectPtr<UItemBase> Item;
+};
+
 /**
  * 인벤토리·장비 창 (WBP_EquipmentWindow의 부모). 3-3.
  * 위: 유닛이 있는 슬롯마다 탭. 모든 슬롯을 볼 수 있고, 내가 맡은 슬롯만 바꿀 수 있다 (준비 단계에서만).
@@ -82,11 +100,16 @@ private:
 	void HandleItemMenuUnequipClicked();
 	void HandleItemMenuGiveTargetChosen(int32 ToUnitSlotIndex);
 	void HandleItemMenuCloseClicked();
+	void HandleItemMenuLayoutChanged();
 
 	// 요청을 보내고 답이 올 때까지 이 슬롯을 잠근다. 이미 기다리는 중이면 보내지 않는다
 	void RequestEquip(UItemBase* Item, int32 EquipSlotIndex);
-	void RequestUnequip(const FGameplayTag& EquipmentTag, int32 EquipSlotIndex);
+	void RequestUnequip(UItemBase* Item);
 	void RequestTransfer(UItemBase* Item, int32 ToUnitSlotIndex);
+
+	// 지금 이 기기 화면에서 기다리던 요청의 결과가 보이나 (장착 = 장비 칸에, 해제 = 인벤토리에, 넘기기 = 보낸 슬롯에서 빠짐)
+	bool IsPendingRequestAnswered() const;
+	bool IsWaitingForRequest() const { return PendingRequest.RequestType != EItemRequestType::None; }
 
 	// 장착할 칸: 첫 빈칸, 없으면 0번 (교체). 칸이 여럿인데 다 찼으면 bOutNeedsChoice = true (플레이어가 고른다)
 	int32 FindEquipSlotIndexToEquip(const UUnitSlot* UnitSlot, const UItemDataAsset* ItemData, bool& bOutNeedsChoice) const;
@@ -99,6 +122,9 @@ private:
 	void CloseItemMenu();
 	void RefreshItemMenu(const UUnitSlot* UnitSlot, bool bCanChange);
 	void PlaceItemMenuAtCursor();
+
+	// 메뉴 크기를 다시 재고, 지금 위치를 기준으로 캔버스 안에 들어오게 옮긴다. 메뉴가 Canvas Panel 안에 없으면 아무것도 안 한다
+	void KeepItemMenuInsideCanvas();
 
 	// 보이는 슬롯이 없어졌거나 처음이면 고른다: 내 슬롯 우선, 없으면 첫 슬롯
 	void ChooseShownSlot(const TArray<int32>& ShownSlotIndices);
@@ -207,8 +233,8 @@ private:
 	// 메뉴가 보여 주는 아이템. 없으면 메뉴가 닫혀 있다
 	TWeakObjectPtr<UItemBase> MenuItem;
 
-	// 이 슬롯에 요청을 보내고 답(슬롯 변경 또는 거부)을 기다리는 중. 그동안 칸을 잠가 연타를 막는다
-	int32 PendingSlotIndex = INDEX_NONE;
+	// 요청을 보내고 답(그 요청의 결과가 보이거나 거부)을 기다리는 중. 그동안 버튼을 잠가 연타와 늦은 화면 위의 요청을 막는다
+	FPendingItemRequest PendingRequest;
 
 	// 마지막 거부 이유 등. 다시 그릴 때 안내 문구보다 앞선다. 슬롯을 바꾸거나 다음 요청 때 지운다
 	FText LastRejectMessage;

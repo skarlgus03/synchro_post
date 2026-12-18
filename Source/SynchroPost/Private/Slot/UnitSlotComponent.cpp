@@ -556,7 +556,7 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 	 return Result;
  }
 
- EEquipItemResult UUnitSlotComponent::S_RequestUnequipItem(const APlayerState* Requester, int32 UnitSlotIndex, FGameplayTag EquipmentTag, int32 EquipSlotIndex)
+ EEquipItemResult UUnitSlotComponent::S_RequestUnequipItem(const APlayerState* Requester, int32 UnitSlotIndex, UItemBase* Item)
  {
 	 if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
 	 {
@@ -564,13 +564,18 @@ UUnitSlot* UUnitSlotComponent::GetUnitSlotByIndex(int32 Index)
 	 }
 
 	 EEquipItemResult Result = CanPlayerChangeEquipment(Requester, UnitSlotIndex);
+	 const FEquippedItemEntry* Entry = nullptr;
 	 if (Result == EEquipItemResult::Success)
 	 {
-		 Result = UnitSlots[UnitSlotIndex]->S_UnequipItem(EquipmentTag, EquipSlotIndex);
+		 Entry = (Item == nullptr) ? nullptr : UnitSlots[UnitSlotIndex]->GetEquippedItemEntries().FindByPredicate(
+			 [Item](const FEquippedItemEntry& Candidate) { return Candidate.Item == Item; });
+		 Result = (Entry == nullptr)
+			 ? EEquipItemResult::NotEquipped
+			 : UnitSlots[UnitSlotIndex]->S_UnequipItem(Entry->SlotTag, Entry->SlotIndex);	// Entry는 여기서 바뀌므로 뒤에서 쓰지 않는다
 	 }
 
-	 UE_LOG(LogSP, Log, TEXT("[Item] 해제 요청: %s | 요청자=%s Slot=%d %s[%d]"),
-		 *UEnum::GetValueAsString(Result), *GetNameSafe(Requester), UnitSlotIndex, *EquipmentTag.ToString(), EquipSlotIndex);
+	 UE_LOG(LogSP, Log, TEXT("[Item] 해제 요청: %s | 요청자=%s Slot=%d Item=%s"),
+		 *UEnum::GetValueAsString(Result), *GetNameSafe(Requester), UnitSlotIndex, *GetNameSafe(Item));
 	 return Result;
  }
 

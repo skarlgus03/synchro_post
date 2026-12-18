@@ -69,7 +69,10 @@ public:
 	// 검사: 준비 단계(배치, 노드 선택) → 슬롯 → 요청자가 슬롯 담당자 → UUnitSlot의 장착 검사.
 	// EquipSlotIndex가 INDEX_NONE이면 그 부위의 첫 빈칸
 	EEquipItemResult S_RequestEquipItem(const APlayerState* Requester, int32 UnitSlotIndex, UItemBase* Item, int32 EquipSlotIndex);
-	EEquipItemResult S_RequestUnequipItem(const APlayerState* Requester, int32 UnitSlotIndex, FGameplayTag EquipmentTag, int32 EquipSlotIndex);
+
+	// 해제는 칸이 아니라 아이템으로 받는다. 지금 끼워진 칸을 서버가 찾고, 끼워져 있지 않으면 NotEquipped.
+	// 클라 화면이 늦어도 그 칸에 새로 들어온 다른 장비를 빼지 않는다 (3-4 리뷰)
+	EEquipItemResult S_RequestUnequipItem(const APlayerState* Requester, int32 UnitSlotIndex, UItemBase* Item);
 
 	// 플레이어가 자기 슬롯의 아이템(인벤토리 또는 장착 중)을 다른 슬롯 인벤토리로 넘긴다 (ASPPlayerController::Server_TransferItem, 3-4).
 	// 검사: 보내는 슬롯은 CanPlayerChangeEquipment → 받는 슬롯이 있고 다르고 유닛이 있음 → 아이템이 보내는 슬롯에 있음.

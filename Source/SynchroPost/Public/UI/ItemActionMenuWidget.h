@@ -14,6 +14,7 @@ class AUnit;
 
 DECLARE_MULTICAST_DELEGATE(FOnItemMenuButtonClicked);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnItemMenuGiveTargetChosen, int32 /*ToUnitSlotIndex*/);
+DECLARE_MULTICAST_DELEGATE(FOnItemMenuLayoutChanged);
 
 // 넘기기 메뉴의 받을 슬롯 한 줄
 struct FItemGiveTarget
@@ -41,6 +42,10 @@ public:
 	FOnItemMenuButtonClicked OnUnequipClickedEvent;
 	FOnItemMenuButtonClicked OnCloseClickedEvent;
 	FOnItemMenuGiveTargetChosen OnGiveTargetChosenEvent;
+
+	// 보이는 것이 바뀌어 크기가 달라질 수 있을 때 (버튼 목록 ↔ 받을 슬롯 목록, 받을 슬롯 수).
+	// 띄운 쪽이 화면 안으로 다시 맞춘다 (3-4 리뷰)
+	FOnItemMenuLayoutChanged OnLayoutChangedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:

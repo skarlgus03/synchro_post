@@ -128,8 +128,9 @@ public:
 	UFUNCTION(Server, Reliable)
 	void Server_EquipItem(int32 UnitSlotIndex, UItemBase* Item, int32 EquipSlotIndex);
 
+	// 끼워진 Item을 해제한다. 칸이 아니라 아이템으로 보낸다: 화면이 늦어도 그 칸에 새로 들어온 다른 장비를 빼지 않는다
 	UFUNCTION(Server, Reliable)
-	void Server_UnequipItem(int32 UnitSlotIndex, FGameplayTag EquipmentTag, int32 EquipSlotIndex);
+	void Server_UnequipItem(int32 UnitSlotIndex, UItemBase* Item);
 
 	// 내 슬롯의 Item(인벤토리 또는 장착 중)을 ToUnitSlotIndex번 슬롯 인벤토리로 넘긴다 (3-4). 받는 사람 수락은 없다.
 	// 장착 요청과 같은 이유로 StageSerial은 싣지 않는다: 누구의 준비도 풀지 않고, 서버가 지금 상태로 다시 검사한다.

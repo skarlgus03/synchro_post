@@ -134,6 +134,7 @@ void UItemActionMenuWidget::SetIsChoosingGiveTarget(bool bValue)
 	if (bChanged)
 	{
 		BP_OnMenuModeChanged(bValue);
+		OnLayoutChangedEvent.Broadcast();
 	}
 }
 
@@ -143,6 +144,7 @@ void UItemActionMenuWidget::RefreshGiveTargets()
 	{
 		return;
 	}
+	const int32 OldRowCount = Panel_GiveTargets->GetChildrenCount();
 
 	while (Panel_GiveTargets->GetChildrenCount() < GiveTargets.Num())
 	{
@@ -162,5 +164,9 @@ void UItemActionMenuWidget::RefreshGiveTargets()
 			const FItemGiveTarget& Target = GiveTargets[ChildIndex];
 			TargetRow->SetTab(Target.UnitSlotIndex, Target.Unit.Get(), Target.OwnerPlayerState.Get(), Target.bIsMine, false);
 		}
+	}
+	if (OldRowCount != GiveTargets.Num())
+	{
+		OnLayoutChangedEvent.Broadcast();
 	}
 }

@@ -78,6 +78,7 @@ void UEquipmentWindowWidget::NativeOnInitialized()
 		ItemActionMenu_Item->OnUnequipClickedEvent.AddUObject(this, &UEquipmentWindowWidget::HandleItemMenuUnequipClicked);
 		ItemActionMenu_Item->OnGiveTargetChosenEvent.AddUObject(this, &UEquipmentWindowWidget::HandleItemMenuGiveTargetChosen);
 		ItemActionMenu_Item->OnCloseClickedEvent.AddUObject(this, &UEquipmentWindowWidget::HandleItemMenuCloseClicked);
+		ItemActionMenu_Item->OnLayoutChangedEvent.AddUObject(this, &UEquipmentWindowWidget::HandleItemMenuLayoutChanged);
 		ItemActionMenu_Item->SetVisibility(ESlateVisibility::Collapsed);
 	}
 }
@@ -157,22 +158,21 @@ void UEquipmentWindowWidget::HandleSlotOwnerChanged(UUnitSlot* ChangedSlot)
 
 void UEquipmentWindowWidget::HandleSlotItemsChanged(UUnitSlot* ChangedSlot)
 {
-	UUnitSlotComponent* SlotComponent = UUnitSlotComponent::Get(this);
-	const int32 ChangedSlotIndex = SlotComponent ? SlotComponent->GetUnitSlots().IndexOfByKey(ChangedSlot) : INDEX_NONE;
-
-	// 요청한 슬롯이 바뀌었으면 답이 온 것이다
-	if (ChangedSlotIndex != INDEX_NONE && ChangedSlotIndex == PendingSlotIndex)
+	// 요청한 슬롯이 바뀌었다고 답이 온 것은 아니다: 다른 플레이어가 넘긴 아이템도 같은 알림을 낸다.
+	// 요청의 결과가 보일 때만 푼다
+	if (IsWaitingForRequest() && IsPendingRequestAnswered())
 	{
-		PendingSlotIndex = INDEX_NONE;
+		PendingRequest = FPendingItemRequest();
 	}
 	RefreshAll();
 }
 
 void UEquipmentWindowWidget::HandleEquipItemRejected(EEquipItemResult Reason, int32 UnitSlotIndex)
 {
-	if (UnitSlotIndex == PendingSlotIndex)
+	// 요청은 한 번에 하나라 이 슬롯의 거부는 기다리던 요청의 답이다
+	if (UnitSlotIndex == PendingRequest.UnitSlotIndex)
 	{
-		PendingSlotIndex = INDEX_NONE;
+		PendingRequest = FPendingItemRequest();
 	}
 	LastRejectMessage = GetRejectMessage(Reason);
 	RefreshAll();
@@ -247,7 +247,7 @@ void UEquipmentWindowWidget::HandleItemCellRightClicked(UItemCellWidget* Cell)
 
 	if (Cell->IsEquipmentCell())
 	{
-		RequestUnequip(Cell->GetEquipmentTag(), Cell->GetEquipSlotIndex());
+		RequestUnequip(Item);
 		return;
 	}
 	// 바로 장착은 고르지 않는다: 빈칸이 없으면 0번 칸과 바꾼다
@@ -283,21 +283,15 @@ void UEquipmentWindowWidget::HandleItemMenuEquipClicked()
 
 void UEquipmentWindowWidget::HandleItemMenuUnequipClicked()
 {
-	const UItemBase* Item = MenuItem.Get();
+	UItemBase* Item = MenuItem.Get();
 	CloseItemMenu();
 	LastRejectMessage = FText::GetEmpty();
-
-	UUnitSlotComponent* SlotComponent = UUnitSlotComponent::Get(this);
-	const UUnitSlot* UnitSlot = SlotComponent ? SlotComponent->GetUnitSlotByIndex(ShownSlotIndex) : nullptr;
-	const FEquippedItemEntry* Entry = (UnitSlot && Item)
-		? UnitSlot->GetEquippedItemEntries().FindByPredicate([Item](const FEquippedItemEntry& Candidate) { return Candidate.Item == Item; })
-		: nullptr;
-	if (Entry == nullptr)
+	if (Item == nullptr)
 	{
 		RefreshAll();
 		return;
 	}
-	RequestUnequip(Entry->SlotTag, Entry->SlotIndex);
+	RequestUnequip(Item);
 }
 
 void UEquipmentWindowWidget::HandleItemMenuGiveTargetChosen(int32 ToUnitSlotIndex)
@@ -319,25 +313,30 @@ void UEquipmentWindowWidget::HandleItemMenuCloseClicked()
 	RefreshAll();
 }
 
+void UEquipmentWindowWidget::HandleItemMenuLayoutChanged()
+{
+	KeepItemMenuInsideCanvas();
+}
+
 void UEquipmentWindowWidget::RequestEquip(UItemBase* Item, int32 EquipSlotIndex)
 {
 	ASPPlayerController* PC = Cast<ASPPlayerController>(GetOwningPlayer());
-	if (PC && Item && PendingSlotIndex == INDEX_NONE)
+	if (PC && Item && IsWaitingForRequest() == false)
 	{
-		PendingSlotIndex = ShownSlotIndex;
+		PendingRequest = { EItemRequestType::Equip, ShownSlotIndex, Item };
 		PC->Server_EquipItem(ShownSlotIndex, Item, EquipSlotIndex);
 	}
 	// 리슨 서버 호스트는 RPC가 그 자리에서 실행되어 답이 이미 왔을 수 있다 → 지금 상태로 다시 그린다
 	RefreshAll();
 }
 
-void UEquipmentWindowWidget::RequestUnequip(const FGameplayTag& EquipmentTag, int32 EquipSlotIndex)
+void UEquipmentWindowWidget::RequestUnequip(UItemBase* Item)
 {
 	ASPPlayerController* PC = Cast<ASPPlayerController>(GetOwningPlayer());
-	if (PC && PendingSlotIndex == INDEX_NONE)
+	if (PC && Item && IsWaitingForRequest() == false)
 	{
-		PendingSlotIndex = ShownSlotIndex;
-		PC->Server_UnequipItem(ShownSlotIndex, EquipmentTag, EquipSlotIndex);
+		PendingRequest = { EItemRequestType::Unequip, ShownSlotIndex, Item };
+		PC->Server_UnequipItem(ShownSlotIndex, Item);
 	}
 	RefreshAll();
 }
@@ -345,13 +344,35 @@ void UEquipmentWindowWidget::RequestUnequip(const FGameplayTag& EquipmentTag, in
 void UEquipmentWindowWidget::RequestTransfer(UItemBase* Item, int32 ToUnitSlotIndex)
 {
 	ASPPlayerController* PC = Cast<ASPPlayerController>(GetOwningPlayer());
-	if (PC && Item && PendingSlotIndex == INDEX_NONE)
+	if (PC && Item && IsWaitingForRequest() == false)
 	{
-		// 성공하면 보낸 슬롯이 바뀌므로 보낸 슬롯을 기다린다
-		PendingSlotIndex = ShownSlotIndex;
+		// 성공하면 보낸 슬롯에서 빠진다 → 보낸 슬롯을 기다린다
+		PendingRequest = { EItemRequestType::Transfer, ShownSlotIndex, Item };
 		PC->Server_TransferItem(ShownSlotIndex, Item, ToUnitSlotIndex);
 	}
 	RefreshAll();
+}
+
+bool UEquipmentWindowWidget::IsPendingRequestAnswered() const
+{
+	UUnitSlotComponent* SlotComponent = UUnitSlotComponent::Get(this);
+	const UUnitSlot* UnitSlot = SlotComponent ? SlotComponent->GetUnitSlotByIndex(PendingRequest.UnitSlotIndex) : nullptr;
+	const UItemBase* Item = PendingRequest.Item.Get();
+	// 슬롯이나 아이템이 없어졌으면 더 기다릴 것이 없다
+	if (UnitSlot == nullptr || Item == nullptr)
+	{
+		return true;
+	}
+
+	const bool bIsEquipped = UnitSlot->GetEquippedItemEntries().ContainsByPredicate(
+		[Item](const FEquippedItemEntry& Entry) { return Entry.Item == Item; });
+	switch (PendingRequest.RequestType)
+	{
+	case EItemRequestType::Equip:		return bIsEquipped;
+	case EItemRequestType::Unequip:		return UnitSlot->IsInInventory(Item);
+	case EItemRequestType::Transfer:	return UnitSlot->ContainsItem(Item) == false;
+	default:							return true;
+	}
 }
 
 int32 UEquipmentWindowWidget::FindEquipSlotIndexToEquip(const UUnitSlot* UnitSlot, const UItemDataAsset* ItemData, bool& bOutNeedsChoice) const
@@ -388,7 +409,7 @@ EEquipItemResult UEquipmentWindowWidget::GetShownSlotChangeCheck() const
 
 bool UEquipmentWindowWidget::CanChangeShownSlot() const
 {
-	return GetShownSlotChangeCheck() == EEquipItemResult::Success && PendingSlotIndex == INDEX_NONE;
+	return GetShownSlotChangeCheck() == EEquipItemResult::Success && IsWaitingForRequest() == false;
 }
 
 void UEquipmentWindowWidget::OpenItemMenu(UItemBase* Item)
@@ -401,9 +422,6 @@ void UEquipmentWindowWidget::OpenItemMenu(UItemBase* Item)
 	ItemActionMenu_Item->ShowActions();
 	ItemActionMenu_Item->SetVisibility(ESlateVisibility::Visible);
 	RefreshAll();	// 메뉴 내용은 RefreshItemMenu가 채운다
-
-	// 내용을 채운 뒤에 크기를 재야 화면 밖으로 밀려나지 않게 맞출 수 있다
-	ItemActionMenu_Item->ForceLayoutPrepass();
 	PlaceItemMenuAtCursor();
 }
 
@@ -483,13 +501,31 @@ void UEquipmentWindowWidget::PlaceItemMenuAtCursor()
 	{
 		return;
 	}
+	CanvasSlot->SetPosition(CanvasPanel->GetCachedGeometry().AbsoluteToLocal(FSlateApplication::Get().GetCursorPos()));
+	KeepItemMenuInsideCanvas();
+}
 
-	const FGeometry& CanvasGeometry = CanvasPanel->GetCachedGeometry();
-	FVector2D MenuLocalPosition = CanvasGeometry.AbsoluteToLocal(FSlateApplication::Get().GetCursorPos());
+void UEquipmentWindowWidget::KeepItemMenuInsideCanvas()
+{
+	if (ItemActionMenu_Item == nullptr || ItemActionMenu_Item->GetVisibility() == ESlateVisibility::Collapsed)
+	{
+		return;
+	}
+	UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(ItemActionMenu_Item->Slot);
+	const UPanelWidget* CanvasPanel = ItemActionMenu_Item->GetParent();
+	if (CanvasSlot == nullptr || CanvasPanel == nullptr)
+	{
+		return;
+	}
 
-	// 캔버스 밖으로 나가지 않게 (앵커가 왼쪽 위라고 가정, WBP 작업 단계에 적음)
+	// Size To Content 칸은 새 DesiredSize로 그려진다 (엔진 SConstraintCanvas.cpp ArrangeChildren의 AutoSize).
+	// 내용이 바뀐 직후라 크기를 먼저 다시 잰다
+	ItemActionMenu_Item->ForceLayoutPrepass();
 	const FVector2D MenuSize = ItemActionMenu_Item->GetDesiredSize();
-	const FVector2D CanvasSize = CanvasGeometry.GetLocalSize();
+	const FVector2D CanvasSize = CanvasPanel->GetCachedGeometry().GetLocalSize();
+
+	// 앵커가 왼쪽 위라고 가정 (WBP 작업 단계에 적음)
+	FVector2D MenuLocalPosition = CanvasSlot->GetPosition();
 	MenuLocalPosition.X = FMath::Clamp(MenuLocalPosition.X, 0.0, FMath::Max(0.0, CanvasSize.X - MenuSize.X));
 	MenuLocalPosition.Y = FMath::Clamp(MenuLocalPosition.Y, 0.0, FMath::Max(0.0, CanvasSize.Y - MenuSize.Y));
 	CanvasSlot->SetPosition(MenuLocalPosition);

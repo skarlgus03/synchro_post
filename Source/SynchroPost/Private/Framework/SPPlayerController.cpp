@@ -548,14 +548,14 @@ void ASPPlayerController::Server_EquipItem_Implementation(int32 UnitSlotIndex, U
 	}
 }
 
-void ASPPlayerController::Server_UnequipItem_Implementation(int32 UnitSlotIndex, FGameplayTag EquipmentTag, int32 EquipSlotIndex)
+void ASPPlayerController::Server_UnequipItem_Implementation(int32 UnitSlotIndex, UItemBase* Item)
 {
 	UUnitSlotComponent* SlotComponent = UUnitSlotComponent::Get(this);
 	if (SlotComponent == nullptr)
 	{
 		return;
 	}
-	const EEquipItemResult Result = SlotComponent->S_RequestUnequipItem(PlayerState, UnitSlotIndex, EquipmentTag, EquipSlotIndex);
+	const EEquipItemResult Result = SlotComponent->S_RequestUnequipItem(PlayerState, UnitSlotIndex, Item);
 	if (Result != EEquipItemResult::Success)
 	{
 		Client_EquipItemRejected(Result, UnitSlotIndex);
@@ -618,7 +618,11 @@ void ASPPlayerController::SPUnequip(int32 UnitSlotIndex, const FString& Equipmen
 	{
 		return;
 	}
-	Server_UnequipItem(UnitSlotIndex, EquipmentTag, EquipSlotIndex);
+	// 이 기기 화면에서 그 칸에 보이는 아이템을 보낸다. 빈칸이면 nullptr → 서버가 NotEquipped
+	UUnitSlotComponent* SlotComponent = UUnitSlotComponent::Get(this);
+	const UUnitSlot* Slot = SlotComponent ? SlotComponent->GetUnitSlotByIndex(UnitSlotIndex) : nullptr;
+	UItemBase* Item = Slot ? Slot->GetEquippedItemByTag(EquipmentTag, EquipSlotIndex) : nullptr;
+	Server_UnequipItem(UnitSlotIndex, Item);
 }
 
 void ASPPlayerController::SPGive(int32 FromUnitSlotIndex, int32 InventoryIndex, int32 ToUnitSlotIndex)
