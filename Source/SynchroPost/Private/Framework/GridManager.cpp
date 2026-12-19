@@ -4,6 +4,8 @@
 #include "Unit/GridMoveComponent.h"
 #include "Unit/Unit.h"
 #include "Framework/SPGameState.h"
+#include "Framework/RunProgressComponent.h"
+#include "Framework/TurnManager.h"
 #include "Grid/GridStateComponent.h"
 #include "SynchroPost.h"
 #include "HAL/IConsoleManager.h"
@@ -74,6 +76,7 @@ void UGridManager::Deinitialize()
     FWorldDelegates::PreLevelRemovedFromWorld.Remove(PreLevelRemovedHandle);
     PreLevelRemovedHandle.Reset();
     TriggerListByCoord.Reset();
+	GridTriggers.Reset();
 
     Super::Deinitialize();
 }
@@ -93,6 +96,14 @@ void UGridManager::HandlePreLevelRemovedFromWorld(ULevel* Level, UWorld* World)
 
     // Level이 nullptr이면 월드의 모든 레벨이 빠진다 (UEngine 쪽 월드 정리)
     int32 RemovedCount = 0;
+	if (Level == nullptr)
+	{
+		GridTriggers.Reset();
+	}
+	else
+	{
+		GridTriggers.Prune(0, Level);
+	}
     for (auto It = TriggerListByCoord.CreateIterator(); It; ++It)
     {
         RemovedCount += It.Value().Triggers.RemoveAll([Level](const TScriptInterface<ITileTrigger>& Trigger)
@@ -123,6 +134,17 @@ void UGridManager::LoadGrid(UTileMapDataAsset* StageData)
     {
         return;
     }
+
+	GridTriggers.Reset();
+	OriginalOccupantByCoord.Reset();
+	PendingInitialChecks.Reset();
+	const URunProgressComponent* Run = URunProgressComponent::Get(this);
+	GridStageSerial = Run ? Run->GetStageLoadSerial() : INDEX_NONE;
+	if (UTurnManager* Turns = GetWorld()->GetSubsystem<UTurnManager>())
+	{
+		Turns->OnRoundEndEvent.AddUniqueDynamic(this, &UGridManager::HandleGridRoundEnd);
+		Turns->OnCombatEndEvent.AddUniqueDynamic(this, &UGridManager::HandleGridCombatEnd);
+	}
 
     // 치수 기록과 그리드 생성을 한 곳에서 한다
     GridState->S_InitializeGrid(StageData->GridWidth, StageData->GridHeight, StageData->TileSize, StageData->GridOrigin);
@@ -157,7 +179,6 @@ bool UGridManager::IsWalkable(const FIntPoint& Coord) const
 
 void UGridManager::SetUnitAt(const FIntPoint& Coord, AUnit* Unit)
 {
-	SetOccupantAt(Coord, Unit);
     if (Unit)
     {
         Unit->SetGridPosition(Coord);
@@ -167,6 +188,7 @@ void UGridManager::SetUnitAt(const FIntPoint& Coord, AUnit* Unit)
             Unit->OnUnitDiedEvent.AddDynamic(this, &UGridManager::HandleUnitDied);
 		}
     }
+	SetOccupantAt(Coord, Unit);
 }
 
 void UGridManager::ClearUnitAt(const FIntPoint& Coord)
@@ -185,16 +207,18 @@ void UGridManager::SetOccupantAt(const FIntPoint& Coord, AActor* Occupant)
 {
     if (FTileGrid* Grid = GetTileGrid())
     {
+		RecordOccupant(Coord);
         Grid->SetOccupantAt(Coord, Occupant);
+		if (bWalking == false && bDispatching == false)
+		{
+			FlushOccupancyChanges();
+		}
     }
 }
 
 void UGridManager::ClearOccupantAt(const FIntPoint& Coord)
 {
-    if (FTileGrid* Grid = GetTileGrid())
-    {
-        Grid->ClearOccupantAt(Coord);
-    }
+	SetOccupantAt(Coord, nullptr);
 }
 
 
@@ -237,113 +261,139 @@ TMap<FGameplayTag, TArray<FIntPoint>> UGridManager::GetTileEffectTiles() const
 
 void UGridManager::MoveUnitAt(const FIntPoint& ToCoord, AUnit* Unit)
 {
-    if (Unit == nullptr)
-    {
-        return;
-    }
-    FTileGrid* Grid = GetTileGrid();
-    if (Grid == nullptr)
-    {
-        return;
-    }
-
-    const FIntPoint FromCoord = Unit->GetGridPosition();
-
-    if (GetUnitAt(FromCoord) == Unit)
-    {
-        ClearUnitAt(FromCoord);
-    }
-
+	FTileGrid* Grid = GetTileGrid();
+	if (IsValid(Unit) == false || Grid == nullptr || Grid->IsValidCoord(ToCoord) == false)
+	{
+		return;
+	}
+	const FIntPoint FromCoord = Unit->GetGridPosition();
+	if (GetUnitAt(FromCoord) == Unit)
+	{
+		RecordOccupant(FromCoord);
+		Grid->ClearOccupantAt(FromCoord);
+	}
+	RecordOccupant(ToCoord);
 	Grid->SetOccupantAt(ToCoord, Unit);
-    Unit->SetGridPosition(ToCoord);
+	Unit->SetGridPosition(ToCoord);
+	if (bWalking == false && bDispatching == false)
+	{
+		FlushOccupancyChanges();
+	}
 }
 
 TArray<FMoveStep> UGridManager::MoveUnitAlongPath(AUnit* Unit, const TArray<FIntPoint>& Path)
 {
-    TArray<FMoveStep> Steps;
-    if (Unit == nullptr || Path.Num() == 0)
-    {
-        return Steps;
-    }
+	// 기존 BP 호출자는 반환된 구간을 직접 사용한다. 이동력은 기존처럼 호출자가 관리한다.
+	TArray<FMoveStep> Steps;
+	S_WalkPath(Unit, Path, [] {}, [&Steps](const FMoveStep& Step)
+	{
+		Steps.Add(Step);
+	});
+	return Steps;
+}
 
-    // 지금 쌓고 있는 세그먼트의 경유 칸 (양끝 포함)
-    // FindPath 결과에는 시작 칸이 없으므로 유닛 위치로 시작한다
-    TArray<FIntPoint> Waypoints;
-    Waypoints.Add(Unit->GetGridPosition());
+int32 UGridManager::S_WalkPath(AUnit* Unit, const TArray<FIntPoint>& Path, TFunctionRef<void()> SpendPoint,
+	TFunctionRef<void(const FMoveStep&)> Emit)
+{
+	if (bWalking || bDispatching || GetWorld()->GetNetMode() == NM_Client || IsValid(Unit) == false || Unit->HasAuthority() == false
+		|| Unit->IsDead() || Path.IsEmpty() || GetUnitAt(Unit->GetGridPosition()) != Unit)
+	{
+		return 0;
+	}
 
-    // 세그먼트를 내보내고, 다음 세그먼트를 NextStart에서 다시 시작
-    auto FlushSegment = [&Steps, &Waypoints](const FIntPoint& NextStart)
-        {
-            if (Waypoints.Num() >= 2)
-            {
-                FMoveStep SegmentStep;
-                SegmentStep.StepType = EMoveStepType::Segment;
-                SegmentStep.Waypoints = Waypoints;
-                Steps.Add(SegmentStep);
-            }
-            Waypoints.Reset();
-            Waypoints.Add(NextStart);
-        };
+	TGuardValue<bool> Guard(bWalking, true);
+	ActivatedThisMove.Reset();
+	const bool bCombatMove = CanRunTriggers();
+	const int32 Stage = GridStageSerial;
+	const FIntPoint Start = Unit->GetGridPosition();
+	FIntPoint Current = Start;
+	TArray<FIntPoint> Waypoints = { Start };
+	int32 Walked = 0;
+	auto StillMoving = [&]()
+	{
+		return IsValid(Unit) && Unit->IsDead() == false && Unit->GetGridPosition() == Current
+			&& GetUnitAt(Current) == Unit && Stage == GridStageSerial && (bCombatMove == false || CanRunTriggers());
+	};
+	auto FlushSegment = [&]()
+	{
+		if (Waypoints.Num() >= 2)
+		{
+			FMoveStep Segment;
+			Segment.Waypoints = MoveTemp(Waypoints);
+			Waypoints = { Current };
+			Emit(Segment);
+		}
+	};
 
-    for (const FIntPoint& Coord : Path)
-    {
-        Waypoints.Add(Coord);
+	for (const FIntPoint& Next : Path)
+	{
+		if (StillMoving() == false || IsWalkable(Next) == false)
+		{
+			break;
+		}
+		const UGridMoveComponent* Movement = Unit->GetGridMoveComponent();
+		if (Movement && Movement->CanMove() == false)
+		{
+			break;
+		}
+		const FIntPoint From = Current;
+		Current = Next;
+		MoveUnitAt(Current, Unit);
+		SpendPoint();
+		++Walked;
+		Waypoints.Add(Current);
 
-        // 트리거 체크
-        bool bAnyTriggered = false;
-        if (FTileTriggerList* Found = TriggerListByCoord.Find(Coord))
-        {
-            TArray<TScriptInterface<ITileTrigger>> TriggersHere = Found->Triggers;
+		// 같은 걸음 중 추가된 등록은 다음 걸음부터 검사한다.
+		const FTileTriggerList* OldList = TriggerListByCoord.Find(Current);
+		const FTileTriggerList Legacy = OldList ? *OldList : FTileTriggerList{};
+		if (GridTriggers.IsEmpty() == false)
+		{
+			const TArray<int64> Exits = GridTriggers.Collect({ From });
+			const TArray<int64> Entries = GridTriggers.Collect({ Current });
+			DispatchTriggers(Exits, EGridTriggerEvent::UnitExit, Unit, From, Current, FlushSegment);
+			DispatchTriggers(Entries, EGridTriggerEvent::UnitEnter, Unit, From, Current, FlushSegment);
+		}
 
-            for (TScriptInterface<ITileTrigger>& Trigger : TriggersHere)
-            {
-                // 파괴 대기 중인 트리거는 nullptr이 아니다 (레벨이 빠지는 도중 등)
-                if (IsValid(Trigger.GetObject()) == false)
-                {
-                    continue;
-                }
+		for (const TScriptInterface<ITileTrigger>& Trigger : Legacy.Triggers)
+		{
+			if (StillMoving() == false)
+			{
+				break;
+			}
+			if (IsValid(Trigger.GetObject()) == false)
+			{
+				continue;
+			}
+			FlushSegment();
+			FCombatEventTarget Result = ITileTrigger::Execute_OnUnitEnter(Trigger.GetObject(), Unit);
+			if (Result.Target.IsValid())
+			{
+				FMoveStep Step;
+				Step.StepType = EMoveStepType::Trigger;
+				Step.From = Current;
+				Step.To = Current;
+				Step.Trigger = Trigger;
+				Step.Result = Result;
+				Emit(Step);
+			}
+		}
+	}
 
-                FCombatEventTarget Result = ITileTrigger::Execute_OnUnitEnter(Trigger.GetObject(), Unit);
-
-                if (Result.Target.IsValid())
-                {
-                    if (bAnyTriggered == false)
-                    {
-                        // 트리거 칸에서 끊는다 — 곡선 끝점이 트리거 칸 중심에 맞도록
-                        FlushSegment(Coord);
-                        bAnyTriggered = true;
-                    }
-
-                    FMoveStep TriggerStep;
-                    TriggerStep.StepType = EMoveStepType::Trigger;
-                    TriggerStep.From = Coord;
-                    TriggerStep.To = Coord;
-                    TriggerStep.Trigger = Trigger;
-                    TriggerStep.Result = Result;
-                    Steps.Add(TriggerStep);
-                }
-            }
-        }
-
-        if (bAnyTriggered)
-        {
-            UGridMoveComponent* MoveComp = Unit->GetGridMoveComponent();
-            if (MoveComp && MoveComp->CanMove() == false)
-            {
-                MoveUnitAt(Coord, Unit);
-                return Steps;
-            }
-        }
-    }
-
-    FlushSegment(Path.Last()); // 남은 경유 칸 (트리거 칸에서 끝났으면 1칸뿐이라 추가 안 됨)
-    MoveUnitAt(Path.Last(), Unit);
-    return Steps;
+	FlushSegment();
+	FlushOccupancyChanges();
+	if (Walked > 0 && StillMoving())
+	{
+		DispatchTriggers(GridTriggers.Collect({ Current }), EGridTriggerEvent::MovementFinished,
+			Unit, Start, Current, [] {});
+		FlushOccupancyChanges();
+	}
+	ActivatedThisMove.Reset();
+	return Walked;
 }
 
 void UGridManager::AddTileTrigger(const FIntPoint& Coord, TScriptInterface<ITileTrigger> Trigger)
 {
-    TriggerListByCoord.FindOrAdd(Coord).Triggers.Add(Trigger);
+    TriggerListByCoord.FindOrAdd(Coord).Triggers.AddUnique(Trigger);
 }
 
 void UGridManager::RemoveTileTrigger(const FIntPoint& Coord, TScriptInterface<ITileTrigger> Trigger)
@@ -377,7 +427,11 @@ void UGridManager::HandleUnitDied(AUnit* Unit)
         return;
     }
 
-	ClearUnitAt(Unit->GetGridPosition());
+	GridTriggers.Prune();
+	if (GetUnitAt(Unit->GetGridPosition()) == Unit)
+	{
+		ClearUnitAt(Unit->GetGridPosition());
+	}
 }
 
 TArray<FIntPoint> UGridManager::GetTilesOfType(ETileType Type) const

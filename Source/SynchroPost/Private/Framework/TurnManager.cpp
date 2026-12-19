@@ -58,6 +58,18 @@ void UTurnManager::EndCurrentUnitTurn()
 	AdvanceToNextUnit();
 }
 
+void UTurnManager::S_FinishDeadMover(AUnit* Unit)
+{
+	if (bCombatActive == false || IsValid(Unit) == false || Unit->HasAuthority() == false
+		|| GetCurrentUnit() != Unit || Unit->IsDead() == false || ActedThisRound.Contains(Unit))
+	{
+		return;
+	}
+	// 이동 행동의 사망·승패 판정이 끝났다. 턴 시작 사망과 같이 종료 효과를 반복하지 않는다.
+	ActedThisRound.Add(Unit);
+	AdvanceToNextUnit();
+}
+
 void UTurnManager::EndCombat(ECombatResult Result)
 {
 	bCombatActive = false;
