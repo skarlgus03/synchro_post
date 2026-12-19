@@ -7,6 +7,7 @@
 #include "Framework/CombatEventComponent.h"
 #include "Framework/SynchroPostSettings.h"
 #include "Framework/GridManager.h"
+#include "Framework/TurnManager.h"
 
 
 // Sets default values for this component's properties
@@ -41,76 +42,64 @@ void UGridMoveComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 
 bool UGridMoveComponent::RequestMove(const FIntPoint& Destination)
 {
-	if (GetOwnerRole() != ROLE_Authority)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("RequestMove should only be called on the server."));
-		return false;
-	}
-
-	if (OwnerUnit == nullptr || CachedGridManager == nullptr)
+	if (GetOwnerRole() != ROLE_Authority || IsValid(OwnerUnit) == false || CachedGridManager == nullptr || CanMove() == false)
 	{
 		return false;
 	}
 
-	FCombatActionScope ActionScope(OwnerUnit->GetCombatEventComponent());
-
-	const int32 MaxRange = GetAvailableMovePoint();
-
-	if (MaxRange <= 0)
+	const TArray<FIntPoint> Path = CachedGridManager->FindPath(OwnerUnit->GetGridPosition(), Destination, GetAvailableMovePoint());
+	if (Path.IsEmpty())
 	{
 		return false;
 	}
 
-	// 클라이언트가 뭘 보내든 상관없이, 서버가 직접 경로를 계산한다
-	TArray<FIntPoint> Path = CachedGridManager->FindPath(OwnerUnit->GetGridPosition(), Destination, MaxRange);
-
-	if (Path.Num() == 0)
+	UCombatEventComponent* Events = OwnerUnit->GetCombatEventComponent();
+	const bool bPlayerMove = OwnerUnit->GetControllingPlayerState() != nullptr;
+	int32 Walked = 0;
 	{
-		return false; // 도달 불가능한 목적지
-	}
-
-	const int32 Cost = Path.Num();
-
-	// 이동을 수행하고, 이동 경로에 따라 발생하는 이벤트를 받아온다.
-	TArray<FMoveStep> Steps = CachedGridManager->MoveUnitAlongPath(OwnerUnit, Path);
-
-	CurrentMovePoint -= Cost;
-
-	UCombatEventComponent* EventComp = OwnerUnit->GetCombatEventComponent();
-	if (EventComp == nullptr)
-	{
-		return true;
-	}
-
-	// FMoveStep 을 확인하며, 이동 이벤트/트리거이벤트를 발생시킨다.
-	for (const FMoveStep& Step : Steps)
-	{
-		FCombatEvent Event;
-		Event.Source = OwnerUnit;
-
-		if (Step.StepType == EMoveStepType::Segment)
+		FCombatActionScope ActionScope(Events);
+		Walked = CachedGridManager->S_WalkPath(OwnerUnit, Path, [this]()
 		{
-			FMoveEventPayload SegmentPayload;
-			SegmentPayload.Waypoints = Step.Waypoints;
-			Event.Payload = FInstancedStruct::Make(SegmentPayload);
-		}
-		else
+			--CurrentMovePoint;
+		}, [this, Events](const FMoveStep& Step)
 		{
-			FTriggerEventPayload TriggerPayload;
-			TriggerPayload.Trigger = Step.Trigger;
-			TriggerPayload.Result = Step.Result;
-			Event.Payload = FInstancedStruct::Make(TriggerPayload);
-		}
-
-		EventComp->PushEvent(Event);
+			if (Events == nullptr)
+			{
+				return;
+			}
+			FCombatEvent Event;
+			Event.Source = OwnerUnit;
+			if (Step.StepType == EMoveStepType::Segment)
+			{
+				FMoveEventPayload Segment;
+				Segment.Waypoints = Step.Waypoints;
+				Event.Payload = FInstancedStruct::Make(Segment);
+			}
+			else
+			{
+				FTriggerEventPayload Trigger;
+				Trigger.Trigger = Step.Trigger;
+				Trigger.Result = Step.Result;
+				Event.Payload = FInstancedStruct::Make(Trigger);
+			}
+			Events->PushEvent(Event);
+		});
 	}
 
-	return true;
+	// AI는 자신의 실행 루프에서 종료한다. 플레이어는 사망 후 입력을 기다리지 않는다.
+	if (Walked > 0 && bPlayerMove && IsValid(OwnerUnit) && OwnerUnit->IsDead())
+	{
+		if (UTurnManager* Turns = GetWorld()->GetSubsystem<UTurnManager>())
+		{
+			Turns->S_FinishDeadMover(OwnerUnit);
+		}
+	}
+	return Walked > 0;
 }
 
 bool UGridMoveComponent::CanMove() const
 {
-	return GetAvailableMovePoint() > 0;
+	return IsValid(OwnerUnit) && OwnerUnit->IsDead() == false && GetAvailableMovePoint() > 0;
 }
 
 float UGridMoveComponent::GetMovementPenaltyMultiplier() const

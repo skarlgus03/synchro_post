@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "Grid/Tile.h"
+#include "Grid/GridTrigger.h"
 #include "Types/SPCombatEventStructure.h"
 #include "Interfaces/TileTrigger.h"
 #include "GridManager.generated.h"
@@ -95,6 +96,18 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Grid")
 	TArray<FMoveStep> MoveUnitAlongPath(AUnit* Unit, const TArray<FIntPoint>& Path);
 
+	// 이동 구간을 반응보다 먼저 발행한다. 반환값은 실제로 걸은 칸 수다.
+	int32 S_WalkPath(AUnit* Unit, const TArray<FIntPoint>& Path, TFunctionRef<void()> SpendPoint,
+		TFunctionRef<void(const FMoveStep&)> Emit);
+
+	// 전투 중 등록. 실패하거나 초기 점유 통보로 바로 소진하면 0을 반환한다.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Grid Trigger")
+	int64 S_RegisterGridTrigger(UGridTriggerDataAsset* Definition, const TArray<FIntPoint>& Coordinates,
+		AActor* Receiver, AUnit* Source);
+
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Grid Trigger")
+	bool S_RemoveGridTrigger(int64 Handle);
+
 	// 특정 좌표에 트리거를 하나 추가한다. 이미 같은 트리거가 있으면 무시
 	UFUNCTION(BlueprintCallable, Category = "Grid")
 	void AddTileTrigger(const FIntPoint& Coord, TScriptInterface<ITileTrigger> Trigger);
@@ -139,6 +152,18 @@ public:
 	TArray<FIntPoint> GetObstacleTiles() const;
 
 private:
+	UFUNCTION()
+	void HandleGridRoundEnd(int32 Round);
+
+	UFUNCTION()
+	void HandleGridCombatEnd(ECombatResult Result);
+
+	bool CanRunTriggers() const;
+	void RecordOccupant(const FIntPoint& Coord);
+	void FlushOccupancyChanges();
+	void DispatchTriggers(const TArray<int64>& Handles, EGridTriggerEvent Event, AUnit* Unit,
+		FIntPoint From, FIntPoint To, TFunctionRef<void()> BeforeAction);
+
 	// 스테이지 서브레벨이 빠질 때 그 레벨의 트리거를 지운다. 등록은 트리거 BP의 BeginPlay가 하고 해제하는 곳이 없다.
 	// LoadGrid에서 비우면 안 된다: 새 스테이지 트리거가 LoadGrid보다 먼저 등록된다 (레벨 표시 → AssembleCommon → AssembleCombat)
 	void HandlePreLevelRemovedFromWorld(ULevel* Level, UWorld* World);
@@ -153,4 +178,14 @@ protected:
 
 private:
 	FDelegateHandle PreLevelRemovedHandle;
+
+	UPROPERTY()
+	FGridTriggerRegistry GridTriggers;
+
+	int32 GridStageSerial = INDEX_NONE;
+	TMap<FIntPoint, TWeakObjectPtr<AActor>> OriginalOccupantByCoord;
+	bool bWalking = false;
+	bool bDispatching = false;
+	TSet<int64> ActivatedThisMove;
+	TArray<int64> PendingInitialChecks;
 };

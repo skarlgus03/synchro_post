@@ -40,6 +40,7 @@ public:
 	void EndCurrentUnitTurn();
 
 	void EndCombat(ECombatResult Result);
+	void S_FinishDeadMover(AUnit* Unit);
 
 	// === Getter ===
 

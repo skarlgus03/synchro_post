@@ -663,15 +663,12 @@ void UCombatEventComponent::PresentMove(const FCombatEvent& Event, const FMoveEv
 
 void UCombatEventComponent::PresentTrigger(const FCombatEvent& Event, const FTriggerEventPayload& Payload)
 {
-	// 트리거 완료 방식은 미정 (지금 BP는 완료를 알리지 않아 타임아웃으로 넘어간다)
-	if (Payload.Trigger.GetObject())
+	// 구형 BP는 즉시 완료한다. 새 구역은 실제 행동의 연출만 큐에 넣는다.
+	if (IsValid(Payload.Trigger.GetObject()))
 	{
 		ITileTrigger::Execute_PresentTriggerEffect(Payload.Trigger.GetObject(), Payload.Result);
 	}
-	else
-	{
-		NotifyPresentationFinished(Event.Serial);
-	}
+	NotifyPresentationFinished(Event.Serial);
 }
 
 void UCombatEventComponent::PresentStateSync(const FCombatEvent& Event, const FStateSyncPayload& Payload)
