@@ -1,0 +1,679 @@
+#include "Panels/SFancyDetailsWindow.h"
+
+#include "Core/FancyPanelRegistry.h"
+#include "Core/FancyTheme.h"
+#include "DetailsViewStyleKey.h"
+#include "Editor.h"
+#include "FancyDetailsCoreModule.h"
+#include "FancyDetailsEditorModule.h"
+#include "FancyDetailsToolMenuContext.h"
+#include "IDetailsView.h"
+#include "Modules/ModuleManager.h"
+#include "Panels/SFancyAssetBrowserPanel.h"
+#include "Panels/SFancyCategoryDetailsPanel.h"
+#include "Panels/SFancyMasterDetailPanel.h"
+#include "PropertyEditorModule.h"
+#include "Serialization/FancyStyleSheetSerializer.h"
+#include "Styling/AppStyle.h"
+#include "ToolMenus.h"
+#include "UObject/Package.h"
+#include "UObject/UObjectGlobals.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SWidgetSwitcher.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/SNullWidget.h"
+#include "Widgets/Text/STextBlock.h"
+
+#define LOCTEXT_NAMESPACE "SFancyDetailsWindow"
+
+namespace SFancyDetailsWindowPrivate
+{
+	constexpr float ValidationDebounceSeconds = 0.4f;
+	const FName MasterDetailWidgetTypeName(TEXT("SFancyMasterDetailPanel"));
+}
+
+SFancyDetailsWindow::~SFancyDetailsWindow()
+{
+	CancelValidationDebounce();
+
+	if (GEditor != nullptr)
+	{
+		GEditor->UnregisterForUndo(this);
+	}
+
+	if (ExternalPropertyChangedHandle.IsValid())
+	{
+		FCoreUObjectDelegates::OnObjectPropertyChanged.Remove(ExternalPropertyChangedHandle);
+		ExternalPropertyChangedHandle.Reset();
+	}
+
+	if (Context.IsValid())
+	{
+		if (LayoutChangedHandle.IsValid())
+		{
+			Context->OnLayoutChangedEvent.Remove(LayoutChangedHandle);
+			LayoutChangedHandle.Reset();
+		}
+		if (ValidationUpdatedHandle.IsValid())
+		{
+			Context->OnValidationUpdatedEvent.Remove(ValidationUpdatedHandle);
+			ValidationUpdatedHandle.Reset();
+		}
+		if (ThemeChangedHandle.IsValid())
+		{
+			Context->OnThemeChangedEvent.Remove(ThemeChangedHandle);
+			ThemeChangedHandle.Reset();
+		}
+		if (DataEditedHandle.IsValid())
+		{
+			Context->OnDataEditedEvent.Remove(DataEditedHandle);
+			DataEditedHandle.Reset();
+		}
+	}
+}
+
+void SFancyDetailsWindow::Construct(const FArguments& InArgs)
+{
+	Context = MakeShared<FFancyDetailsContext>();
+	Context->SetTargetObject(InArgs._TargetObject);
+
+	bBrowserExpanded = Context->GetLayoutModel().bShowAssetBrowser && Context->IsTargetAsset();
+
+	LayoutChangedHandle = Context->OnLayoutChangedEvent.AddSP(this, &SFancyDetailsWindow::HandleLayoutChanged);
+	ValidationUpdatedHandle = Context->OnValidationUpdatedEvent.AddSP(this, &SFancyDetailsWindow::HandleValidationUpdated);
+	ThemeChangedHandle = Context->OnThemeChangedEvent.AddSP(this, &SFancyDetailsWindow::HandleThemeChanged);
+	DataEditedHandle = Context->OnDataEditedEvent.AddSP(this, &SFancyDetailsWindow::HandleDataEdited);
+
+	if (GEditor != nullptr)
+	{
+		GEditor->RegisterForUndo(this);
+	}
+
+	ExternalPropertyChangedHandle = FCoreUObjectDelegates::OnObjectPropertyChanged.AddSP(
+		this,
+		&SFancyDetailsWindow::HandleExternalObjectPropertyChanged);
+
+	SAssignNew(AssetBrowserPanel, SFancyAssetBrowserPanel)
+		.Context(Context);
+
+	ChildSlot
+	[
+		SNew(SBorder)
+		.BorderImage(FAppStyle::GetBrush(TEXT("WhiteBrush")))
+		.BorderBackgroundColor(this, &SFancyDetailsWindow::GetShellBackgroundColor)
+		.Padding(0.0f)
+		[
+			SNew(SVerticalBox)
+
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			.Padding(6.0f, 4.0f)
+			[
+				SAssignNew(ToolbarHost, SBox)
+			]
+
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			.Padding(6.0f, 0.0f, 6.0f, 4.0f)
+			[
+				SAssignNew(ValidationBannerHost, SBox)
+				.Visibility(this, &SFancyDetailsWindow::GetValidationBannerVisibility)
+			]
+
+			+ SVerticalBox::Slot()
+			.FillHeight(1.0f)
+			[
+				SNew(SHorizontalBox)
+
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				[
+					SNew(SBox)
+					.WidthOverride(220.0f)
+					.Visibility(this, &SFancyDetailsWindow::GetBrowserDrawerVisibility)
+					[
+						AssetBrowserPanel.ToSharedRef()
+					]
+				]
+
+				+ SHorizontalBox::Slot()
+				.FillWidth(1.0f)
+				[
+					SNew(SVerticalBox)
+
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					.Padding(6.0f, 2.0f)
+					[
+						SAssignNew(TabBarBox, SHorizontalBox)
+					]
+
+					+ SVerticalBox::Slot()
+					.FillHeight(1.0f)
+					[
+						SAssignNew(ContentSwitcher, SWidgetSwitcher)
+					]
+				]
+			]
+		]
+	];
+
+	RebuildToolbar();
+	RebuildValidationBanner();
+	RebuildWorkspace();
+}
+
+void SFancyDetailsWindow::PostUndo(bool bSuccess)
+{
+	ScheduleDebouncedValidation();
+}
+
+void SFancyDetailsWindow::PostRedo(bool bSuccess)
+{
+	ScheduleDebouncedValidation();
+}
+
+void SFancyDetailsWindow::SetActiveTabIndex(int32 NewTabIndex)
+{
+	if (ContentSwitcher.IsValid() == false)
+	{
+		return;
+	}
+
+	const int32 TotalTabs = 1 + CategoryPanels.Num() + MasterDetailPanels.Num();
+	if (TotalTabs <= 0)
+	{
+		return;
+	}
+
+	ActiveTabIndex = FMath::Clamp(NewTabIndex, 0, TotalTabs - 1);
+	ContentSwitcher->SetActiveWidgetIndex(ActiveTabIndex);
+
+	// 활성 탭인 Master-Detail 패널 1개만 활성화하고 나머지는 비활성화해
+	// 안 보이는 탭이 Add/Undo/외부 편집 시 Context의 선택 상태를 덮어쓰지 못하게 한다.
+	const int32 FirstContainerTabIdx = 1 + CategoryPanels.Num();
+	const int32 ActiveContainerIndex = ActiveTabIndex - FirstContainerTabIdx;
+	bool bActivatedMasterDetail = false;
+
+	for (int32 Idx = 0; Idx < MasterDetailPanels.Num(); ++Idx)
+	{
+		if (TSharedPtr<SFancyMasterDetailPanel> MasterPanel = GetMasterDetailPanel(Idx))
+		{
+			const bool bIsThisActive = (Idx == ActiveContainerIndex);
+			MasterPanel->SetTabActive(bIsThisActive);
+			if (bIsThisActive)
+			{
+				bActivatedMasterDetail = true;
+			}
+		}
+	}
+
+	if (bActivatedMasterDetail == false && Context.IsValid())
+	{
+		Context->NotifyContainerSelection(NAME_None, INDEX_NONE);
+	}
+}
+
+TSharedPtr<SFancyMasterDetailPanel> SFancyDetailsWindow::GetMasterDetailPanel(int32 ContainerIndex) const
+{
+	if (MasterDetailPanels.IsValidIndex(ContainerIndex) == false)
+	{
+		return nullptr;
+	}
+
+	const TSharedPtr<SWidget>& Widget = MasterDetailPanels[ContainerIndex];
+	if (Widget.IsValid() && Widget->GetType() == SFancyDetailsWindowPrivate::MasterDetailWidgetTypeName)
+	{
+		return StaticCastSharedPtr<SFancyMasterDetailPanel>(Widget);
+	}
+	return nullptr;
+}
+
+bool SFancyDetailsWindow::IsBrowserVisible() const
+{
+	return bBrowserExpanded && Context.IsValid() && Context->IsTargetAsset();
+}
+
+void SFancyDetailsWindow::SetBrowserExpanded(bool bDoExpand)
+{
+	bBrowserExpanded = bDoExpand;
+}
+
+void SFancyDetailsWindow::ScheduleDebouncedValidation()
+{
+	CancelValidationDebounce();
+
+	TWeakPtr<SFancyDetailsWindow> SelfWeak = StaticCastSharedRef<SFancyDetailsWindow>(AsShared());
+	ValidationTickerHandle = FTSTicker::GetCoreTicker().AddTicker(
+		FTickerDelegate::CreateLambda([SelfWeak](float DeltaTime) -> bool
+		{
+			if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+			{
+				Self->ValidationTickerHandle.Reset();
+				if (Self->Context.IsValid())
+				{
+					Self->Context->RunValidationNow();
+				}
+			}
+			return false;
+		}),
+		SFancyDetailsWindowPrivate::ValidationDebounceSeconds);
+}
+
+void SFancyDetailsWindow::RebuildWorkspace()
+{
+	if (TabBarBox.IsValid() == false || ContentSwitcher.IsValid() == false || Context.IsValid() == false)
+	{
+		return;
+	}
+
+	TabBarBox->ClearChildren();
+	while (ContentSwitcher->GetNumWidgets() > 0)
+	{
+		if (TSharedPtr<SWidget> Widget = ContentSwitcher->GetWidget(0))
+		{
+			ContentSwitcher->RemoveSlot(Widget.ToSharedRef());
+		}
+		else
+		{
+			break;
+		}
+	}
+
+	CategoryPanels.Reset();
+	MasterDetailPanels.Reset();
+	AllDetailsView.Reset();
+
+	UObject* Target = Context->GetTargetObject();
+	const FFancyLayoutModel& Model = Context->GetLayoutModel();
+
+	FPropertyEditorModule& PropertyEditorModule = FModuleManager::LoadModuleChecked<FPropertyEditorModule>(TEXT("PropertyEditor"));
+	FDetailsViewArgs AllViewArgs;
+	AllViewArgs.bUpdatesFromSelection = false;
+	AllViewArgs.bLockable = false;
+	AllViewArgs.bAllowSearch = true;
+	AllViewArgs.bHideSelectionTip = true;
+	AllViewArgs.NameAreaSettings = FDetailsViewArgs::HideNameArea;
+	AllViewArgs.StyleKey = MakeShared<FDetailsViewStyleKey>(
+		Model.bUseCardStyle ? FDetailsViewStyleKeys::Card() : FDetailsViewStyleKeys::Classic());
+
+	AllDetailsView = PropertyEditorModule.CreateDetailView(AllViewArgs);
+	AllDetailsView->OnFinishedChangingProperties().AddSP(this, &SFancyDetailsWindow::HandleAllDetailsFinishedChangingProperties);
+	if (IsValid(Target))
+	{
+		AllDetailsView->SetObject(Target, /*bForceRefresh*/ true);
+	}
+
+	int32 NextTabIdx = 0;
+	TabBarBox->AddSlot()
+		.AutoWidth()
+		.Padding(0.0f, 0.0f, 4.0f, 0.0f)
+		[
+			SNew(SButton)
+			.ButtonColorAndOpacity(this, &SFancyDetailsWindow::GetTabButtonColor, NextTabIdx)
+			.OnClicked(this, &SFancyDetailsWindow::HandleTabButtonClicked, NextTabIdx)
+			[
+				SNew(STextBlock)
+				.Text(LOCTEXT("AllTabLabel", "All"))
+			]
+		];
+	ContentSwitcher->AddSlot()
+		[
+			AllDetailsView.ToSharedRef()
+		];
+	++NextTabIdx;
+
+	for (int32 CatIdx = 0; CatIdx < Model.CategoryTabs.Num(); ++CatIdx)
+	{
+		const FFancyCategoryTabSpec& TabSpec = Model.CategoryTabs[CatIdx];
+		const int32 TabIdx = NextTabIdx++;
+
+		TabBarBox->AddSlot()
+			.AutoWidth()
+			.Padding(0.0f, 0.0f, 4.0f, 0.0f)
+			[
+				SNew(SButton)
+				.ButtonColorAndOpacity(this, &SFancyDetailsWindow::GetTabButtonColor, TabIdx)
+				.OnClicked(this, &SFancyDetailsWindow::HandleTabButtonClicked, TabIdx)
+				[
+					SNew(STextBlock)
+					.Text(TabSpec.DisplayName)
+				]
+			];
+
+		FFancyPanelBuildArgs BuildArgs;
+		BuildArgs.Context = Context;
+		BuildArgs.PanelType = FName(TEXT("CategoryDetails"));
+		BuildArgs.ItemIndex = CatIdx;
+
+		// 외부 팩토리가 임의의 SWidget을 반환해도 안전하도록 구체 타입 다운캐스트를 수행하지 않는다.
+		TSharedPtr<SWidget> BuiltWidget = FFancyPanelRegistry::Get().CreatePanel(BuildArgs);
+		if (BuiltWidget.IsValid() == false)
+		{
+			BuiltWidget = SNew(SFancyCategoryDetailsPanel)
+				.TargetObject(Target)
+				.TabSpec(TabSpec)
+				.Context(Context);
+		}
+
+		CategoryPanels.Add(BuiltWidget);
+		ContentSwitcher->AddSlot()
+			[
+				BuiltWidget.ToSharedRef()
+			];
+	}
+
+	const int32 FirstContainerTabIdx = NextTabIdx;
+	for (int32 ContainerIdx = 0; ContainerIdx < Model.Containers.Num(); ++ContainerIdx)
+	{
+		const FFancyContainerSpec& Spec = Model.Containers[ContainerIdx];
+		const int32 TabIdx = NextTabIdx++;
+
+		TabBarBox->AddSlot()
+			.AutoWidth()
+			.Padding(0.0f, 0.0f, 4.0f, 0.0f)
+			[
+				SNew(SButton)
+				.ButtonColorAndOpacity(this, &SFancyDetailsWindow::GetTabButtonColor, TabIdx)
+				.OnClicked(this, &SFancyDetailsWindow::HandleTabButtonClicked, TabIdx)
+				[
+					SNew(STextBlock)
+					.Text(Spec.DisplayName)
+				]
+			];
+
+		FFancyPanelBuildArgs BuildArgs;
+		BuildArgs.Context = Context;
+		BuildArgs.PanelType = FName(TEXT("MasterDetail"));
+		BuildArgs.ItemIndex = ContainerIdx;
+
+		TSharedPtr<SWidget> BuiltWidget = FFancyPanelRegistry::Get().CreatePanel(BuildArgs);
+		if (BuiltWidget.IsValid() == false)
+		{
+			BuiltWidget = SNew(SFancyMasterDetailPanel)
+				.TargetObject(Target)
+				.ContainerSpec(Spec)
+				.Context(Context);
+		}
+
+		MasterDetailPanels.Add(BuiltWidget);
+		ContentSwitcher->AddSlot()
+			[
+				BuiltWidget.ToSharedRef()
+			];
+	}
+
+	int32 InitialTabIndex = 0;
+	if (MasterDetailPanels.Num() > 0)
+	{
+		InitialTabIndex = FirstContainerTabIdx;
+	}
+	else if (CategoryPanels.Num() > 0)
+	{
+		InitialTabIndex = 1;
+	}
+
+	SetActiveTabIndex(InitialTabIndex);
+}
+
+void SFancyDetailsWindow::RebuildToolbar()
+{
+	if (ToolbarHost.IsValid() == false || Context.IsValid() == false)
+	{
+		return;
+	}
+
+	if (FFancyDetailsEditorModule::IsAvailable())
+	{
+		FFancyDetailsEditorModule::Get().EnsureToolbarMenuRegistered();
+	}
+
+	UToolMenus* ToolMenus = UToolMenus::TryGet();
+	if (ToolMenus == nullptr || ToolMenus->IsMenuRegistered(FFancyDetailsEditorModule::ToolbarMenuName) == false)
+	{
+		ToolbarHost->SetContent(SNullWidget::NullWidget);
+		return;
+	}
+
+	UFancyDetailsToolMenuContext* MenuCtxObj = NewObject<UFancyDetailsToolMenuContext>(GetTransientPackage());
+	MenuCtxObj->ContextWeak = Context;
+
+	TWeakPtr<SFancyDetailsWindow> SelfWeak = StaticCastSharedRef<SFancyDetailsWindow>(AsShared());
+	MenuCtxObj->OnToggleBrowser = [SelfWeak]()
+	{
+		if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+		{
+			Self->HandleToggleBrowser();
+		}
+	};
+	MenuCtxObj->IsBrowserToggleVisible = [SelfWeak]() -> bool
+	{
+		if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+		{
+			return Self->Context.IsValid() && Self->Context->IsTargetAsset();
+		}
+		return false;
+	};
+	MenuCtxObj->OnRevalidateRequested = [SelfWeak]()
+	{
+		if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+		{
+			Self->HandleRevalidate();
+		}
+	};
+	MenuCtxObj->OnSaveStyleRequested = [SelfWeak]()
+	{
+		if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+		{
+			Self->HandleSaveStyle();
+		}
+	};
+
+	FToolMenuContext MenuContext(MenuCtxObj);
+	ToolbarHost->SetContent(ToolMenus->GenerateWidget(FFancyDetailsEditorModule::ToolbarMenuName, MenuContext));
+}
+
+void SFancyDetailsWindow::RebuildValidationBanner()
+{
+	if (ValidationBannerHost.IsValid() == false || Context.IsValid() == false)
+	{
+		return;
+	}
+
+	const FFancyValidationSummary& Summary = Context->GetValidationSummary();
+	const FFancyThemeData& Theme = Context->GetTheme();
+
+	FLinearColor BannerColor = Theme.ValidBadgeColor;
+	FString StatusPrefix = TEXT("Valid");
+
+	if (Summary.Errors.Num() > 0 || Summary.Result == EDataValidationResult::Invalid)
+	{
+		BannerColor = Theme.ErrorBadgeColor;
+		StatusPrefix = FString::Printf(TEXT("Invalid (%d error(s), %d warning(s))"), Summary.Errors.Num(), Summary.Warnings.Num());
+	}
+	else if (Summary.Warnings.Num() > 0)
+	{
+		BannerColor = Theme.WarningBadgeColor;
+		StatusPrefix = FString::Printf(TEXT("Valid with %d warning(s)"), Summary.Warnings.Num());
+	}
+	else if (Summary.Result == EDataValidationResult::NotValidated)
+	{
+		BannerColor = Theme.PanelBackgroundColor;
+		StatusPrefix = TEXT("Not Validated");
+	}
+
+	TSharedRef<SVerticalBox> LinesBox = SNew(SVerticalBox);
+	LinesBox->AddSlot()
+		.AutoHeight()
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(StatusPrefix))
+			.ColorAndOpacity(FLinearColor::White)
+		];
+
+	for (const FText& Err : Summary.Errors)
+	{
+		LinesBox->AddSlot()
+			.AutoHeight()
+			.Padding(8.0f, 1.0f, 0.0f, 0.0f)
+			[
+				SNew(STextBlock)
+				.Text(FText::Format(LOCTEXT("ErrLineFmt", "[Error] {0}"), Err))
+				.ColorAndOpacity(FLinearColor::White)
+			];
+	}
+
+	for (const FText& Warn : Summary.Warnings)
+	{
+		LinesBox->AddSlot()
+			.AutoHeight()
+			.Padding(8.0f, 1.0f, 0.0f, 0.0f)
+			[
+				SNew(STextBlock)
+				.Text(FText::Format(LOCTEXT("WarnLineFmt", "[Warning] {0}"), Warn))
+				.ColorAndOpacity(FLinearColor::White)
+			];
+	}
+
+	ValidationBannerHost->SetContent(
+		SNew(SBorder)
+		.BorderImage(FAppStyle::GetBrush(TEXT("WhiteBrush")))
+		.BorderBackgroundColor(BannerColor)
+		.Padding(FMargin(8.0f, 4.0f))
+		[
+			LinesBox
+		]);
+}
+
+void SFancyDetailsWindow::CancelValidationDebounce()
+{
+	if (ValidationTickerHandle.IsValid())
+	{
+		FTSTicker::GetCoreTicker().RemoveTicker(ValidationTickerHandle);
+		ValidationTickerHandle.Reset();
+	}
+}
+
+void SFancyDetailsWindow::HandleToggleBrowser()
+{
+	bBrowserExpanded = (bBrowserExpanded == false);
+}
+
+void SFancyDetailsWindow::HandleRevalidate()
+{
+	CancelValidationDebounce();
+	if (Context.IsValid())
+	{
+		Context->RunValidationNow();
+	}
+}
+
+void SFancyDetailsWindow::HandleSaveStyle()
+{
+	if (Context.IsValid())
+	{
+		FString SavedPath;
+		if (FFancyStyleSheetSerializer::SaveLocalOverrideStyle(Context->GetLayoutModel(), &SavedPath))
+		{
+			UE_LOG(LogFancyDetails, Log, TEXT("[FancyDetails] 스타일 시트 저장 완료 | Path=%s"), *SavedPath);
+		}
+	}
+}
+
+FReply SFancyDetailsWindow::HandleTabButtonClicked(int32 TabIndex)
+{
+	SetActiveTabIndex(TabIndex);
+	return FReply::Handled();
+}
+
+FSlateColor SFancyDetailsWindow::GetShellBackgroundColor() const
+{
+	if (Context.IsValid())
+	{
+		return FSlateColor(Context->GetTheme().ShellBackgroundColor);
+	}
+	return FSlateColor(FFancyThemeData::MakeDefaultDark().ShellBackgroundColor);
+}
+
+FSlateColor SFancyDetailsWindow::GetTabButtonColor(int32 TabIndex) const
+{
+	if (ActiveTabIndex == TabIndex && Context.IsValid())
+	{
+		return FSlateColor(Context->GetTheme().AccentColor);
+	}
+	return FSlateColor::UseStyle();
+}
+
+EVisibility SFancyDetailsWindow::GetBrowserDrawerVisibility() const
+{
+	return IsBrowserVisible() ? EVisibility::Visible : EVisibility::Collapsed;
+}
+
+EVisibility SFancyDetailsWindow::GetValidationBannerVisibility() const
+{
+	if (Context.IsValid() == false || Context->GetLayoutModel().bShowValidationBanner == false)
+	{
+		return EVisibility::Collapsed;
+	}
+	const FFancyValidationSummary& Summary = Context->GetValidationSummary();
+	return (Summary.HasIssues() || Summary.Result == EDataValidationResult::Invalid)
+		? EVisibility::Visible
+		: EVisibility::Collapsed;
+}
+
+void SFancyDetailsWindow::HandleLayoutChanged()
+{
+	RebuildToolbar();
+	RebuildValidationBanner();
+	RebuildWorkspace();
+}
+
+void SFancyDetailsWindow::HandleValidationUpdated(const FFancyValidationSummary& Summary)
+{
+	RebuildValidationBanner();
+}
+
+void SFancyDetailsWindow::HandleThemeChanged(const FFancyThemeData& NewTheme)
+{
+	RebuildValidationBanner();
+}
+
+void SFancyDetailsWindow::HandleDataEdited()
+{
+	ScheduleDebouncedValidation();
+}
+
+void SFancyDetailsWindow::HandleExternalObjectPropertyChanged(UObject* InObject, FPropertyChangedEvent& InPropertyChangedEvent)
+{
+	if (InObject == nullptr || Context.IsValid() == false)
+	{
+		return;
+	}
+
+	UObject* Target = Context->GetTargetObject();
+	if (IsValid(Target) == false)
+	{
+		return;
+	}
+
+	if (InObject == Target || InObject->IsIn(Target))
+	{
+		ScheduleDebouncedValidation();
+	}
+}
+
+void SFancyDetailsWindow::HandleAllDetailsFinishedChangingProperties(const FPropertyChangedEvent& PropertyChangedEvent)
+{
+	if (Context.IsValid())
+	{
+		Context->NotifyTargetEdited();
+	}
+	else
+	{
+		ScheduleDebouncedValidation();
+	}
+}
+
+#undef LOCTEXT_NAMESPACE
