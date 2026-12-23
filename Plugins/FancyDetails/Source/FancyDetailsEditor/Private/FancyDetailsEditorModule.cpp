@@ -6,7 +6,9 @@
 #include "Engine/Blueprint.h"
 #include "Engine/DataAsset.h"
 #include "FancyDetailsCoreModule.h"
+#include "FancyDetailsToolMenuContext.h"
 #include "Framework/Docking/TabManager.h"
+#include "Framework/MultiBox/MultiBoxBuilder.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Panels/SFancyCategoryDetailsPanel.h"
@@ -135,6 +137,8 @@ namespace FancyDetailsEditorModulePrivate
 	}
 }
 
+const FName FFancyDetailsEditorModule::ToolbarMenuName(TEXT("FancyDetails.Toolbar"));
+
 void FFancyDetailsEditorModule::StartupModule()
 {
 	FancyDetailsEditorModulePrivate::RegisterBuiltinPanelFactories();
@@ -151,7 +155,7 @@ void FFancyDetailsEditorModule::ShutdownModule()
 	UToolMenus::UnRegisterStartupCallback(this);
 	UToolMenus::UnregisterOwner(this);
 	FancyDetailsEditorModulePrivate::UnregisterBuiltinPanelFactories();
-	OpenTabsByObject.Empty();
+	OpenTabs.Empty();
 }
 
 FFancyDetailsEditorModule& FFancyDetailsEditorModule::Get()
@@ -174,9 +178,15 @@ TSharedPtr<SDockTab> FFancyDetailsEditorModule::OpenDetails(UObject* TargetObjec
 
 	CleanupClosedTabs();
 
-	if (const TWeakPtr<SDockTab>* ExistingTabWeak = OpenTabsByObject.Find(TargetObject))
+	for (const FOpenTabEntry& Entry : OpenTabs)
 	{
-		if (TSharedPtr<SDockTab> ExistingTab = ExistingTabWeak->Pin())
+		TSharedPtr<SDockTab> ExistingTab = Entry.Tab.Pin();
+		TSharedPtr<FFancyDetailsContext> ExistingCtx = Entry.Context.Pin();
+		if (ExistingTab.IsValid() == false || ExistingCtx.IsValid() == false)
+		{
+			continue;
+		}
+		if (ExistingCtx->GetDisplayObject() == TargetObject || ExistingCtx->GetTargetObject() == TargetObject)
 		{
 			ExistingTab->ActivateInParent(ETabActivationCause::SetDirectly);
 			return ExistingTab;
@@ -187,21 +197,47 @@ TSharedPtr<SDockTab> FFancyDetailsEditorModule::OpenDetails(UObject* TargetObjec
 		LOCTEXT("DetailsTabTitleFmt", "Fancy: {0}"),
 		FText::FromString(TargetObject->GetName()));
 
-	TWeakObjectPtr<UObject> TargetWeak = TargetObject;
+	TSharedRef<SFancyDetailsWindow> DetailsWindow = SNew(SFancyDetailsWindow)
+		.TargetObject(TargetObject);
+
 	TSharedRef<SDockTab> NewTab = SNew(SDockTab)
 		.TabRole(ETabRole::NomadTab)
 		.Label(TabTitle)
 		[
-			SNew(SFancyDetailsWindow)
-			.TargetObject(TargetObject)
+			DetailsWindow
 		];
 
-	NewTab->SetOnTabClosed(SDockTab::FOnTabClosedCallback::CreateLambda([this, TargetWeak](TSharedRef<SDockTab>)
-	{
-		OpenTabsByObject.Remove(TargetWeak);
-	}));
+	TSharedRef<FFancyDetailsContext> WindowContext = DetailsWindow->GetContext();
+	TWeakPtr<SDockTab> TabWeak = NewTab;
+	TWeakPtr<FFancyDetailsContext> ContextWeak = WindowContext;
 
-	OpenTabsByObject.Add(TargetObject, NewTab);
+	// 에셋 브라우저 전환·BP 리컴파일 교체 시 탭 제목을 현재 대표 대상과 동기화한다.
+	const FDelegateHandle TargetChangedHandle = WindowContext->OnTargetChangedEvent.AddLambda(
+		[this, TabWeak, ContextWeak](UObject*)
+		{
+			HandleTabTargetChanged(TabWeak, ContextWeak);
+		});
+
+	NewTab->SetOnTabClosed(SDockTab::FOnTabClosedCallback::CreateLambda(
+		[this, TabWeak, ContextWeak, TargetChangedHandle](TSharedRef<SDockTab> ClosedTab)
+		{
+			if (TSharedPtr<FFancyDetailsContext> PinnedCtx = ContextWeak.Pin())
+			{
+				PinnedCtx->OnTargetChangedEvent.Remove(TargetChangedHandle);
+			}
+
+			OpenTabs.RemoveAll([&ClosedTab](const FOpenTabEntry& Entry)
+			{
+				TSharedPtr<SDockTab> PinnedTab = Entry.Tab.Pin();
+				return PinnedTab.IsValid() == false || PinnedTab == ClosedTab;
+			});
+		}));
+
+	FOpenTabEntry NewEntry;
+	NewEntry.Tab = NewTab;
+	NewEntry.Context = WindowContext;
+	OpenTabs.Add(MoveTemp(NewEntry));
+
 	FGlobalTabmanager::Get()->InsertNewDocumentTab(
 		FancyDetailsEditorModulePrivate::StandaloneToolkitPlaceholderId,
 		FTabManager::ESearchPreference::PreferLiveTab,
@@ -214,8 +250,207 @@ TSharedPtr<SDockTab> FFancyDetailsEditorModule::OpenDetails(UObject* TargetObjec
 	return NewTab;
 }
 
+void FFancyDetailsEditorModule::EnsureToolbarMenuRegistered()
+{
+	UToolMenus* ToolMenus = UToolMenus::TryGet();
+	if (ToolMenus == nullptr || ToolMenus->IsMenuRegistered(ToolbarMenuName))
+	{
+		return;
+	}
+	RegisterToolbarMenu();
+}
+
+void FFancyDetailsEditorModule::HandleTabTargetChanged(TWeakPtr<SDockTab> TabWeak, TWeakPtr<FFancyDetailsContext> ContextWeak)
+{
+	TSharedPtr<SDockTab> Tab = TabWeak.Pin();
+	TSharedPtr<FFancyDetailsContext> Context = ContextWeak.Pin();
+	if (Tab.IsValid() == false || Context.IsValid() == false)
+	{
+		return;
+	}
+
+	UObject* DisplayObj = Context->GetDisplayObject();
+	if (IsValid(DisplayObj) == false)
+	{
+		return;
+	}
+
+	Tab->SetLabel(FText::Format(
+		LOCTEXT("DetailsTabTitleFmt", "Fancy: {0}"),
+		FText::FromString(DisplayObj->GetName())));
+}
+
+void FFancyDetailsEditorModule::RegisterToolbarMenu()
+{
+	UToolMenus* ToolMenus = UToolMenus::TryGet();
+	if (ToolMenus == nullptr || ToolMenus->IsMenuRegistered(ToolbarMenuName))
+	{
+		return;
+	}
+
+	FToolMenuOwnerScoped OwnerScoped(this);
+	UToolMenu* ToolbarMenu = ToolMenus->RegisterMenu(ToolbarMenuName, NAME_None, EMultiBoxType::SlimHorizontalToolBar);
+	if (ToolbarMenu == nullptr)
+	{
+		return;
+	}
+
+	FToolMenuSection& ViewSection = ToolbarMenu->AddSection(TEXT("View"));
+	ViewSection.AddDynamicEntry(TEXT("FancyViewControls"), FNewToolMenuSectionDelegate::CreateLambda(
+		[](FToolMenuSection& InSection)
+		{
+			const UFancyDetailsToolMenuContext* MenuCtx = InSection.FindContext<UFancyDetailsToolMenuContext>();
+			if (MenuCtx == nullptr)
+			{
+				return;
+			}
+
+			TWeakPtr<FFancyDetailsContext> ContextWeak = MenuCtx->ContextWeak;
+			TFunction<void()> ToggleBrowserFn = MenuCtx->OnToggleBrowser;
+			TFunction<bool()> IsBrowserVisibleFn = MenuCtx->IsBrowserToggleVisible;
+
+			if (IsBrowserVisibleFn && IsBrowserVisibleFn())
+			{
+				InSection.AddEntry(FToolMenuEntry::InitToolBarButton(
+					TEXT("ToggleAssetBrowser"),
+					FUIAction(FExecuteAction::CreateLambda([ToggleBrowserFn]()
+					{
+						if (ToggleBrowserFn)
+						{
+							ToggleBrowserFn();
+						}
+					})),
+					LOCTEXT("BrowserToggleBtn", "Assets"),
+					LOCTEXT("BrowserToggleTip", "Toggle same-class asset browser drawer.")));
+			}
+
+			InSection.AddEntry(FToolMenuEntry::InitComboButton(
+				TEXT("ThemeSelector"),
+				FUIAction(),
+				FOnGetContent::CreateLambda([ContextWeak]() -> TSharedRef<SWidget>
+				{
+					FMenuBuilder MenuBuilder(/*bInShouldCloseWindowAfterMenuSelection*/ true, nullptr);
+					for (const FFancyThemeData& Theme : FFancyThemeData::GetBuiltinThemes())
+					{
+						const FName ThemeName = Theme.ThemeName;
+						MenuBuilder.AddMenuEntry(
+							Theme.DisplayName,
+							FText::Format(LOCTEXT("ThemeMenuItemTip", "Apply color theme '{0}'."), Theme.DisplayName),
+							FSlateIcon(),
+							FUIAction(FExecuteAction::CreateLambda([ContextWeak, ThemeName]()
+							{
+								if (TSharedPtr<FFancyDetailsContext> Ctx = ContextWeak.Pin())
+								{
+									Ctx->SetThemeByName(ThemeName);
+								}
+							})));
+					}
+					return MenuBuilder.MakeWidget();
+				}),
+				TAttribute<FText>::CreateLambda([ContextWeak]() -> FText
+				{
+					if (TSharedPtr<FFancyDetailsContext> Ctx = ContextWeak.Pin())
+					{
+						return FText::Format(LOCTEXT("ThemeBtnFmt", "Theme: {0}"), Ctx->GetTheme().DisplayName);
+					}
+					return LOCTEXT("ThemeBtnFallback", "Theme");
+				}),
+				LOCTEXT("ThemeBtnTip", "Select color theme preset.")));
+
+			InSection.AddEntry(FToolMenuEntry::InitToolBarButton(
+				TEXT("ToggleDensity"),
+				FUIAction(FExecuteAction::CreateLambda([ContextWeak]()
+				{
+					if (TSharedPtr<FFancyDetailsContext> Ctx = ContextWeak.Pin())
+					{
+						Ctx->SetUseCardStyle(Ctx->GetUseCardStyle() == false);
+					}
+				})),
+				TAttribute<FText>::CreateLambda([ContextWeak]() -> FText
+				{
+					if (TSharedPtr<FFancyDetailsContext> Ctx = ContextWeak.Pin())
+					{
+						return Ctx->GetUseCardStyle()
+							? LOCTEXT("CardDensityLabel", "Style: Card")
+							: LOCTEXT("ClassicDensityLabel", "Style: Classic");
+					}
+					return LOCTEXT("ClassicDensityLabel", "Style: Classic");
+				}),
+				LOCTEXT("DensityToggleTip", "Switch DetailsView density between Classic and Card.")));
+		}));
+
+	FToolMenuSection& ActionsSection = ToolbarMenu->AddSection(TEXT("Actions"));
+	ActionsSection.AddDynamicEntry(TEXT("FancyActionFunctions"), FNewToolMenuSectionDelegate::CreateLambda(
+		[](FToolMenuSection& InSection)
+		{
+			const UFancyDetailsToolMenuContext* MenuCtx = InSection.FindContext<UFancyDetailsToolMenuContext>();
+			TSharedPtr<FFancyDetailsContext> Ctx = (MenuCtx != nullptr) ? MenuCtx->GetContext() : nullptr;
+			if (Ctx.IsValid() == false)
+			{
+				return;
+			}
+
+			TWeakPtr<FFancyDetailsContext> ContextWeak = Ctx;
+			for (const FFancyActionFunctionSpec& ActionSpec : Ctx->GetLayoutModel().ActionFunctions)
+			{
+				const FName FuncName = ActionSpec.FunctionName;
+				InSection.AddEntry(FToolMenuEntry::InitToolBarButton(
+					FName(*(TEXT("FancyAction_") + FuncName.ToString())),
+					FUIAction(FExecuteAction::CreateLambda([ContextWeak, FuncName]()
+					{
+						if (TSharedPtr<FFancyDetailsContext> PinnedCtx = ContextWeak.Pin())
+						{
+							PinnedCtx->InvokeActionFunction(FuncName);
+						}
+					})),
+					ActionSpec.DisplayName,
+					ActionSpec.ToolTip));
+			}
+		}));
+
+	FToolMenuSection& ToolsSection = ToolbarMenu->AddSection(TEXT("Tools"));
+	ToolsSection.AddDynamicEntry(TEXT("FancyToolsControls"), FNewToolMenuSectionDelegate::CreateLambda(
+		[](FToolMenuSection& InSection)
+		{
+			const UFancyDetailsToolMenuContext* MenuCtx = InSection.FindContext<UFancyDetailsToolMenuContext>();
+			if (MenuCtx == nullptr)
+			{
+				return;
+			}
+
+			TFunction<void()> RevalidateFn = MenuCtx->OnRevalidateRequested;
+			TFunction<void()> SaveStyleFn = MenuCtx->OnSaveStyleRequested;
+
+			InSection.AddEntry(FToolMenuEntry::InitToolBarButton(
+				TEXT("Revalidate"),
+				FUIAction(FExecuteAction::CreateLambda([RevalidateFn]()
+				{
+					if (RevalidateFn)
+					{
+						RevalidateFn();
+					}
+				})),
+				LOCTEXT("RevalidateBtn", "Revalidate"),
+				LOCTEXT("RevalidateTip", "Run IsDataValid immediately.")));
+
+			InSection.AddEntry(FToolMenuEntry::InitToolBarButton(
+				TEXT("SaveStyle"),
+				FUIAction(FExecuteAction::CreateLambda([SaveStyleFn]()
+				{
+					if (SaveStyleFn)
+					{
+						SaveStyleFn();
+					}
+				})),
+				LOCTEXT("SaveStyleBtn", "Save Style"),
+				LOCTEXT("SaveStyleTip", "Export current layout and theme to Saved/Config/FancyDetails/.")));
+		}));
+}
+
 void FFancyDetailsEditorModule::RegisterMenus()
 {
+	RegisterToolbarMenu();
+
 	FToolMenuOwnerScoped OwnerScoped(this);
 
 	// 1) 콘텐츠 브라우저 DataAsset 우클릭 (C++ DA + BP 파생 DA 인스턴스)
@@ -400,13 +635,10 @@ void FFancyDetailsEditorModule::HandleOpenCommand(const TArray<FString>& Args)
 
 void FFancyDetailsEditorModule::CleanupClosedTabs()
 {
-	for (auto It = OpenTabsByObject.CreateIterator(); It; ++It)
+	OpenTabs.RemoveAll([](const FOpenTabEntry& Entry)
 	{
-		if (It.Key().IsValid() == false || It.Value().IsValid() == false)
-		{
-			It.RemoveCurrent();
-		}
-	}
+		return Entry.Tab.IsValid() == false || Entry.Context.IsValid() == false;
+	});
 }
 
 #undef LOCTEXT_NAMESPACE

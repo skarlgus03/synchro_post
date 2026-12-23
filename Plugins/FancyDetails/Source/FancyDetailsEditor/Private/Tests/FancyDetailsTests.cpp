@@ -1,4 +1,5 @@
 #include "Core/FancyDetailsContext.h"
+#include "Core/FancyPanelRegistry.h"
 #include "Core/FancyPropertyAnalyzer.h"
 #include "Core/FancyTheme.h"
 #include "Editor.h"
@@ -16,6 +17,7 @@
 #include "Serialization/FancyStyleSheetSerializer.h"
 #include "Tests/FancyDetailsTestTypes.h"
 #include "UObject/Package.h"
+#include "Widgets/Layout/SBox.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -266,46 +268,13 @@ bool FFancyMasterDetailMapTest::RunTest(const FString& Parameters)
 		}
 	}
 
+	// v0.1에서는 Instanced/템플릿 안전성 확보 전까지 TMap 복제를 비활성화한다.
 	NameMapPanel->SelectIndex(0);
 	const int32 CallbackBeforeDup = MapAsset->PostEditChangeChainCallCount;
-	TestTrue(TEXT("FName Map Duplicate 성공"), NameMapPanel->DuplicateSelectedElement());
-	TestEqual(TEXT("FName Map Duplicate 후 3개"), NameMapPanel->GetElementCount(), 3);
-	TestTrue(TEXT("유일 키 Key_Fire_Copy 생성"), MapAsset->EntryById.Contains(FName(TEXT("Key_Fire_Copy"))));
-	if (const FFancyTestEntry* Copied = MapAsset->EntryById.Find(FName(TEXT("Key_Fire_Copy"))))
-	{
-		TestEqual(TEXT("복제된 Map 값 Power=99 일치"), Copied->Power, 99);
-		TestEqual(TEXT("복제된 Map 값 DisplayName 일치"), Copied->DisplayName, FString(TEXT("Fire")));
-	}
-	TestTrue(TEXT("Map 복제 시 PostEditChangeChainProperty 호출"), MapAsset->PostEditChangeChainCallCount > CallbackBeforeDup);
-
-	if (GEditor != nullptr && GEditor->Trans != nullptr)
-	{
-		GEditor->UndoTransaction();
-		TestEqual(TEXT("Map Duplicate Undo 후 2개 복원"), MapAsset->EntryById.Num(), 2);
-		TestFalse(TEXT("Map Duplicate Undo 후 Key_Fire_Copy 제거"), MapAsset->EntryById.Contains(FName(TEXT("Key_Fire_Copy"))));
-	}
-
-	TSharedPtr<SFancyMasterDetailPanel> IntMapPanel = DetailsWindow->GetMasterDetailPanel(2);
-	if (TestTrue(TEXT("int32 Map 패널 생성 확인"), IntMapPanel.IsValid()))
-	{
-		TestTrue(TEXT("int32 Map Duplicate 성공"), IntMapPanel->DuplicateSelectedElement());
-		TestTrue(TEXT("int32 Map 유일 키 11 생성"), MapAsset->EntryByInt.Contains(11));
-		if (const FFancyTestEntry* CopiedInt = MapAsset->EntryByInt.Find(11))
-		{
-			TestEqual(TEXT("int32 Map 복제 값 Power=50"), CopiedInt->Power, 50);
-		}
-	}
-
-	TSharedPtr<SFancyMasterDetailPanel> EnumMapPanel = DetailsWindow->GetMasterDetailPanel(3);
-	if (TestTrue(TEXT("UEnum Map 패널 생성 확인"), EnumMapPanel.IsValid()))
-	{
-		TestTrue(TEXT("UEnum Map Duplicate 성공"), EnumMapPanel->DuplicateSelectedElement());
-		TestTrue(TEXT("UEnum Map 유일 키 Beta 생성"), MapAsset->EntryByEnum.Contains(EFancyTestKeyEnum::Beta));
-		if (const FFancyTestEntry* CopiedEnum = MapAsset->EntryByEnum.Find(EFancyTestKeyEnum::Beta))
-		{
-			TestEqual(TEXT("UEnum Map 복제 값 Power=30"), CopiedEnum->Power, 30);
-		}
-	}
+	TestFalse(TEXT("v0.1에서 FName Map CanDuplicateSelected()==false"), NameMapPanel->CanDuplicateSelected());
+	TestFalse(TEXT("v0.1에서 FName Map DuplicateSelectedElement()==false"), NameMapPanel->DuplicateSelectedElement());
+	TestEqual(TEXT("Map Duplicate 차단 후 원본 2개 유지"), MapAsset->EntryById.Num(), 2);
+	TestEqual(TEXT("Map Duplicate 차단 시 변경 알림 0회"), MapAsset->PostEditChangeChainCallCount, CallbackBeforeDup);
 
 	TestTrue(TEXT("Map Add 성공"), NameMapPanel->AddElement());
 	TestEqual(TEXT("Map Add 후 3개"), NameMapPanel->GetElementCount(), 3);
@@ -390,6 +359,23 @@ bool FFancyDataOnlyBlueprintCDOTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("BP CDO 배열 Add 성공"), EntryPanel->AddElement());
 		TestEqual(TEXT("BP CDO 배열 항목 1개"), EntryPanel->GetElementCount(), 1);
 		TestEqual(TEXT("원본 BP 상태가 BS_Dirty로 마킹됨"), static_cast<uint8>(DataBP->Status), static_cast<uint8>(BS_Dirty));
+	}
+
+	// BP 리컴파일 전 IsDataValid가 통과하도록 CallInEditor 액션으로 기본값을 보정한 뒤 리컴파일한다.
+	TestTrue(TEXT("BP CDO에서 FixDefaultValues 액션 실행 성공"), Context->InvokeActionFunction(FName(TEXT("FixDefaultValues"))));
+
+	// BP 리컴파일 후 CDO가 교체돼도 컨텍스트가 새 CDO를 자동 추적하는지 검증
+	FKismetEditorUtilities::CompileBlueprint(DataBP);
+	UObject* RecompiledCDO = DataBP->GeneratedClass ? DataBP->GeneratedClass->GetDefaultObject(false) : nullptr;
+	TestNotNull(TEXT("리컴파일 후 새 CDO 유효"), RecompiledCDO);
+	TestEqual(TEXT("컨텍스트가 리컴파일된 새 CDO를 추적"), Context->GetTargetObject(), RecompiledCDO);
+
+	TSharedPtr<SFancyMasterDetailPanel> ReboundPanel = Window->GetMasterDetailPanel(0);
+	if (TestTrue(TEXT("리컴파일 후 재바인딩된 Master-Detail 패널 유효"), ReboundPanel.IsValid()))
+	{
+		const int32 CountBefore = ReboundPanel->GetElementCount();
+		TestTrue(TEXT("새 CDO 대상 배열 Add 성공"), ReboundPanel->AddElement());
+		TestEqual(TEXT("새 CDO 배열 항목 1개 증가"), ReboundPanel->GetElementCount(), CountBefore + 1);
 	}
 
 	return true;
@@ -529,6 +515,122 @@ bool FFancyStyleSheetAndThemeTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("전부 무효 시 Fallback 컨테이너 유지"), MissingImported.Containers.Num(), Analyzed.Containers.Num());
 	TestTrue(TEXT("누락 필드 경고 기록"), MissingWarnings.Num() > 0);
 
+	// targetClass 불일치 거부 검증
+	const FString WrongClassJson = TEXT(R"({
+		"schemaVersion": 1,
+		"targetClass": "/Script/FancyDetailsEditor.UFancyTestMapAsset",
+		"theme": "Light"
+	})");
+	TArray<FString> WrongClassWarnings;
+	FFancyLayoutModel WrongClassImported;
+	TestFalse(TEXT("targetClass 불일치 JSON은 거부"), FFancyStyleSheetSerializer::ImportFromJsonString(
+		WrongClassJson,
+		UFancyTestWrapperAsset::StaticClass(),
+		Analyzed,
+		WrongClassImported,
+		WrongClassWarnings));
+	TestTrue(TEXT("targetClass 불일치 경고 기록"), WrongClassWarnings.Num() > 0);
+
+	// 오버레이 병합 검증: 1개 컨테이너만 적은 스타일을 로드해도 자동 분석된 나머지 C++ 컨테이너 3개가 보존돼야 함
+	const FFancyLayoutModel MapAnalyzed = FFancyPropertyAnalyzer::AnalyzeClass(UFancyTestMapAsset::StaticClass());
+	const FString PartialOverlayJson = TEXT(R"({
+		"schemaVersion": 1,
+		"masterDetailContainers": [
+			{ "property": "EntryById", "displayName": "CustomIds" }
+		]
+	})");
+	FFancyLayoutModel OverlayImported;
+	TArray<FString> OverlayWarnings;
+	TestTrue(TEXT("부분 오버레이 Import 성공"), FFancyStyleSheetSerializer::ImportFromJsonString(
+		PartialOverlayJson,
+		UFancyTestMapAsset::StaticClass(),
+		MapAnalyzed,
+		OverlayImported,
+		OverlayWarnings));
+	TestEqual(TEXT("오버레이 병합 후 자동 분석 컨테이너 4개 전부 유지"), OverlayImported.Containers.Num(), 4);
+	if (OverlayImported.Containers.Num() >= 1)
+	{
+		TestEqual(TEXT("오버레이된 첫 컨테이너 표시명 반영"), OverlayImported.Containers[0].DisplayName.ToString(), FString(TEXT("CustomIds")));
+	}
+
+	// categoryTabs 왕복 + 오버레이 diff 검증
+	FFancyLayoutModel RichAnalyzed = FFancyPropertyAnalyzer::AnalyzeClass(UFancyTestRichAsset::StaticClass());
+	if (RichAnalyzed.CategoryTabs.Num() > 0)
+	{
+		RichAnalyzed.CategoryTabs[0].DisplayName = FText::FromString(TEXT("RenamedCustomTab"));
+	}
+	const FString RichJson = FFancyStyleSheetSerializer::ExportToJsonString(RichAnalyzed);
+	// diff 내보내기 검증: 수정하지 않은 자동 분석 탭(Stats/Visual/Audio)은 JSON에 전체 덤프되지 않아야 함
+	TestFalse(TEXT("수정 없는 자동 분석 탭(Stats)은 diff JSON에 포함되지 않음"), RichJson.Contains(TEXT("\"Stats\"")));
+
+	FFancyLayoutModel RichFallback = FFancyPropertyAnalyzer::AnalyzeClass(UFancyTestRichAsset::StaticClass());
+	// 저장 이후 C++에서 기존 CustomTab에 새 프로퍼티가 추가됐다고 시뮬레이션
+	if (RichFallback.CategoryTabs.Num() > 0)
+	{
+		RichFallback.CategoryTabs[0].ExplicitPropertyPaths.Add(TEXT("NewlyAddedCppProp"));
+	}
+	FFancyLayoutModel RichImported;
+	TArray<FString> RichWarnings;
+	TestTrue(TEXT("categoryTabs 포함 StyleSheet 왕복 성공"), FFancyStyleSheetSerializer::ImportFromJsonString(
+		RichJson,
+		UFancyTestRichAsset::StaticClass(),
+		RichFallback,
+		RichImported,
+		RichWarnings));
+	TestEqual(TEXT("categoryTabs 개수 일치"), RichImported.CategoryTabs.Num(), RichAnalyzed.CategoryTabs.Num());
+	if (RichImported.CategoryTabs.Num() > 0)
+	{
+		TestEqual(TEXT("categoryTabs 커스텀 DisplayName 복원"), RichImported.CategoryTabs[0].DisplayName.ToString(), FString(TEXT("RenamedCustomTab")));
+		TestTrue(TEXT("오버레이 병합 시 새 C++ FancyTab 프로퍼티 보존"), RichImported.CategoryTabs[0].ExplicitPropertyPaths.Contains(TEXT("NewlyAddedCppProp")));
+	}
+
+	// 삭제된 C++ 카테고리가 구 스타일 시트에 남아 있어도 유령 탭으로 되살아나지 않아야 함
+	const FString DeletedCatJson = TEXT(R"({
+		"schemaVersion": 1,
+		"categoryTabs": [
+			{ "tabName": "ObsoleteCategory", "displayName": "Obsolete", "categories": ["NonExistentCategory"] }
+		]
+	})");
+	FFancyLayoutModel DeletedCatImported;
+	TArray<FString> DeletedCatWarnings;
+	TestTrue(TEXT("삭제된 카테고리 JSON도 안전 Import"), FFancyStyleSheetSerializer::ImportFromJsonString(
+		DeletedCatJson,
+		UFancyTestRichAsset::StaticClass(),
+		RichFallback,
+		DeletedCatImported,
+		DeletedCatWarnings));
+	TestEqual(TEXT("삭제된 카테고리는 탭으로 부활하지 않음"), DeletedCatImported.CategoryTabs.Num(), RichFallback.CategoryTabs.Num());
+	TestTrue(TEXT("삭제된 카테고리 경고 기록"), DeletedCatWarnings.Num() > 0);
+
+	// disabledContainers Save -> Import 왕복 검증
+	const FString DisabledJson = TEXT(R"({
+		"schemaVersion": 1,
+		"disabledContainers": ["EntryByInt"]
+	})");
+	FFancyLayoutModel DisabledImported;
+	TArray<FString> DisabledWarnings;
+	TestTrue(TEXT("disabledContainers 1차 Import 성공"), FFancyStyleSheetSerializer::ImportFromJsonString(
+		DisabledJson,
+		UFancyTestMapAsset::StaticClass(),
+		MapAnalyzed,
+		DisabledImported,
+		DisabledWarnings));
+	TestEqual(TEXT("disabledContainers 적용 후 컨테이너 3개"), DisabledImported.Containers.Num(), 3);
+	TestTrue(TEXT("DisabledContainerPaths에 EntryByInt 보존"), DisabledImported.DisabledContainerPaths.Contains(TEXT("EntryByInt")));
+
+	const FString ResavedDisabledJson = FFancyStyleSheetSerializer::ExportToJsonString(DisabledImported);
+	TestTrue(TEXT("Save Style 재내보내기 JSON에 disabledContainers 유지"), ResavedDisabledJson.Contains(TEXT("disabledContainers")));
+
+	FFancyLayoutModel ReloadedDisabled;
+	TArray<FString> ReloadedDisabledWarnings;
+	TestTrue(TEXT("disabledContainers 재저장 후 재로드 성공"), FFancyStyleSheetSerializer::ImportFromJsonString(
+		ResavedDisabledJson,
+		UFancyTestMapAsset::StaticClass(),
+		MapAnalyzed,
+		ReloadedDisabled,
+		ReloadedDisabledWarnings));
+	TestEqual(TEXT("재저장 후 재로드해도 숨긴 컨테이너가 다시 나타나지 않음(3개 유지)"), ReloadedDisabled.Containers.Num(), 3);
+
 	return true;
 }
 
@@ -650,6 +752,215 @@ bool FFancyInstancedObjectAndHierarchyTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Steps Add 성공"), StepsPanel->AddElement());
 		TestEqual(TEXT("Steps Add 후 3개"), StepsPanel->GetElementCount(), 3);
 	}
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FFancyConstrainedContainersSafetyTest,
+	"FancyDetails.Safety.ReadOnlyAndEditFixedSizeContainers",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FFancyConstrainedContainersSafetyTest::RunTest(const FString& Parameters)
+{
+	UFancyTestConstrainedAsset* Asset = NewObject<UFancyTestConstrainedAsset>(
+		GetTransientPackage(),
+		NAME_None,
+		RF_Transient | RF_Transactional);
+
+	FFancyTestEntry First;
+	First.DisplayName = TEXT("First");
+	First.Power = 10;
+
+	FFancyTestEntry Second;
+	Second.DisplayName = TEXT("Second");
+	Second.Power = 20;
+
+	Asset->ReadOnlyMap.Add(FName(TEXT("RO_A")), First);
+	Asset->ReadOnlyArray.Add(First);
+	Asset->ReadOnlyArray.Add(Second);
+	Asset->FixedSizeArray.Add(First);
+	Asset->FixedSizeArray.Add(Second);
+	Asset->FixedSizeMap.Add(FName(TEXT("FS_A")), First);
+
+	TSharedRef<SFancyDetailsWindow> Window = SNew(SFancyDetailsWindow)
+		.TargetObject(Asset);
+
+	TestEqual(TEXT("제약 컨테이너 4개 승격 확인"), Window->GetMasterDetailPanelCount(), 4);
+
+	// 1) VisibleAnywhere (CPF_EditConst) Map: Add/Dup/Del 전부 차단 + 원본 불변 + 알림 0회
+	TSharedPtr<SFancyMasterDetailPanel> ReadOnlyMapPanel = Window->GetMasterDetailPanel(0);
+	if (TestTrue(TEXT("ReadOnlyMap 패널 유효"), ReadOnlyMapPanel.IsValid()))
+	{
+		TestFalse(TEXT("ReadOnlyMap Add 차단"), ReadOnlyMapPanel->AddElement());
+		TestFalse(TEXT("ReadOnlyMap Dup 차단"), ReadOnlyMapPanel->DuplicateSelectedElement());
+		TestFalse(TEXT("ReadOnlyMap Del 차단"), ReadOnlyMapPanel->DeleteSelectedElement());
+		TestEqual(TEXT("ReadOnlyMap 원본 1개 불변"), Asset->ReadOnlyMap.Num(), 1);
+	}
+
+	// 2) VisibleAnywhere (CPF_EditConst) Array: Add/Dup/Del/Move 전부 차단
+	TSharedPtr<SFancyMasterDetailPanel> ReadOnlyArrayPanel = Window->GetMasterDetailPanel(1);
+	if (TestTrue(TEXT("ReadOnlyArray 패널 유효"), ReadOnlyArrayPanel.IsValid()))
+	{
+		TestFalse(TEXT("ReadOnlyArray Add 차단"), ReadOnlyArrayPanel->AddElement());
+		TestFalse(TEXT("ReadOnlyArray Dup 차단"), ReadOnlyArrayPanel->DuplicateSelectedElement());
+		TestFalse(TEXT("ReadOnlyArray Del 차단"), ReadOnlyArrayPanel->DeleteSelectedElement());
+		TestFalse(TEXT("ReadOnlyArray Move 차단"), ReadOnlyArrayPanel->MoveSelectedElement(1));
+		TestEqual(TEXT("ReadOnlyArray 원본 2개 불변"), Asset->ReadOnlyArray.Num(), 2);
+		TestEqual(TEXT("ReadOnlyArray 순서 불변"), Asset->ReadOnlyArray[0].DisplayName, FString(TEXT("First")));
+	}
+
+	// 3) EditFixedSize Array: Add/Dup/Del 차단 + 원본 불변
+	TSharedPtr<SFancyMasterDetailPanel> FixedArrayPanel = Window->GetMasterDetailPanel(2);
+	if (TestTrue(TEXT("FixedSizeArray 패널 유효"), FixedArrayPanel.IsValid()))
+	{
+		TestFalse(TEXT("FixedSizeArray Add 차단"), FixedArrayPanel->AddElement());
+		TestFalse(TEXT("FixedSizeArray Dup 차단"), FixedArrayPanel->DuplicateSelectedElement());
+		TestFalse(TEXT("FixedSizeArray Del 차단"), FixedArrayPanel->DeleteSelectedElement());
+		TestEqual(TEXT("FixedSizeArray 원본 2개 불변"), Asset->FixedSizeArray.Num(), 2);
+	}
+
+	// 4) EditFixedSize Map: Add/Dup/Del 차단 + 원본 불변
+	TSharedPtr<SFancyMasterDetailPanel> FixedMapPanel = Window->GetMasterDetailPanel(3);
+	if (TestTrue(TEXT("FixedSizeMap 패널 유효"), FixedMapPanel.IsValid()))
+	{
+		TestFalse(TEXT("FixedSizeMap Add 차단"), FixedMapPanel->AddElement());
+		TestFalse(TEXT("FixedSizeMap Dup 차단"), FixedMapPanel->DuplicateSelectedElement());
+		TestFalse(TEXT("FixedSizeMap Del 차단"), FixedMapPanel->DeleteSelectedElement());
+		TestEqual(TEXT("FixedSizeMap 원본 1개 불변"), Asset->FixedSizeMap.Num(), 1);
+	}
+
+	TestEqual(TEXT("차단된 조작 전체에서 PostEditChangeChainProperty 0회"), Asset->PostEditChangeChainCallCount, 0);
+
+	// EditFixedSize 편집 가능 배열의 Move는 허용되는지 확인
+	if (FixedArrayPanel.IsValid())
+	{
+		TestTrue(TEXT("FixedSizeArray 편집 가능 Move 허용"), FixedArrayPanel->MoveSelectedElement(1));
+		TestEqual(TEXT("FixedSizeArray Move 후 0번이 Second"), Asset->FixedSizeArray[0].DisplayName, FString(TEXT("Second")));
+	}
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FFancySelectionAndRegistrySafetyTest,
+	"FancyDetails.Core.SelectionContentChangeAndPanelRegistrySafety",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FFancySelectionAndRegistrySafetyTest::RunTest(const FString& Parameters)
+{
+	UFancyTestWrapperAsset* Asset = FancyDetailsTestsPrivate::CreateWrapperTestAsset();
+	TestNotNull(TEXT("선택 회귀 테스트 에셋 생성"), Asset);
+	if (Asset == nullptr)
+	{
+		return false;
+	}
+
+	TSharedRef<SFancyDetailsWindow> Window = SNew(SFancyDetailsWindow)
+		.TargetObject(Asset);
+
+	TSharedRef<FFancyDetailsContext> Context = Window->GetContext();
+	TestEqual(TEXT("초기 선택 컨테이너 설정됨"), Context->GetSelectedContainerPath(), FName(TEXT("Wrapper.Inner.Entries")));
+	TestEqual(TEXT("초기 선택 인덱스 0"), Context->GetSelectedElementIndex(), 0);
+
+	int32 SelectionEventCount = 0;
+	FName LastContainerPath = NAME_None;
+	int32 LastIndex = INDEX_NONE;
+	const FDelegateHandle SelectionHandle = Context->OnSelectionChangedEvent.AddLambda(
+		[&SelectionEventCount, &LastContainerPath, &LastIndex](FName Path, int32 Idx)
+		{
+			++SelectionEventCount;
+			LastContainerPath = Path;
+			LastIndex = Idx;
+		});
+
+	TSharedPtr<SFancyMasterDetailPanel> Panel = Window->GetMasterDetailPanel(0);
+	if (TestTrue(TEXT("패널 유효"), Panel.IsValid()))
+	{
+		// [Alpha, Beta]에서 0번 Alpha 삭제 → 인덱스는 여전히 0이지만 내용이 Beta로 바뀜 → 이벤트 발행 필수
+		TestTrue(TEXT("0번 Alpha 삭제 성공"), Panel->DeleteSelectedElement());
+		TestTrue(TEXT("삭제 후 선택/내용 변경 이벤트 발행"), SelectionEventCount > 0);
+		TestEqual(TEXT("삭제 후 선택 인덱스 0 유지"), LastIndex, 0);
+		TestTrue(TEXT("삭제 후 0번 라벨이 Beta"), Panel->GetDisplayLabelForIndex(0).Contains(TEXT("Beta")));
+
+		// Undo → 0번이 다시 Alpha로 복원 → 이벤트 재발행 필수
+		if (GEditor != nullptr && GEditor->Trans != nullptr)
+		{
+			const int32 CountBeforeUndo = SelectionEventCount;
+			GEditor->UndoTransaction();
+			TestTrue(TEXT("Undo 후 선택/내용 변경 이벤트 재발행"), SelectionEventCount > CountBeforeUndo);
+			TestEqual(TEXT("Undo 후 0번 인덱스 유지"), LastIndex, 0);
+			TestTrue(TEXT("Undo 후 0번 라벨이 Alpha 복원"), Panel->GetDisplayLabelForIndex(0).Contains(TEXT("Alpha")));
+		}
+	}
+
+	Context->OnSelectionChangedEvent.Remove(SelectionHandle);
+
+	// 다중 컨테이너(UFancyTestMapAsset, 4개 컨테이너)에서 비활성 탭이 Add/Undo/All탭 편집 시 선택 상태를 덮어쓰지 않는지 회귀 검증
+	UFancyTestMapAsset* MultiAsset = NewObject<UFancyTestMapAsset>(
+		GetTransientPackage(),
+		NAME_None,
+		RF_Transient | RF_Transactional);
+	FFancyTestEntry InitEntry;
+	InitEntry.DisplayName = TEXT("Init");
+	MultiAsset->EntryById.Add(FName(TEXT("Key0")), InitEntry);
+	MultiAsset->ForcedNameList.Add(FName(TEXT("Name0")));
+
+	TSharedRef<SFancyDetailsWindow> MultiWindow = SNew(SFancyDetailsWindow)
+		.TargetObject(MultiAsset);
+	TSharedRef<FFancyDetailsContext> MultiCtx = MultiWindow->GetContext();
+
+	// 기본 활성 탭은 첫 컨테이너(EntryById)여야 하며, 뒤 컨테이너들(ForcedNameList/EntryByInt/EntryByEnum)이 덮어쓰지 않아야 함
+	TestEqual(TEXT("다중 컨테이너 초기 선택은 활성 탭 EntryById"), MultiCtx->GetSelectedContainerPath(), FName(TEXT("EntryById")));
+
+	if (TSharedPtr<SFancyMasterDetailPanel> FirstMapPanel = MultiWindow->GetMasterDetailPanel(0))
+	{
+		TestTrue(TEXT("활성 탭 Add 성공"), FirstMapPanel->AddElement());
+		TestEqual(TEXT("Add 후에도 선택 컨테이너는 EntryById 유지"), MultiCtx->GetSelectedContainerPath(), FName(TEXT("EntryById")));
+
+		if (GEditor != nullptr && GEditor->Trans != nullptr)
+		{
+			GEditor->UndoTransaction();
+			TestEqual(TEXT("Undo 후에도 비활성 탭이 덮어쓰지 않고 EntryById 유지"), MultiCtx->GetSelectedContainerPath(), FName(TEXT("EntryById")));
+		}
+	}
+
+	// All 탭(0번)으로 전환한 뒤 외부/컨텍스트 편집이 발생해도 비활성 Master-Detail 탭이 선택을 덮어쓰지 않아야 함
+	MultiWindow->SetActiveTabIndex(0);
+	TestEqual(TEXT("All 탭 전환 시 선택 컨테이너는 NAME_None"), MultiCtx->GetSelectedContainerPath(), NAME_None);
+	MultiCtx->NotifyTargetEdited();
+	TestEqual(TEXT("All 탭 편집 후에도 비활성 탭이 선택을 덮어쓰지 않음"), MultiCtx->GetSelectedContainerPath(), NAME_None);
+
+	// PanelRegistry에 임의의 SBox를 등록해도 SFancyDetailsWindow가 안전하게(크래시/잘못된 캐스트 없이) 처리하는지 확인
+	FFancyPanelRegistry& Registry = FFancyPanelRegistry::Get();
+	const FName MasterTypeName(TEXT("MasterDetail"));
+	Registry.RegisterPanelFactory(MasterTypeName, FOnCreateFancyPanel::CreateLambda([](const FFancyPanelBuildArgs&) -> TSharedPtr<SWidget>
+	{
+		return SNew(SBox);
+	}));
+
+	TSharedRef<SFancyDetailsWindow> CustomWidgetWindow = SNew(SFancyDetailsWindow)
+		.TargetObject(Asset);
+	TestEqual(TEXT("커스텀 MasterDetail 위젯도 슬롯 1개 생성"), CustomWidgetWindow->GetMasterDetailPanelCount(), 1);
+	TestFalse(TEXT("커스텀 위젯일 때 GetMasterDetailPanel은 안전하게 nullptr 반환"), CustomWidgetWindow->GetMasterDetailPanel(0).IsValid());
+
+	// 기본 팩토리 복원
+	Registry.RegisterPanelFactory(MasterTypeName, FOnCreateFancyPanel::CreateLambda([](const FFancyPanelBuildArgs& Args) -> TSharedPtr<SWidget>
+	{
+		if (Args.Context.IsValid() == false)
+		{
+			return nullptr;
+		}
+		const FFancyLayoutModel& Model = Args.Context->GetLayoutModel();
+		if (Model.Containers.IsValidIndex(Args.ItemIndex) == false)
+		{
+			return nullptr;
+		}
+		return SNew(SFancyMasterDetailPanel)
+			.TargetObject(Args.Context->GetTargetObject())
+			.ContainerSpec(Model.Containers[Args.ItemIndex])
+			.Context(Args.Context);
+	}));
 
 	return true;
 }

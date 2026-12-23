@@ -256,3 +256,36 @@ public:
 	UPROPERTY(EditAnywhere, Instanced, Category = "Skill|Presentation")
 	TObjectPtr<UFancyTestPresentationObject> Presentation = nullptr;
 };
+
+/**
+ * 읽기 전용(VisibleAnywhere / CPF_EditConst) 및 크기 고정(EditFixedSize) 컨테이너 보호 회귀 테스트용 DA.
+ */
+UCLASS(Transient, HideDropdown)
+class UFancyTestConstrainedAsset : public UDataAsset
+{
+	GENERATED_BODY()
+
+	// ========================================= FUNCTIONS ========================================
+public:
+	virtual void PostEditChangeChainProperty(FPropertyChangedChainEvent& PropertyChangedEvent) override
+	{
+		Super::PostEditChangeChainProperty(PropertyChangedEvent);
+		++PostEditChangeChainCallCount;
+	}
+
+	// ======================================== PROPERTIES ========================================
+public:
+	UPROPERTY(VisibleAnywhere, Category = "ReadOnly")
+	TMap<FName, FFancyTestEntry> ReadOnlyMap;
+
+	UPROPERTY(VisibleAnywhere, Category = "ReadOnly")
+	TArray<FFancyTestEntry> ReadOnlyArray;
+
+	UPROPERTY(EditAnywhere, EditFixedSize, Category = "Fixed")
+	TArray<FFancyTestEntry> FixedSizeArray;
+
+	UPROPERTY(EditAnywhere, EditFixedSize, Category = "Fixed")
+	TMap<FName, FFancyTestEntry> FixedSizeMap;
+
+	int32 PostEditChangeChainCallCount = 0;
+};

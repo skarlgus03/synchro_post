@@ -42,7 +42,7 @@ private:
 
 	// ======================================== PROPERTIES ========================================
 private:
-	TWeakObjectPtr<UObject> TargetObject;
+	TWeakObjectPtr<UObject> StandaloneTargetObject;
 	FFancyCategoryTabSpec TabSpec;
 	TSharedPtr<FFancyDetailsContext> Context;
 	TSharedPtr<IDetailsView> DetailsView;
@@ -52,4 +52,5 @@ private:
 	TSet<FString> ExcludedPropertyPathSet;
 
 	FDelegateHandle ThemeChangedHandle;
+	FLinearColor LastAppliedTint = FLinearColor::Transparent;
 };

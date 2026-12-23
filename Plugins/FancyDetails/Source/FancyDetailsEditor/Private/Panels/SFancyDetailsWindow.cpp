@@ -3,8 +3,10 @@
 #include "Core/FancyPanelRegistry.h"
 #include "Core/FancyTheme.h"
 #include "DetailsViewStyleKey.h"
+#include "Editor.h"
 #include "FancyDetailsCoreModule.h"
-#include "Framework/MultiBox/MultiBoxBuilder.h"
+#include "FancyDetailsEditorModule.h"
+#include "FancyDetailsToolMenuContext.h"
 #include "IDetailsView.h"
 #include "Modules/ModuleManager.h"
 #include "Panels/SFancyAssetBrowserPanel.h"
@@ -13,12 +15,15 @@
 #include "PropertyEditorModule.h"
 #include "Serialization/FancyStyleSheetSerializer.h"
 #include "Styling/AppStyle.h"
+#include "ToolMenus.h"
+#include "UObject/Package.h"
+#include "UObject/UObjectGlobals.h"
 #include "Widgets/Input/SButton.h"
-#include "Widgets/Input/SComboButton.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/SNullWidget.h"
 #include "Widgets/Text/STextBlock.h"
 
 #define LOCTEXT_NAMESPACE "SFancyDetailsWindow"
@@ -26,11 +31,23 @@
 namespace SFancyDetailsWindowPrivate
 {
 	constexpr float ValidationDebounceSeconds = 0.4f;
+	const FName MasterDetailWidgetTypeName(TEXT("SFancyMasterDetailPanel"));
 }
 
 SFancyDetailsWindow::~SFancyDetailsWindow()
 {
 	CancelValidationDebounce();
+
+	if (GEditor != nullptr)
+	{
+		GEditor->UnregisterForUndo(this);
+	}
+
+	if (ExternalPropertyChangedHandle.IsValid())
+	{
+		FCoreUObjectDelegates::OnObjectPropertyChanged.Remove(ExternalPropertyChangedHandle);
+		ExternalPropertyChangedHandle.Reset();
+	}
 
 	if (Context.IsValid())
 	{
@@ -44,6 +61,16 @@ SFancyDetailsWindow::~SFancyDetailsWindow()
 			Context->OnValidationUpdatedEvent.Remove(ValidationUpdatedHandle);
 			ValidationUpdatedHandle.Reset();
 		}
+		if (ThemeChangedHandle.IsValid())
+		{
+			Context->OnThemeChangedEvent.Remove(ThemeChangedHandle);
+			ThemeChangedHandle.Reset();
+		}
+		if (DataEditedHandle.IsValid())
+		{
+			Context->OnDataEditedEvent.Remove(DataEditedHandle);
+			DataEditedHandle.Reset();
+		}
 	}
 }
 
@@ -56,6 +83,17 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 
 	LayoutChangedHandle = Context->OnLayoutChangedEvent.AddSP(this, &SFancyDetailsWindow::HandleLayoutChanged);
 	ValidationUpdatedHandle = Context->OnValidationUpdatedEvent.AddSP(this, &SFancyDetailsWindow::HandleValidationUpdated);
+	ThemeChangedHandle = Context->OnThemeChangedEvent.AddSP(this, &SFancyDetailsWindow::HandleThemeChanged);
+	DataEditedHandle = Context->OnDataEditedEvent.AddSP(this, &SFancyDetailsWindow::HandleDataEdited);
+
+	if (GEditor != nullptr)
+	{
+		GEditor->RegisterForUndo(this);
+	}
+
+	ExternalPropertyChangedHandle = FCoreUObjectDelegates::OnObjectPropertyChanged.AddSP(
+		this,
+		&SFancyDetailsWindow::HandleExternalObjectPropertyChanged);
 
 	SAssignNew(AssetBrowserPanel, SFancyAssetBrowserPanel)
 		.Context(Context);
@@ -73,65 +111,7 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 			.AutoHeight()
 			.Padding(6.0f, 4.0f)
 			[
-				SNew(SHorizontalBox)
-
-				+ SHorizontalBox::Slot()
-				.AutoWidth()
-				.Padding(0.0f, 0.0f, 4.0f, 0.0f)
-				[
-					SNew(SButton)
-					.Visibility(this, &SFancyDetailsWindow::GetBrowserToggleVisibility)
-					.Text(LOCTEXT("BrowserToggleBtn", "Assets"))
-					.ToolTipText(LOCTEXT("BrowserToggleTip", "Toggle same-class asset browser drawer."))
-					.OnClicked(this, &SFancyDetailsWindow::HandleToggleBrowserClicked)
-				]
-
-				+ SHorizontalBox::Slot()
-				.AutoWidth()
-				.Padding(0.0f, 0.0f, 4.0f, 0.0f)
-				[
-					SNew(SComboButton)
-					.OnGetMenuContent(this, &SFancyDetailsWindow::BuildThemeMenuContent)
-					.ButtonContent()
-					[
-						SNew(STextBlock)
-						.Text(this, &SFancyDetailsWindow::GetCurrentThemeLabel)
-					]
-				]
-
-				+ SHorizontalBox::Slot()
-				.AutoWidth()
-				.Padding(0.0f, 0.0f, 8.0f, 0.0f)
-				[
-					SNew(SButton)
-					.Text(this, &SFancyDetailsWindow::GetDensityToggleLabel)
-					.ToolTipText(LOCTEXT("DensityToggleTip", "Switch DetailsView density between Classic and Card."))
-					.OnClicked(this, &SFancyDetailsWindow::HandleToggleDensityClicked)
-				]
-
-				+ SHorizontalBox::Slot()
-				.FillWidth(1.0f)
-				[
-					SAssignNew(ActionFunctionBox, SHorizontalBox)
-				]
-
-				+ SHorizontalBox::Slot()
-				.AutoWidth()
-				.Padding(4.0f, 0.0f, 4.0f, 0.0f)
-				[
-					SNew(SButton)
-					.Text(LOCTEXT("RevalidateBtn", "Revalidate"))
-					.OnClicked(this, &SFancyDetailsWindow::HandleRevalidateClicked)
-				]
-
-				+ SHorizontalBox::Slot()
-				.AutoWidth()
-				[
-					SNew(SButton)
-					.Text(LOCTEXT("SaveStyleBtn", "Save Style"))
-					.ToolTipText(LOCTEXT("SaveStyleTip", "Export current layout and theme to Saved/Config/FancyDetails/."))
-					.OnClicked(this, &SFancyDetailsWindow::HandleSaveStyleClicked)
-				]
+				SAssignNew(ToolbarHost, SBox)
 			]
 
 			+ SVerticalBox::Slot()
@@ -180,9 +160,19 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 		]
 	];
 
-	RebuildActionBar();
+	RebuildToolbar();
 	RebuildValidationBanner();
 	RebuildWorkspace();
+}
+
+void SFancyDetailsWindow::PostUndo(bool bSuccess)
+{
+	ScheduleDebouncedValidation();
+}
+
+void SFancyDetailsWindow::PostRedo(bool bSuccess)
+{
+	ScheduleDebouncedValidation();
 }
 
 void SFancyDetailsWindow::SetActiveTabIndex(int32 NewTabIndex)
@@ -200,13 +190,43 @@ void SFancyDetailsWindow::SetActiveTabIndex(int32 NewTabIndex)
 
 	ActiveTabIndex = FMath::Clamp(NewTabIndex, 0, TotalTabs - 1);
 	ContentSwitcher->SetActiveWidgetIndex(ActiveTabIndex);
+
+	// 활성 탭인 Master-Detail 패널 1개만 활성화하고 나머지는 비활성화해
+	// 안 보이는 탭이 Add/Undo/외부 편집 시 Context의 선택 상태를 덮어쓰지 못하게 한다.
+	const int32 FirstContainerTabIdx = 1 + CategoryPanels.Num();
+	const int32 ActiveContainerIndex = ActiveTabIndex - FirstContainerTabIdx;
+	bool bActivatedMasterDetail = false;
+
+	for (int32 Idx = 0; Idx < MasterDetailPanels.Num(); ++Idx)
+	{
+		if (TSharedPtr<SFancyMasterDetailPanel> MasterPanel = GetMasterDetailPanel(Idx))
+		{
+			const bool bIsThisActive = (Idx == ActiveContainerIndex);
+			MasterPanel->SetTabActive(bIsThisActive);
+			if (bIsThisActive)
+			{
+				bActivatedMasterDetail = true;
+			}
+		}
+	}
+
+	if (bActivatedMasterDetail == false && Context.IsValid())
+	{
+		Context->NotifyContainerSelection(NAME_None, INDEX_NONE);
+	}
 }
 
 TSharedPtr<SFancyMasterDetailPanel> SFancyDetailsWindow::GetMasterDetailPanel(int32 ContainerIndex) const
 {
-	if (MasterDetailPanels.IsValidIndex(ContainerIndex))
+	if (MasterDetailPanels.IsValidIndex(ContainerIndex) == false)
 	{
-		return MasterDetailPanels[ContainerIndex];
+		return nullptr;
+	}
+
+	const TSharedPtr<SWidget>& Widget = MasterDetailPanels[ContainerIndex];
+	if (Widget.IsValid() && Widget->GetType() == SFancyDetailsWindowPrivate::MasterDetailWidgetTypeName)
+	{
+		return StaticCastSharedPtr<SFancyMasterDetailPanel>(Widget);
 	}
 	return nullptr;
 }
@@ -328,21 +348,20 @@ void SFancyDetailsWindow::RebuildWorkspace()
 		BuildArgs.PanelType = FName(TEXT("CategoryDetails"));
 		BuildArgs.ItemIndex = CatIdx;
 
+		// 외부 팩토리가 임의의 SWidget을 반환해도 안전하도록 구체 타입 다운캐스트를 수행하지 않는다.
 		TSharedPtr<SWidget> BuiltWidget = FFancyPanelRegistry::Get().CreatePanel(BuildArgs);
-		TSharedPtr<SFancyCategoryDetailsPanel> CatPanel = StaticCastSharedPtr<SFancyCategoryDetailsPanel>(BuiltWidget);
-		if (CatPanel.IsValid() == false)
+		if (BuiltWidget.IsValid() == false)
 		{
-			CatPanel = SNew(SFancyCategoryDetailsPanel)
+			BuiltWidget = SNew(SFancyCategoryDetailsPanel)
 				.TargetObject(Target)
 				.TabSpec(TabSpec)
 				.Context(Context);
 		}
-		CatPanel->OnDataEditedEvent.BindSP(this, &SFancyDetailsWindow::HandleDataEdited);
 
-		CategoryPanels.Add(CatPanel);
+		CategoryPanels.Add(BuiltWidget);
 		ContentSwitcher->AddSlot()
 			[
-				CatPanel.ToSharedRef()
+				BuiltWidget.ToSharedRef()
 			];
 	}
 
@@ -371,61 +390,89 @@ void SFancyDetailsWindow::RebuildWorkspace()
 		BuildArgs.ItemIndex = ContainerIdx;
 
 		TSharedPtr<SWidget> BuiltWidget = FFancyPanelRegistry::Get().CreatePanel(BuildArgs);
-		TSharedPtr<SFancyMasterDetailPanel> MasterPanel = StaticCastSharedPtr<SFancyMasterDetailPanel>(BuiltWidget);
-		if (MasterPanel.IsValid() == false)
+		if (BuiltWidget.IsValid() == false)
 		{
-			MasterPanel = SNew(SFancyMasterDetailPanel)
+			BuiltWidget = SNew(SFancyMasterDetailPanel)
 				.TargetObject(Target)
 				.ContainerSpec(Spec)
 				.Context(Context);
 		}
-		MasterPanel->OnDataEditedEvent.BindSP(this, &SFancyDetailsWindow::HandleDataEdited);
 
-		MasterDetailPanels.Add(MasterPanel);
+		MasterDetailPanels.Add(BuiltWidget);
 		ContentSwitcher->AddSlot()
 			[
-				MasterPanel.ToSharedRef()
+				BuiltWidget.ToSharedRef()
 			];
 	}
 
+	int32 InitialTabIndex = 0;
 	if (MasterDetailPanels.Num() > 0)
 	{
-		ActiveTabIndex = FirstContainerTabIdx;
+		InitialTabIndex = FirstContainerTabIdx;
 	}
 	else if (CategoryPanels.Num() > 0)
 	{
-		ActiveTabIndex = 1;
-	}
-	else
-	{
-		ActiveTabIndex = 0;
+		InitialTabIndex = 1;
 	}
 
-	ContentSwitcher->SetActiveWidgetIndex(ActiveTabIndex);
+	SetActiveTabIndex(InitialTabIndex);
 }
 
-void SFancyDetailsWindow::RebuildActionBar()
+void SFancyDetailsWindow::RebuildToolbar()
 {
-	if (ActionFunctionBox.IsValid() == false || Context.IsValid() == false)
+	if (ToolbarHost.IsValid() == false || Context.IsValid() == false)
 	{
 		return;
 	}
 
-	ActionFunctionBox->ClearChildren();
-
-	const FFancyLayoutModel& Model = Context->GetLayoutModel();
-	for (const FFancyActionFunctionSpec& ActionSpec : Model.ActionFunctions)
+	if (FFancyDetailsEditorModule::IsAvailable())
 	{
-		ActionFunctionBox->AddSlot()
-			.AutoWidth()
-			.Padding(0.0f, 0.0f, 4.0f, 0.0f)
-			[
-				SNew(SButton)
-				.Text(ActionSpec.DisplayName)
-				.ToolTipText(ActionSpec.ToolTip)
-				.OnClicked(this, &SFancyDetailsWindow::HandleActionFunctionClicked, ActionSpec.FunctionName)
-			];
+		FFancyDetailsEditorModule::Get().EnsureToolbarMenuRegistered();
 	}
+
+	UToolMenus* ToolMenus = UToolMenus::TryGet();
+	if (ToolMenus == nullptr || ToolMenus->IsMenuRegistered(FFancyDetailsEditorModule::ToolbarMenuName) == false)
+	{
+		ToolbarHost->SetContent(SNullWidget::NullWidget);
+		return;
+	}
+
+	UFancyDetailsToolMenuContext* MenuCtxObj = NewObject<UFancyDetailsToolMenuContext>(GetTransientPackage());
+	MenuCtxObj->ContextWeak = Context;
+
+	TWeakPtr<SFancyDetailsWindow> SelfWeak = StaticCastSharedRef<SFancyDetailsWindow>(AsShared());
+	MenuCtxObj->OnToggleBrowser = [SelfWeak]()
+	{
+		if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+		{
+			Self->HandleToggleBrowser();
+		}
+	};
+	MenuCtxObj->IsBrowserToggleVisible = [SelfWeak]() -> bool
+	{
+		if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+		{
+			return Self->Context.IsValid() && Self->Context->IsTargetAsset();
+		}
+		return false;
+	};
+	MenuCtxObj->OnRevalidateRequested = [SelfWeak]()
+	{
+		if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+		{
+			Self->HandleRevalidate();
+		}
+	};
+	MenuCtxObj->OnSaveStyleRequested = [SelfWeak]()
+	{
+		if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+		{
+			Self->HandleSaveStyle();
+		}
+	};
+
+	FToolMenuContext MenuContext(MenuCtxObj);
+	ToolbarHost->SetContent(ToolMenus->GenerateWidget(FFancyDetailsEditorModule::ToolbarMenuName, MenuContext));
 }
 
 void SFancyDetailsWindow::RebuildValidationBanner()
@@ -509,74 +556,21 @@ void SFancyDetailsWindow::CancelValidationDebounce()
 	}
 }
 
-TSharedRef<SWidget> SFancyDetailsWindow::BuildThemeMenuContent()
-{
-	FMenuBuilder MenuBuilder(/*bInShouldCloseWindowAfterMenuSelection*/ true, nullptr);
-
-	for (const FFancyThemeData& Theme : FFancyThemeData::GetBuiltinThemes())
-	{
-		const FName ThemeName = Theme.ThemeName;
-		MenuBuilder.AddMenuEntry(
-			Theme.DisplayName,
-			FText::Format(LOCTEXT("ThemeMenuItemTip", "Apply color theme '{0}'."), Theme.DisplayName),
-			FSlateIcon(),
-			FUIAction(FExecuteAction::CreateLambda([this, ThemeName]()
-			{
-				if (Context.IsValid())
-				{
-					Context->SetThemeByName(ThemeName);
-					RebuildValidationBanner();
-				}
-			})));
-	}
-
-	return MenuBuilder.MakeWidget();
-}
-
-FText SFancyDetailsWindow::GetCurrentThemeLabel() const
-{
-	if (Context.IsValid())
-	{
-		return FText::Format(LOCTEXT("ThemeBtnFmt", "Theme: {0}"), Context->GetTheme().DisplayName);
-	}
-	return LOCTEXT("ThemeBtnFallback", "Theme");
-}
-
-FText SFancyDetailsWindow::GetDensityToggleLabel() const
-{
-	if (Context.IsValid() && Context->GetUseCardStyle())
-	{
-		return LOCTEXT("CardDensityLabel", "Style: Card");
-	}
-	return LOCTEXT("ClassicDensityLabel", "Style: Classic");
-}
-
-FReply SFancyDetailsWindow::HandleToggleBrowserClicked()
+void SFancyDetailsWindow::HandleToggleBrowser()
 {
 	bBrowserExpanded = (bBrowserExpanded == false);
-	return FReply::Handled();
 }
 
-FReply SFancyDetailsWindow::HandleToggleDensityClicked()
-{
-	if (Context.IsValid())
-	{
-		Context->SetUseCardStyle(Context->GetUseCardStyle() == false);
-	}
-	return FReply::Handled();
-}
-
-FReply SFancyDetailsWindow::HandleRevalidateClicked()
+void SFancyDetailsWindow::HandleRevalidate()
 {
 	CancelValidationDebounce();
 	if (Context.IsValid())
 	{
 		Context->RunValidationNow();
 	}
-	return FReply::Handled();
 }
 
-FReply SFancyDetailsWindow::HandleSaveStyleClicked()
+void SFancyDetailsWindow::HandleSaveStyle()
 {
 	if (Context.IsValid())
 	{
@@ -586,16 +580,6 @@ FReply SFancyDetailsWindow::HandleSaveStyleClicked()
 			UE_LOG(LogFancyDetails, Log, TEXT("[FancyDetails] 스타일 시트 저장 완료 | Path=%s"), *SavedPath);
 		}
 	}
-	return FReply::Handled();
-}
-
-FReply SFancyDetailsWindow::HandleActionFunctionClicked(FName FunctionName)
-{
-	if (Context.IsValid())
-	{
-		Context->InvokeActionFunction(FunctionName);
-	}
-	return FReply::Handled();
 }
 
 FReply SFancyDetailsWindow::HandleTabButtonClicked(int32 TabIndex)
@@ -622,11 +606,6 @@ FSlateColor SFancyDetailsWindow::GetTabButtonColor(int32 TabIndex) const
 	return FSlateColor::UseStyle();
 }
 
-EVisibility SFancyDetailsWindow::GetBrowserToggleVisibility() const
-{
-	return (Context.IsValid() && Context->IsTargetAsset()) ? EVisibility::Visible : EVisibility::Collapsed;
-}
-
 EVisibility SFancyDetailsWindow::GetBrowserDrawerVisibility() const
 {
 	return IsBrowserVisible() ? EVisibility::Visible : EVisibility::Collapsed;
@@ -646,7 +625,7 @@ EVisibility SFancyDetailsWindow::GetValidationBannerVisibility() const
 
 void SFancyDetailsWindow::HandleLayoutChanged()
 {
-	RebuildActionBar();
+	RebuildToolbar();
 	RebuildValidationBanner();
 	RebuildWorkspace();
 }
@@ -656,18 +635,45 @@ void SFancyDetailsWindow::HandleValidationUpdated(const FFancyValidationSummary&
 	RebuildValidationBanner();
 }
 
+void SFancyDetailsWindow::HandleThemeChanged(const FFancyThemeData& NewTheme)
+{
+	RebuildValidationBanner();
+}
+
 void SFancyDetailsWindow::HandleDataEdited()
+{
+	ScheduleDebouncedValidation();
+}
+
+void SFancyDetailsWindow::HandleExternalObjectPropertyChanged(UObject* InObject, FPropertyChangedEvent& InPropertyChangedEvent)
+{
+	if (InObject == nullptr || Context.IsValid() == false)
+	{
+		return;
+	}
+
+	UObject* Target = Context->GetTargetObject();
+	if (IsValid(Target) == false)
+	{
+		return;
+	}
+
+	if (InObject == Target || InObject->IsIn(Target))
+	{
+		ScheduleDebouncedValidation();
+	}
+}
+
+void SFancyDetailsWindow::HandleAllDetailsFinishedChangingProperties(const FPropertyChangedEvent& PropertyChangedEvent)
 {
 	if (Context.IsValid())
 	{
 		Context->NotifyTargetEdited();
 	}
-	ScheduleDebouncedValidation();
-}
-
-void SFancyDetailsWindow::HandleAllDetailsFinishedChangingProperties(const FPropertyChangedEvent& PropertyChangedEvent)
-{
-	HandleDataEdited();
+	else
+	{
+		ScheduleDebouncedValidation();
+	}
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -4,23 +4,24 @@
 #include "CoreMinimal.h"
 #include "Core/FancyDetailsContext.h"
 #include "Core/FancyLayoutModel.h"
+#include "EditorUndoClient.h"
 #include "Widgets/DeclarativeSyntaxSupport.h"
 #include "Widgets/SCompoundWidget.h"
 
 class IDetailsView;
 class SBox;
 class SFancyAssetBrowserPanel;
-class SFancyCategoryDetailsPanel;
 class SFancyMasterDetailPanel;
 class SHorizontalBox;
+class SWidget;
 class SWidgetSwitcher;
 
 /**
- * 단일 UObject(또는 Data-Only Blueprint CDO)를 대상으로 상단 액션 바(테마·밀도·CallInEditor·StyleSheet),
+ * 단일 UObject(또는 Data-Only Blueprint CDO)를 대상으로 UToolMenus("FancyDetails.Toolbar") 상단 툴바,
  * IsDataValid 디바운스 배너, 좌측 동일 클래스 에셋 브라우저,
  * [All] + 자동 카테고리 탭 + Master-Detail 컨테이너 탭을 호스팅하는 창 위젯.
  */
-class SFancyDetailsWindow : public SCompoundWidget
+class SFancyDetailsWindow : public SCompoundWidget, public FEditorUndoClient
 {
 	// ========================================= FUNCTIONS ========================================
 public:
@@ -33,6 +34,11 @@ public:
 	virtual ~SFancyDetailsWindow() override;
 
 	void Construct(const FArguments& InArgs);
+
+	//~ FEditorUndoClient interface
+	virtual void PostUndo(bool bSuccess) override;
+	virtual void PostRedo(bool bSuccess) override;
+	//~ End of FEditorUndoClient interface
 
 	TSharedRef<FFancyDetailsContext> GetContext() const { return Context.ToSharedRef(); }
 	const FFancyLayoutModel& GetLayoutModel() const { return Context->GetLayoutModel(); }
@@ -52,45 +58,40 @@ public:
 
 private:
 	void RebuildWorkspace();
-	void RebuildActionBar();
+	void RebuildToolbar();
 	void RebuildValidationBanner();
 	void CancelValidationDebounce();
 
-	TSharedRef<SWidget> BuildThemeMenuContent();
-	FText GetCurrentThemeLabel() const;
-	FText GetDensityToggleLabel() const;
-
-	FReply HandleToggleBrowserClicked();
-	FReply HandleToggleDensityClicked();
-	FReply HandleRevalidateClicked();
-	FReply HandleSaveStyleClicked();
-	FReply HandleActionFunctionClicked(FName FunctionName);
+	void HandleToggleBrowser();
+	void HandleRevalidate();
+	void HandleSaveStyle();
 	FReply HandleTabButtonClicked(int32 TabIndex);
 
 	FSlateColor GetShellBackgroundColor() const;
 	FSlateColor GetTabButtonColor(int32 TabIndex) const;
-	EVisibility GetBrowserToggleVisibility() const;
 	EVisibility GetBrowserDrawerVisibility() const;
 	EVisibility GetValidationBannerVisibility() const;
 
 	void HandleLayoutChanged();
 	void HandleValidationUpdated(const FFancyValidationSummary& Summary);
+	void HandleThemeChanged(const FFancyThemeData& NewTheme);
 	void HandleDataEdited();
+	void HandleExternalObjectPropertyChanged(UObject* InObject, FPropertyChangedEvent& InPropertyChangedEvent);
 	void HandleAllDetailsFinishedChangingProperties(const FPropertyChangedEvent& PropertyChangedEvent);
 
 	// ======================================== PROPERTIES ========================================
 private:
 	TSharedPtr<FFancyDetailsContext> Context;
 
-	TSharedPtr<SHorizontalBox> ActionFunctionBox;
+	TSharedPtr<SBox> ToolbarHost;
 	TSharedPtr<SBox> ValidationBannerHost;
 	TSharedPtr<SHorizontalBox> TabBarBox;
 	TSharedPtr<SWidgetSwitcher> ContentSwitcher;
 
 	TSharedPtr<SFancyAssetBrowserPanel> AssetBrowserPanel;
 	TSharedPtr<IDetailsView> AllDetailsView;
-	TArray<TSharedPtr<SFancyCategoryDetailsPanel>> CategoryPanels;
-	TArray<TSharedPtr<SFancyMasterDetailPanel>> MasterDetailPanels;
+	TArray<TSharedPtr<SWidget>> CategoryPanels;
+	TArray<TSharedPtr<SWidget>> MasterDetailPanels;
 
 	int32 ActiveTabIndex = 0;
 	bool bBrowserExpanded = false;
@@ -98,4 +99,7 @@ private:
 	FTSTicker::FDelegateHandle ValidationTickerHandle;
 	FDelegateHandle LayoutChangedHandle;
 	FDelegateHandle ValidationUpdatedHandle;
+	FDelegateHandle ThemeChangedHandle;
+	FDelegateHandle DataEditedHandle;
+	FDelegateHandle ExternalPropertyChangedHandle;
 };

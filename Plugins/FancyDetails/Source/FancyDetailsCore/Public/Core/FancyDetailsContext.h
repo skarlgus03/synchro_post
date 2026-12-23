@@ -40,10 +40,13 @@ public:
 	FOnFancyThemeChanged OnThemeChangedEvent;
 	FOnFancyLayoutChanged OnLayoutChangedEvent;
 	FOnFancyValidationUpdated OnValidationUpdatedEvent;
+	/** 대상 객체의 데이터가 편집·Undo·CallInEditor 등으로 변경되었을 때 발행된다. */
+	FSimpleMulticastDelegate OnDataEditedEvent;
 
 	// ========================================= FUNCTIONS ========================================
 public:
 	FFancyDetailsContext();
+	~FFancyDetailsContext();
 
 	/** UObject(또는 UBlueprint)를 설정한다. UBlueprint면 GeneratedClass의 CDO로 자동 어댑트한다. */
 	void SetTargetObject(UObject* NewTarget);
@@ -60,7 +63,7 @@ public:
 	bool IsTargetAsset() const;
 	bool IsBlueprintCDOAdapterActive() const { return SourceBlueprint.IsValid(); }
 
-	/** 편집 완료 시 호출한다. BP CDO 어댑터가 활성화돼 있으면 원본 UBlueprint를 Modified 처리한다. */
+	/** 편집 완료 시 호출한다. BP CDO 어댑터가 활성화돼 있으면 원본 UBlueprint를 Modified 처리하고 OnDataEditedEvent를 발행한다. */
 	void NotifyTargetEdited();
 
 	const FFancyLayoutModel& GetLayoutModel() const { return LayoutModel; }
@@ -73,7 +76,12 @@ public:
 	bool GetUseCardStyle() const { return LayoutModel.bUseCardStyle; }
 	void SetUseCardStyle(bool bDoUseCardStyle);
 
-	void NotifyContainerSelection(FName ContainerPath, int32 ElementIndex);
+	/**
+	 * Master-Detail 선택 상태를 알린다.
+	 * bForceNotify=true이면 이전과 같은 (ContainerPath, ElementIndex)라도
+	 * 삭제·Undo·편집으로 해당 인덱스의 내용이 바뀐 경우 프리뷰 갱신을 위해 이벤트를 발행한다.
+	 */
+	void NotifyContainerSelection(FName ContainerPath, int32 ElementIndex, bool bForceNotify = false);
 	FName GetSelectedContainerPath() const { return SelectedContainerPath; }
 	int32 GetSelectedElementIndex() const { return SelectedElementIndex; }
 
@@ -85,6 +93,9 @@ public:
 	/** UBlueprint를 입력받았을 때 편집 가능한 CDO로 변환하는 정적 헬퍼. */
 	static UObject* ResolveEditableTarget(UObject* InObject, UBlueprint*& OutSourceBlueprint);
 
+private:
+	void HandleObjectsReplaced(const TMap<UObject*, UObject*>& ReplacementMap);
+
 	// ======================================== PROPERTIES ========================================
 private:
 	TWeakObjectPtr<UObject> TargetObject;
@@ -95,4 +106,6 @@ private:
 
 	FName SelectedContainerPath = NAME_None;
 	int32 SelectedElementIndex = INDEX_NONE;
+
+	FDelegateHandle ObjectsReplacedHandle;
 };

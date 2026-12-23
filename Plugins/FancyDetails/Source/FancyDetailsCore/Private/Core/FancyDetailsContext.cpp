@@ -8,10 +8,25 @@
 #include "ScopedTransaction.h"
 #include "Serialization/FancyStyleSheetSerializer.h"
 #include "UObject/Package.h"
+#include "UObject/Script.h"
+#include "UObject/UObjectGlobals.h"
 
 FFancyDetailsContext::FFancyDetailsContext()
 	: CurrentTheme(FFancyThemeData::MakeDefaultDark())
 {
+	// BP 리컴파일 등으로 대상 CDO/오브젝트가 교체될 때 컨텍스트가 옛 객체를 붙잡지 않도록 추적한다.
+	ObjectsReplacedHandle = FCoreUObjectDelegates::OnObjectsReplaced.AddRaw(
+		this,
+		&FFancyDetailsContext::HandleObjectsReplaced);
+}
+
+FFancyDetailsContext::~FFancyDetailsContext()
+{
+	if (ObjectsReplacedHandle.IsValid())
+	{
+		FCoreUObjectDelegates::OnObjectsReplaced.Remove(ObjectsReplacedHandle);
+		ObjectsReplacedHandle.Reset();
+	}
 }
 
 UObject* FFancyDetailsContext::ResolveEditableTarget(UObject* InObject, UBlueprint*& OutSourceBlueprint)
@@ -58,22 +73,26 @@ void FFancyDetailsContext::SetTargetObject(UObject* NewTarget)
 
 	EditableTarget->SetFlags(RF_Transactional);
 
+	const FName PreviousThemeName = CurrentTheme.ThemeName;
+
 	FFancyLayoutModel AnalyzedModel = FFancyPropertyAnalyzer::AnalyzeObject(EditableTarget);
 	TArray<FString> StyleWarnings;
 	FFancyLayoutModel LoadedModel;
 	if (FFancyStyleSheetSerializer::TryLoadStyleForClass(EditableTarget->GetClass(), AnalyzedModel, LoadedModel, StyleWarnings))
 	{
 		LayoutModel = MoveTemp(LoadedModel);
-		for (const FString& Warning : StyleWarnings)
-		{
-			UE_LOG(LogFancyDetails, Warning, TEXT("[FancyDetails] StyleSheet 경고 | Class=%s Msg=%s"),
-				*EditableTarget->GetClass()->GetName(),
-				*Warning);
-		}
 	}
 	else
 	{
 		LayoutModel = MoveTemp(AnalyzedModel);
+	}
+
+	// 로드 성공·실패와 무관하게 발생한 스타일 시트 경고는 항상 기록한다.
+	for (const FString& Warning : StyleWarnings)
+	{
+		UE_LOG(LogFancyDetails, Warning, TEXT("[FancyDetails] StyleSheet 경고 | Class=%s Msg=%s"),
+			*EditableTarget->GetClass()->GetName(),
+			*Warning);
 	}
 
 	CurrentTheme = FFancyThemeData::FindBuiltinOrDefault(LayoutModel.ThemeName);
@@ -81,7 +100,10 @@ void FFancyDetailsContext::SetTargetObject(UObject* NewTarget)
 
 	OnTargetChangedEvent.Broadcast(EditableTarget);
 	OnLayoutChangedEvent.Broadcast();
-	OnThemeChangedEvent.Broadcast(CurrentTheme);
+	if (CurrentTheme.ThemeName != PreviousThemeName)
+	{
+		OnThemeChangedEvent.Broadcast(CurrentTheme);
+	}
 }
 
 UObject* FFancyDetailsContext::GetDisplayObject() const
@@ -106,6 +128,7 @@ void FFancyDetailsContext::NotifyTargetEdited()
 		// Data-Only Blueprint CDO 편집 시 원본 Blueprint 패키지가 Dirty로 표시되도록 동기화한다.
 		FBlueprintEditorUtils::MarkBlueprintAsModified(BP);
 	}
+	OnDataEditedEvent.Broadcast();
 }
 
 void FFancyDetailsContext::ApplyLayoutModel(const FFancyLayoutModel& NewModel)
@@ -141,9 +164,9 @@ void FFancyDetailsContext::SetUseCardStyle(bool bDoUseCardStyle)
 	OnLayoutChangedEvent.Broadcast();
 }
 
-void FFancyDetailsContext::NotifyContainerSelection(FName ContainerPath, int32 ElementIndex)
+void FFancyDetailsContext::NotifyContainerSelection(FName ContainerPath, int32 ElementIndex, bool bForceNotify)
 {
-	if (SelectedContainerPath == ContainerPath && SelectedElementIndex == ElementIndex)
+	if (bForceNotify == false && SelectedContainerPath == ContainerPath && SelectedElementIndex == ElementIndex)
 	{
 		return;
 	}
@@ -193,9 +216,84 @@ bool FFancyDetailsContext::InvokeActionFunction(FName FunctionName)
 		NSLOCTEXT("FFancyDetailsContext", "InvokeActionTx", "FancyDetails Action: {0}"),
 		Func->GetDisplayNameText()));
 
+	// 엔진 PropertyCustomizationHelpers와 동일하게 에디터 스크립트 실행 가드 안에서 호출한다.
+	FEditorScriptExecutionGuard ScriptGuard;
 	Target->Modify();
 	Target->ProcessEvent(Func, nullptr);
 	NotifyTargetEdited();
 	RunValidationNow();
 	return true;
+}
+
+void FFancyDetailsContext::HandleObjectsReplaced(const TMap<UObject*, UObject*>& ReplacementMap)
+{
+	// SDetailsView::ReplaceObjects(SDetailsView.cpp:926)와 동일하게
+	// 이미 GC/교체 표시된 옛 객체도 찾을 수 있도록 GetEvenIfUnreachable()로 조회한다.
+	UObject* OldBP = SourceBlueprint.GetEvenIfUnreachable();
+	if (OldBP != nullptr)
+	{
+		if (UObject* NewBPObj = ReplacementMap.FindRef(OldBP))
+		{
+			if (UBlueprint* NewBP = Cast<UBlueprint>(NewBPObj))
+			{
+				SourceBlueprint = NewBP;
+			}
+		}
+	}
+
+	UObject* OldTarget = TargetObject.GetEvenIfUnreachable();
+	UObject* Replacement = (OldTarget != nullptr) ? ReplacementMap.FindRef(OldTarget) : nullptr;
+	if (Replacement == nullptr)
+	{
+		if (UBlueprint* BP = SourceBlueprint.Get())
+		{
+			if (BP->GeneratedClass != nullptr)
+			{
+				UObject* CurrentCDO = BP->GeneratedClass->GetDefaultObject(false);
+				if (IsValid(CurrentCDO) && CurrentCDO != OldTarget)
+				{
+					Replacement = CurrentCDO;
+				}
+			}
+		}
+	}
+
+	if (IsValid(Replacement) == false || Replacement == OldTarget)
+	{
+		return;
+	}
+
+	TargetObject = Replacement;
+	Replacement->SetFlags(RF_Transactional);
+
+	const FName PreviousThemeName = CurrentTheme.ThemeName;
+	const bool bPrevUseCard = LayoutModel.bUseCardStyle;
+
+	FFancyLayoutModel AnalyzedModel = FFancyPropertyAnalyzer::AnalyzeObject(Replacement);
+	TArray<FString> StyleWarnings;
+	FFancyLayoutModel LoadedModel;
+	if (FFancyStyleSheetSerializer::TryLoadStyleForClass(Replacement->GetClass(), AnalyzedModel, LoadedModel, StyleWarnings))
+	{
+		LayoutModel = MoveTemp(LoadedModel);
+	}
+	else
+	{
+		LayoutModel = MoveTemp(AnalyzedModel);
+	}
+
+	for (const FString& Warning : StyleWarnings)
+	{
+		UE_LOG(LogFancyDetails, Warning, TEXT("[FancyDetails] StyleSheet 경고(교체 재바인딩) | Class=%s Msg=%s"),
+			*Replacement->GetClass()->GetName(),
+			*Warning);
+	}
+
+	LayoutModel.bUseCardStyle = bPrevUseCard;
+	CurrentTheme = FFancyThemeData::FindBuiltinOrDefault(PreviousThemeName.IsNone() ? LayoutModel.ThemeName : PreviousThemeName);
+	LayoutModel.ThemeName = CurrentTheme.ThemeName;
+
+	RunValidationNow();
+	OnTargetChangedEvent.Broadcast(Replacement);
+	OnLayoutChangedEvent.Broadcast();
+	OnDataEditedEvent.Broadcast();
 }

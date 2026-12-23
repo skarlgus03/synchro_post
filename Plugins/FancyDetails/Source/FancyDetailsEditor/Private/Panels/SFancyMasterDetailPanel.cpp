@@ -7,14 +7,11 @@
 #include "DetailWidgetRow.h"
 #include "DetailsViewStyleKey.h"
 #include "Editor.h"
-#include "GameplayTagContainer.h"
-#include "GameplayTagsManager.h"
 #include "IDetailCustomization.h"
 #include "IDetailsView.h"
 #include "Modules/ModuleManager.h"
 #include "PropertyEditorModule.h"
 #include "PropertyHandle.h"
-#include "ScopedTransaction.h"
 #include "Styling/AppStyle.h"
 #include "UObject/UObjectGlobals.h"
 #include "UObject/UnrealType.h"
@@ -164,153 +161,6 @@ namespace SFancyMasterDetailPanelPrivate
 		return FString();
 	}
 
-	bool MapContainsKey(FScriptMapHelper& MapHelper, const FProperty* KeyProp, const void* CandidateKeyPtr)
-	{
-		for (int32 SparseIdx = 0; SparseIdx < MapHelper.GetMaxIndex(); ++SparseIdx)
-		{
-			if (MapHelper.IsValidIndex(SparseIdx) == false)
-			{
-				continue;
-			}
-			if (KeyProp->Identical(MapHelper.GetKeyPtr(SparseIdx), CandidateKeyPtr))
-			{
-				return true;
-			}
-		}
-		return false;
-	}
-
-	bool GenerateUniqueMapKey(
-		FScriptMapHelper& MapHelper,
-		const FProperty* KeyProp,
-		const void* SourceKeyPtr,
-		void* OutKeyBuffer)
-	{
-		if (KeyProp == nullptr || SourceKeyPtr == nullptr || OutKeyBuffer == nullptr)
-		{
-			return false;
-		}
-
-		if (const FNameProperty* NameProp = CastField<FNameProperty>(KeyProp))
-		{
-			const FName SourceName = NameProp->GetPropertyValue(SourceKeyPtr);
-			const FString BaseStr = SourceName.IsNone() ? TEXT("Entry") : SourceName.ToString();
-			for (int32 Suffix = 1; Suffix <= 10000; ++Suffix)
-			{
-				const FString CandidateStr = (Suffix == 1)
-					? (BaseStr + TEXT("_Copy"))
-					: FString::Printf(TEXT("%s_Copy%d"), *BaseStr, Suffix);
-				const FName CandidateName(*CandidateStr);
-				NameProp->SetPropertyValue(OutKeyBuffer, CandidateName);
-				if (MapContainsKey(MapHelper, KeyProp, OutKeyBuffer) == false)
-				{
-					return true;
-				}
-			}
-			return false;
-		}
-
-		if (const FStrProperty* StrProp = CastField<FStrProperty>(KeyProp))
-		{
-			const FString SourceStr = StrProp->GetPropertyValue(SourceKeyPtr);
-			const FString BaseStr = SourceStr.IsEmpty() ? TEXT("Entry") : SourceStr;
-			for (int32 Suffix = 1; Suffix <= 10000; ++Suffix)
-			{
-				const FString CandidateStr = (Suffix == 1)
-					? (BaseStr + TEXT("_Copy"))
-					: FString::Printf(TEXT("%s_Copy%d"), *BaseStr, Suffix);
-				StrProp->SetPropertyValue(OutKeyBuffer, CandidateStr);
-				if (MapContainsKey(MapHelper, KeyProp, OutKeyBuffer) == false)
-				{
-					return true;
-				}
-			}
-			return false;
-		}
-
-		if (const FEnumProperty* EnumProp = CastField<FEnumProperty>(KeyProp))
-		{
-			const UEnum* Enum = EnumProp->GetEnum();
-			const FNumericProperty* UnderlyingProp = EnumProp->GetUnderlyingProperty();
-			if (Enum != nullptr && UnderlyingProp != nullptr)
-			{
-				for (int32 EnumIdx = 0; EnumIdx < Enum->NumEnums() - 1; ++EnumIdx)
-				{
-					if (Enum->HasMetaData(TEXT("Hidden"), EnumIdx) || Enum->HasMetaData(TEXT("Spacer"), EnumIdx))
-					{
-						continue;
-					}
-					const int64 EnumValue = Enum->GetValueByIndex(EnumIdx);
-					UnderlyingProp->SetIntPropertyValue(OutKeyBuffer, EnumValue);
-					if (MapContainsKey(MapHelper, KeyProp, OutKeyBuffer) == false)
-					{
-						return true;
-					}
-				}
-			}
-			return false;
-		}
-
-		if (const FNumericProperty* NumProp = CastField<FNumericProperty>(KeyProp))
-		{
-			if (NumProp->IsEnum())
-			{
-				if (const UEnum* Enum = NumProp->GetIntPropertyEnum())
-				{
-					for (int32 EnumIdx = 0; EnumIdx < Enum->NumEnums() - 1; ++EnumIdx)
-					{
-						if (Enum->HasMetaData(TEXT("Hidden"), EnumIdx) || Enum->HasMetaData(TEXT("Spacer"), EnumIdx))
-						{
-							continue;
-						}
-						NumProp->SetIntPropertyValue(OutKeyBuffer, Enum->GetValueByIndex(EnumIdx));
-						if (MapContainsKey(MapHelper, KeyProp, OutKeyBuffer) == false)
-						{
-							return true;
-						}
-					}
-				}
-				return false;
-			}
-
-			if (NumProp->IsInteger())
-			{
-				const int64 BaseVal = NumProp->GetSignedIntPropertyValue(SourceKeyPtr);
-				for (int64 Offset = 1; Offset <= 10000; ++Offset)
-				{
-					NumProp->SetIntPropertyValue(OutKeyBuffer, BaseVal + Offset);
-					if (MapContainsKey(MapHelper, KeyProp, OutKeyBuffer) == false)
-					{
-						return true;
-					}
-				}
-				return false;
-			}
-		}
-
-		if (const FStructProperty* StructProp = CastField<FStructProperty>(KeyProp))
-		{
-			if (StructProp->Struct == FGameplayTag::StaticStruct())
-			{
-				FGameplayTagContainer AllTags;
-				UGameplayTagsManager::Get().RequestAllGameplayTags(AllTags, false);
-				for (const FGameplayTag& Tag : AllTags)
-				{
-					*static_cast<FGameplayTag*>(OutKeyBuffer) = Tag;
-					if (MapContainsKey(MapHelper, KeyProp, OutKeyBuffer) == false)
-					{
-						return true;
-					}
-				}
-
-				*static_cast<FGameplayTag*>(OutKeyBuffer) = FGameplayTag();
-				return MapContainsKey(MapHelper, KeyProp, OutKeyBuffer) == false;
-			}
-		}
-
-		return MapContainsKey(MapHelper, KeyProp, OutKeyBuffer) == false;
-	}
-
 	class FFancySingleElementDetailCustomization : public IDetailCustomization
 	{
 	public:
@@ -430,22 +280,30 @@ SFancyMasterDetailPanel::~SFancyMasterDetailPanel()
 		ExternalPropertyChangedHandle.Reset();
 	}
 
-	if (Context.IsValid() && ThemeChangedHandle.IsValid())
+	if (Context.IsValid())
 	{
-		Context->OnThemeChangedEvent.Remove(ThemeChangedHandle);
-		ThemeChangedHandle.Reset();
+		if (ThemeChangedHandle.IsValid())
+		{
+			Context->OnThemeChangedEvent.Remove(ThemeChangedHandle);
+			ThemeChangedHandle.Reset();
+		}
+		if (ContextDataEditedHandle.IsValid())
+		{
+			Context->OnDataEditedEvent.Remove(ContextDataEditedHandle);
+			ContextDataEditedHandle.Reset();
+		}
 	}
 }
 
 void SFancyMasterDetailPanel::Construct(const FArguments& InArgs)
 {
-	TargetObject = InArgs._TargetObject;
+	StandaloneTargetObject = InArgs._TargetObject;
 	ContainerSpec = InArgs._ContainerSpec;
 	Context = InArgs._Context;
 
-	if (TargetObject.IsValid() == false && Context.IsValid())
+	if (Context.IsValid())
 	{
-		TargetObject = Context->GetTargetObject();
+		LastAppliedTint = Context->GetTheme().CategoryHeaderTint;
 	}
 
 	FPropertyEditorModule& PropertyEditorModule = FModuleManager::LoadModuleChecked<FPropertyEditorModule>(TEXT("PropertyEditor"));
@@ -493,6 +351,7 @@ void SFancyMasterDetailPanel::Construct(const FArguments& InArgs)
 					[
 						SNew(SButton)
 						.Text(LOCTEXT("AddBtn", "+ Add"))
+						.IsEnabled(this, &SFancyMasterDetailPanel::CanAddElement)
 						.OnClicked(this, &SFancyMasterDetailPanel::HandleAddClicked)
 					]
 
@@ -502,6 +361,7 @@ void SFancyMasterDetailPanel::Construct(const FArguments& InArgs)
 					[
 						SNew(SButton)
 						.Text(LOCTEXT("DupBtn", "Dup"))
+						.ToolTipText(this, &SFancyMasterDetailPanel::GetDuplicateButtonToolTip)
 						.IsEnabled(this, &SFancyMasterDetailPanel::CanDuplicateSelected)
 						.OnClicked(this, &SFancyMasterDetailPanel::HandleDuplicateClicked)
 					]
@@ -576,6 +436,7 @@ void SFancyMasterDetailPanel::Construct(const FArguments& InArgs)
 	if (Context.IsValid())
 	{
 		ThemeChangedHandle = Context->OnThemeChangedEvent.AddSP(this, &SFancyMasterDetailPanel::HandleThemeChanged);
+		ContextDataEditedHandle = Context->OnDataEditedEvent.AddSP(this, &SFancyMasterDetailPanel::HandleContextDataEdited);
 	}
 
 	BindObjectDetailsView();
@@ -584,11 +445,13 @@ void SFancyMasterDetailPanel::Construct(const FArguments& InArgs)
 void SFancyMasterDetailPanel::PostUndo(bool bSuccess)
 {
 	RefreshFromObject();
+	NotifySelectionToContext(/*bForceNotify*/ true);
 }
 
 void SFancyMasterDetailPanel::PostRedo(bool bSuccess)
 {
 	RefreshFromObject();
+	NotifySelectionToContext(/*bForceNotify*/ true);
 }
 
 int32 SFancyMasterDetailPanel::GetElementCount() const
@@ -616,11 +479,7 @@ void SFancyMasterDetailPanel::SelectIndex(int32 NewIndex)
 
 	SelectedIndex = NewIndex;
 	UpdateSelectionInListView();
-
-	if (Context.IsValid())
-	{
-		Context->NotifyContainerSelection(FName(*ContainerSpec.PropertyChain.ToPathString()), SelectedIndex);
-	}
+	NotifySelectionToContext(/*bForceNotify*/ false);
 
 	if (DetailView.IsValid() && bIsRefreshingDetails == false)
 	{
@@ -637,7 +496,7 @@ TSharedPtr<IPropertyHandle> SFancyMasterDetailPanel::GetSelectedElementHandle() 
 
 bool SFancyMasterDetailPanel::AddElement()
 {
-	if (CachedContainerHandle.IsValid() == false || CachedContainerHandle->IsValidHandle() == false)
+	if (CanAddElement() == false)
 	{
 		return false;
 	}
@@ -673,7 +532,8 @@ bool SFancyMasterDetailPanel::AddElement()
 		: (NewCount - 1);
 
 	RefreshFromObject();
-	OnDataEditedEvent.ExecuteIfBound();
+	NotifySelectionToContext(/*bForceNotify*/ true);
+	NotifyDataEdited();
 	return true;
 }
 
@@ -684,11 +544,7 @@ bool SFancyMasterDetailPanel::DuplicateSelectedElement()
 		return false;
 	}
 
-	if (ContainerSpec.Kind == EFancyContainerKind::Map)
-	{
-		return DuplicateSelectedMapElement();
-	}
-
+	// v0.1에서는 TArray 네이티브 DuplicateItem만 지원한다 (TMap 복제는 CanDuplicateSelected에서 비활성화).
 	TSharedPtr<IPropertyHandleArray> ArrayHandle = CachedContainerHandle->AsArray();
 	if (ArrayHandle.IsValid() == false)
 	{
@@ -702,102 +558,8 @@ bool SFancyMasterDetailPanel::DuplicateSelectedElement()
 
 	SelectedIndex = FMath::Min(SelectedIndex + 1, GetElementCount() - 1);
 	RefreshFromObject();
-	OnDataEditedEvent.ExecuteIfBound();
-	return true;
-}
-
-bool SFancyMasterDetailPanel::DuplicateSelectedMapElement()
-{
-	UObject* Target = TargetObject.Get();
-	if (IsValid(Target) == false || CachedContainerHandle.IsValid() == false || CachedContainerHandle->IsValidHandle() == false)
-	{
-		return false;
-	}
-
-	FMapProperty* MapProp = CastField<FMapProperty>(CachedContainerHandle->GetProperty());
-	if (MapProp == nullptr || MapProp->KeyProp == nullptr || MapProp->ValueProp == nullptr)
-	{
-		return false;
-	}
-
-	TArray<void*> RawData;
-	CachedContainerHandle->AccessRawData(RawData);
-	if (RawData.Num() == 0 || RawData[0] == nullptr)
-	{
-		return false;
-	}
-
-	FScriptMapHelper MapHelper(MapProp, RawData[0]);
-
-	int32 SourceSparseIdx = INDEX_NONE;
-	int32 LogicalCounter = 0;
-	for (int32 SparseIdx = 0; SparseIdx < MapHelper.GetMaxIndex(); ++SparseIdx)
-	{
-		if (MapHelper.IsValidIndex(SparseIdx) == false)
-		{
-			continue;
-		}
-		if (LogicalCounter == SelectedIndex)
-		{
-			SourceSparseIdx = SparseIdx;
-			break;
-		}
-		++LogicalCounter;
-	}
-
-	if (SourceSparseIdx == INDEX_NONE)
-	{
-		return false;
-	}
-
-	TArray<uint8> NewKeyBuffer;
-	NewKeyBuffer.AddZeroed(MapProp->KeyProp->GetSize());
-	MapProp->KeyProp->InitializeValue(NewKeyBuffer.GetData());
-
-	const bool bUniqueKeyCreated = SFancyMasterDetailPanelPrivate::GenerateUniqueMapKey(
-		MapHelper,
-		MapProp->KeyProp,
-		MapHelper.GetKeyPtr(SourceSparseIdx),
-		NewKeyBuffer.GetData());
-
-	if (bUniqueKeyCreated == false)
-	{
-		MapProp->KeyProp->DestroyValue(NewKeyBuffer.GetData());
-		return false;
-	}
-
-	TArray<uint8> CopiedValueBuffer;
-	CopiedValueBuffer.AddZeroed(MapProp->ValueProp->GetSize());
-	MapProp->ValueProp->InitializeValue(CopiedValueBuffer.GetData());
-	MapProp->ValueProp->CopyCompleteValue(CopiedValueBuffer.GetData(), MapHelper.GetValuePtr(SourceSparseIdx));
-
-	{
-		FScopedTransaction Transaction(LOCTEXT("DuplicateMapEntryTx", "Duplicate Map Entry"));
-		Target->PreEditChange(MapProp);
-		Target->Modify();
-
-		const int32 NewSparseIdx = MapHelper.AddDefaultValue_Invalid_NeedsRehash();
-		MapProp->KeyProp->CopyCompleteValue(MapHelper.GetKeyPtr(NewSparseIdx), NewKeyBuffer.GetData());
-		MapProp->ValueProp->CopyCompleteValue(MapHelper.GetValuePtr(NewSparseIdx), CopiedValueBuffer.GetData());
-		MapHelper.Rehash();
-
-		FEditPropertyChain PropertyChain;
-		PropertyChain.AddHead(MapProp);
-		FPropertyChangedEvent ChangedEvent(MapProp, EPropertyChangeType::ArrayAdd);
-		FPropertyChangedChainEvent ChainEvent(PropertyChain, ChangedEvent);
-		Target->PostEditChangeChainProperty(ChainEvent);
-	}
-
-	MapProp->KeyProp->DestroyValue(NewKeyBuffer.GetData());
-	MapProp->ValueProp->DestroyValue(CopiedValueBuffer.GetData());
-
-	RefreshFromObject();
-	const int32 NewCount = GetElementCount();
-	if (NewCount > 0)
-	{
-		SelectIndex(NewCount - 1);
-	}
-	OnDataEditedEvent.ExecuteIfBound();
+	NotifySelectionToContext(/*bForceNotify*/ true);
+	NotifyDataEdited();
 	return true;
 }
 
@@ -842,7 +604,9 @@ bool SFancyMasterDetailPanel::DeleteSelectedElement()
 	}
 
 	RefreshFromObject();
-	OnDataEditedEvent.ExecuteIfBound();
+	// 삭제 후 같은 인덱스(예: 0번)에 다음 항목이 올라오므로 강제로 선택·내용 변경 이벤트를 발행한다.
+	NotifySelectionToContext(/*bForceNotify*/ true);
+	NotifyDataEdited();
 	return true;
 }
 
@@ -867,7 +631,8 @@ bool SFancyMasterDetailPanel::MoveSelectedElement(int32 Delta)
 
 	SelectedIndex = TargetIndex;
 	RefreshFromObject();
-	OnDataEditedEvent.ExecuteIfBound();
+	NotifySelectionToContext(/*bForceNotify*/ true);
+	NotifyDataEdited();
 	return true;
 }
 
@@ -904,6 +669,7 @@ void SFancyMasterDetailPanel::HandleContainerHandleResolved(const TSharedPtr<IPr
 {
 	CachedContainerHandle = InContainerHandle;
 
+	const int32 PrevSelectedIndex = SelectedIndex;
 	const int32 Count = GetElementCount();
 	if (Count <= 0)
 	{
@@ -915,6 +681,24 @@ void SFancyMasterDetailPanel::HandleContainerHandleResolved(const TSharedPtr<IPr
 	}
 
 	RebuildMasterList();
+	if (SelectedIndex != PrevSelectedIndex)
+	{
+		NotifySelectionToContext(/*bForceNotify*/ false);
+	}
+}
+
+void SFancyMasterDetailPanel::SetTabActive(bool bInIsActive)
+{
+	bIsActiveTab = bInIsActive;
+	if (bIsActiveTab)
+	{
+		NotifySelectionToContext(/*bForceNotify*/ true);
+	}
+}
+
+void SFancyMasterDetailPanel::NotifyActiveSelection(bool bForceNotify)
+{
+	NotifySelectionToContext(bForceNotify);
 }
 
 FLinearColor SFancyMasterDetailPanel::GetCategoryHeaderTintColor() const
@@ -926,9 +710,50 @@ FLinearColor SFancyMasterDetailPanel::GetCategoryHeaderTintColor() const
 	return FFancyThemeData::MakeDefaultDark().CategoryHeaderTint;
 }
 
+UObject* SFancyMasterDetailPanel::GetTargetObject() const
+{
+	if (Context.IsValid())
+	{
+		return Context->GetTargetObject();
+	}
+	return StandaloneTargetObject.Get();
+}
+
+bool SFancyMasterDetailPanel::IsContainerEditable() const
+{
+	if (CachedContainerHandle.IsValid() == false || CachedContainerHandle->IsValidHandle() == false)
+	{
+		return false;
+	}
+
+	if (CachedContainerHandle->IsEditable() == false)
+	{
+		return false;
+	}
+
+	const FProperty* Prop = CachedContainerHandle->GetProperty();
+	if (Prop == nullptr || Prop->HasAnyPropertyFlags(CPF_EditConst))
+	{
+		return false;
+	}
+
+	return true;
+}
+
+bool SFancyMasterDetailPanel::IsContainerSizeFixed() const
+{
+	if (CachedContainerHandle.IsValid() == false || CachedContainerHandle->IsValidHandle() == false)
+	{
+		return true;
+	}
+
+	const FProperty* Prop = CachedContainerHandle->GetProperty();
+	return Prop == nullptr || Prop->HasAnyPropertyFlags(CPF_EditFixedSize);
+}
+
 void SFancyMasterDetailPanel::BindObjectDetailsView()
 {
-	UObject* Target = TargetObject.Get();
+	UObject* Target = GetTargetObject();
 	if (IsValid(Target) == false || DetailView.IsValid() == false)
 	{
 		return;
@@ -953,6 +778,7 @@ void SFancyMasterDetailPanel::BindObjectDetailsView()
 	bIsRefreshingDetails = false;
 
 	RebuildMasterList();
+	NotifySelectionToContext(/*bForceNotify*/ false);
 }
 
 void SFancyMasterDetailPanel::RebuildMasterList()
@@ -1068,6 +894,33 @@ void SFancyMasterDetailPanel::UpdateSelectionInListView()
 	bIsSyncingSelection = false;
 }
 
+void SFancyMasterDetailPanel::NotifySelectionToContext(bool bForceNotify)
+{
+	// 비활성 탭의 Undo·외부 편집·핸들 갱신이 현재 활성 탭의 선택 상태를 덮어쓰지 않도록 막는다.
+	if (bIsActiveTab == false || Context.IsValid() == false)
+	{
+		return;
+	}
+
+	Context->NotifyContainerSelection(FName(*ContainerSpec.PropertyChain.ToPathString()), SelectedIndex, bForceNotify);
+}
+
+void SFancyMasterDetailPanel::NotifyDataEdited()
+{
+	if (bIsNotifyingDataEdited)
+	{
+		return;
+	}
+
+	bIsNotifyingDataEdited = true;
+	if (Context.IsValid())
+	{
+		Context->NotifyTargetEdited();
+	}
+	OnDataEditedEvent.ExecuteIfBound();
+	bIsNotifyingDataEdited = false;
+}
+
 TSharedRef<ITableRow> SFancyMasterDetailPanel::HandleGenerateMasterRow(
 	TSharedPtr<FFancyMasterListItem> Item,
 	const TSharedRef<STableViewBase>& OwnerTable)
@@ -1103,12 +956,20 @@ void SFancyMasterDetailPanel::HandleSearchTextChanged(const FText& NewText)
 void SFancyMasterDetailPanel::HandleFinishedChangingProperties(const FPropertyChangedEvent& PropertyChangedEvent)
 {
 	RebuildMasterList();
-	OnDataEditedEvent.ExecuteIfBound();
+	NotifySelectionToContext(/*bForceNotify*/ true);
+	NotifyDataEdited();
 }
 
 void SFancyMasterDetailPanel::HandleExternalObjectPropertyChanged(UObject* InObject, FPropertyChangedEvent& InPropertyChangedEvent)
 {
-	if (InObject == nullptr || InObject != TargetObject.Get())
+	UObject* Target = GetTargetObject();
+	if (InObject == nullptr || IsValid(Target) == false)
+	{
+		return;
+	}
+
+	// 루트 대상뿐 아니라 내부 Instanced 서브오브젝트(예: Presentation.Steps) 편집도 동기화한다.
+	if (InObject != Target && InObject->IsIn(Target) == false)
 	{
 		return;
 	}
@@ -1127,11 +988,29 @@ void SFancyMasterDetailPanel::HandleExternalObjectPropertyChanged(UObject* InObj
 	{
 		RebuildMasterList();
 	}
+	NotifySelectionToContext(/*bForceNotify*/ true);
 }
 
 void SFancyMasterDetailPanel::HandleThemeChanged(const FFancyThemeData& NewTheme)
 {
+	if (NewTheme.CategoryHeaderTint.Equals(LastAppliedTint))
+	{
+		return;
+	}
+	LastAppliedTint = NewTheme.CategoryHeaderTint;
 	RefreshFromObject();
+}
+
+void SFancyMasterDetailPanel::HandleContextDataEdited()
+{
+	if (bIsNotifyingDataEdited || bIsRefreshingDetails)
+	{
+		return;
+	}
+
+	// CallInEditor 액션 등 컨텍스트를 통해 대상이 변경된 경우 Master 목록을 갱신한다.
+	RefreshFromObject();
+	NotifySelectionToContext(/*bForceNotify*/ true);
 }
 
 FSlateColor SFancyMasterDetailPanel::GetPanelBackgroundColor() const
@@ -1150,6 +1029,23 @@ FSlateColor SFancyMasterDetailPanel::GetRowTextColor() const
 		return FSlateColor(Context->GetTheme().TextPrimaryColor);
 	}
 	return FSlateColor(FFancyThemeData::MakeDefaultDark().TextPrimaryColor);
+}
+
+FText SFancyMasterDetailPanel::GetDuplicateButtonToolTip() const
+{
+	if (ContainerSpec.Kind == EFancyContainerKind::Map)
+	{
+		return LOCTEXT("MapDupDisabledTip", "Map duplication is disabled in v0.1 for Instanced/Template safety.");
+	}
+	if (IsContainerEditable() == false)
+	{
+		return LOCTEXT("ReadOnlyContainerTip", "This container is read-only.");
+	}
+	if (IsContainerSizeFixed())
+	{
+		return LOCTEXT("FixedSizeContainerTip", "This container has EditFixedSize.");
+	}
+	return LOCTEXT("ArrayDupTip", "Duplicate the selected array element.");
 }
 
 FReply SFancyMasterDetailPanel::HandleAddClicked()
@@ -1182,14 +1078,29 @@ FReply SFancyMasterDetailPanel::HandleMoveDownClicked()
 	return FReply::Handled();
 }
 
+bool SFancyMasterDetailPanel::CanAddElement() const
+{
+	return IsContainerEditable() && IsContainerSizeFixed() == false;
+}
+
 bool SFancyMasterDetailPanel::CanDuplicateSelected() const
 {
-	return SelectedIndex >= 0 && SelectedIndex < GetElementCount();
+	if (ContainerSpec.Kind == EFancyContainerKind::Map)
+	{
+		return false;
+	}
+	return IsContainerEditable()
+		&& IsContainerSizeFixed() == false
+		&& SelectedIndex >= 0
+		&& SelectedIndex < GetElementCount();
 }
 
 bool SFancyMasterDetailPanel::CanDeleteSelected() const
 {
-	return SelectedIndex >= 0 && SelectedIndex < GetElementCount();
+	return IsContainerEditable()
+		&& IsContainerSizeFixed() == false
+		&& SelectedIndex >= 0
+		&& SelectedIndex < GetElementCount();
 }
 
 bool SFancyMasterDetailPanel::CanMoveSelected(int32 Delta) const
@@ -1197,6 +1108,17 @@ bool SFancyMasterDetailPanel::CanMoveSelected(int32 Delta) const
 	if (ContainerSpec.Kind != EFancyContainerKind::Array)
 	{
 		return false;
+	}
+	if (IsContainerEditable() == false)
+	{
+		return false;
+	}
+	if (const FProperty* Prop = CachedContainerHandle->GetProperty())
+	{
+		if (Prop->HasMetaData(TEXT("EditFixedOrder")))
+		{
+			return false;
+		}
 	}
 	const int32 TargetIndex = SelectedIndex + Delta;
 	return SelectedIndex >= 0 && TargetIndex >= 0 && TargetIndex < GetElementCount();

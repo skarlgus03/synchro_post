@@ -133,14 +133,11 @@ SFancyCategoryDetailsPanel::~SFancyCategoryDetailsPanel()
 
 void SFancyCategoryDetailsPanel::Construct(const FArguments& InArgs)
 {
-	TargetObject = InArgs._TargetObject;
+	StandaloneTargetObject = InArgs._TargetObject;
 	TabSpec = InArgs._TabSpec;
 	Context = InArgs._Context;
 
-	if (TargetObject.IsValid() == false && Context.IsValid())
-	{
-		TargetObject = Context->GetTargetObject();
-	}
+	UObject* Target = Context.IsValid() ? Context->GetTargetObject() : StandaloneTargetObject.Get();
 
 	for (const FName Cat : TabSpec.IncludedCategories)
 	{
@@ -180,11 +177,11 @@ void SFancyCategoryDetailsPanel::Construct(const FArguments& InArgs)
 	DetailsView->SetIsPropertyVisibleDelegate(FIsPropertyVisible::CreateSP(this, &SFancyCategoryDetailsPanel::HandleIsPropertyVisible));
 	DetailsView->OnFinishedChangingProperties().AddSP(this, &SFancyCategoryDetailsPanel::HandleFinishedChangingProperties);
 
-	UObject* Target = TargetObject.Get();
 	if (IsValid(Target))
 	{
 		if (Context.IsValid())
 		{
+			LastAppliedTint = Context->GetTheme().CategoryHeaderTint;
 			TWeakPtr<FFancyDetailsContext> WeakContext = Context;
 			DetailsView->RegisterInstancedCustomPropertyLayout(
 				Target->GetClass(),
@@ -246,11 +243,20 @@ bool SFancyCategoryDetailsPanel::HandleIsPropertyVisible(const FPropertyAndParen
 
 void SFancyCategoryDetailsPanel::HandleFinishedChangingProperties(const FPropertyChangedEvent& PropertyChangedEvent)
 {
+	if (Context.IsValid())
+	{
+		Context->NotifyTargetEdited();
+	}
 	OnDataEditedEvent.ExecuteIfBound();
 }
 
 void SFancyCategoryDetailsPanel::HandleThemeChanged(const FFancyThemeData& NewTheme)
 {
+	if (NewTheme.CategoryHeaderTint.Equals(LastAppliedTint))
+	{
+		return;
+	}
+	LastAppliedTint = NewTheme.CategoryHeaderTint;
 	if (DetailsView.IsValid())
 	{
 		DetailsView->ForceRefresh();

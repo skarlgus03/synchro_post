@@ -102,6 +102,9 @@ struct FANCYDETAILSCORE_API FFancyLayoutModel
 	/** 에디터에서 숨김 처리된 프로퍼티 경로 목록 (FancyHide / .fancystyle.json). */
 	TArray<FString> HiddenPropertyPaths;
 
+	/** 오버레이(.fancystyle.json)로 Master-Detail 승격에서 제외된 컨테이너 경로 목록. */
+	TArray<FString> DisabledContainerPaths;
+
 	/** 좌측 동일 클래스 에셋 브라우저 기본 펼침 여부 (UCLASS FancyShowBrowser 또는 .fancystyle.json). */
 	bool bShowAssetBrowser = false;
 

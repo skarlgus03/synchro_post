@@ -24,7 +24,8 @@ struct FFancyMasterListItem
 /**
  * 단일 TArray / TMap 컨테이너를 좌측 Master 리스트 + 우측 네이티브 IDetailsView로 분할해 편집하는 패널.
  * - 우측 패널: UObject 루트 IDetailsView + RegisterInstancedCustomPropertyLayout으로 선택 항목 평탄화.
- * - TArray는 IPropertyHandleArray 기본 API를, TMap 복제는 FScopedTransaction + 키 타입별 유일 키 생성으로 직접 구현.
+ * - 읽기 전용(CPF_EditConst / !IsEditable) 및 크기 고정(CPF_EditFixedSize) 컨테이너 보호.
+ * - v0.1에서는 TArray 네이티브 DuplicateItem만 지원하며 TMap 복제는 안전성 확보 전까지 비활성화.
  */
 class SFancyMasterDetailPanel : public SCompoundWidget, public FEditorUndoClient
 {
@@ -69,15 +70,28 @@ public:
 
 	void RefreshFromObject();
 	void HandleContainerHandleResolved(const TSharedPtr<IPropertyHandle>& InContainerHandle);
+	void SetTabActive(bool bInIsActive);
+	bool IsTabActive() const { return bIsActiveTab; }
+	void NotifyActiveSelection(bool bForceNotify = true);
 
 	FLinearColor GetCategoryHeaderTintColor() const;
 
+	bool CanAddElement() const;
+	bool CanDuplicateSelected() const;
+	bool CanDeleteSelected() const;
+	bool CanMoveSelected(int32 Delta) const;
+
 private:
+	UObject* GetTargetObject() const;
+	bool IsContainerEditable() const;
+	bool IsContainerSizeFixed() const;
+
 	void BindObjectDetailsView();
 	void RebuildMasterList();
 	FString BuildDisplayLabel(const TSharedPtr<IPropertyHandle>& ElementHandle, int32 Index) const;
 	void UpdateSelectionInListView();
-	bool DuplicateSelectedMapElement();
+	void NotifySelectionToContext(bool bForceNotify);
+	void NotifyDataEdited();
 
 	TSharedRef<ITableRow> HandleGenerateMasterRow(TSharedPtr<FFancyMasterListItem> Item, const TSharedRef<STableViewBase>& OwnerTable);
 	void HandleMasterSelectionChanged(TSharedPtr<FFancyMasterListItem> NewSelection, ESelectInfo::Type SelectInfo);
@@ -85,9 +99,11 @@ private:
 	void HandleFinishedChangingProperties(const FPropertyChangedEvent& PropertyChangedEvent);
 	void HandleExternalObjectPropertyChanged(UObject* InObject, FPropertyChangedEvent& InPropertyChangedEvent);
 	void HandleThemeChanged(const FFancyThemeData& NewTheme);
+	void HandleContextDataEdited();
 
 	FSlateColor GetPanelBackgroundColor() const;
 	FSlateColor GetRowTextColor() const;
+	FText GetDuplicateButtonToolTip() const;
 
 	FReply HandleAddClicked();
 	FReply HandleDuplicateClicked();
@@ -95,13 +111,10 @@ private:
 	FReply HandleMoveUpClicked();
 	FReply HandleMoveDownClicked();
 
-	bool CanDuplicateSelected() const;
-	bool CanDeleteSelected() const;
-	bool CanMoveSelected(int32 Delta) const;
-
 	// ======================================== PROPERTIES ========================================
 private:
-	TWeakObjectPtr<UObject> TargetObject;
+	/** Context 없이 단독 생성된 테스트 전용 폴백 참조. 일반 경로에서는 Context->GetTargetObject()만 읽는다. */
+	TWeakObjectPtr<UObject> StandaloneTargetObject;
 	FFancyContainerSpec ContainerSpec;
 	TSharedPtr<FFancyDetailsContext> Context;
 
@@ -118,7 +131,12 @@ private:
 
 	bool bIsSyncingSelection = false;
 	bool bIsRefreshingDetails = false;
+	bool bIsNotifyingDataEdited = false;
+	/** 현재 사용자가 보고 있는 활성 탭인지 여부. 비활성 탭은 선택 이벤트를 컨텍스트에 덮어쓰지 않는다. */
+	bool bIsActiveTab = false;
 
+	FLinearColor LastAppliedTint = FLinearColor::Transparent;
 	FDelegateHandle ExternalPropertyChangedHandle;
 	FDelegateHandle ThemeChangedHandle;
+	FDelegateHandle ContextDataEditedHandle;
 };
