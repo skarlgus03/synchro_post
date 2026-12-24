@@ -76,6 +76,15 @@ public:
 	bool GetUseCardStyle() const { return LayoutModel.bUseCardStyle; }
 	void SetUseCardStyle(bool bDoUseCardStyle);
 
+	bool GetShowPreviewPanel() const { return LayoutModel.bShowPreviewPanel; }
+	void SetShowPreviewPanel(bool bDoShowPreviewPanel);
+
+	/**
+	 * 디스크의 .fancystyle.json / .fancytheme.json을 다시 읽어 현재 컨텍스트에 반영한다.
+	 * 파일이 깨졌거나 삭제된 경우에도 크래시 없이 자동 분석 레이아웃·기본 테마로 안전 폴백한다.
+	 */
+	void ReloadStyleAndThemeFromDisk(bool bDoReloadStyle = true, bool bDoReloadTheme = true);
+
 	/**
 	 * Master-Detail 선택 상태를 알린다.
 	 * bForceNotify=true이면 이전과 같은 (ContainerPath, ElementIndex)라도

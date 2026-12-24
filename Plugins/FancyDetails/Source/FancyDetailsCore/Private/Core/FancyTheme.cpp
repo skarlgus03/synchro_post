@@ -1,12 +1,18 @@
 #include "Core/FancyTheme.h"
 
 #include "Dom/JsonObject.h"
+#include "FancyDetailsCoreModule.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 
 namespace FancyThemePrivate
 {
+	const FString ThemeFileSuffix(TEXT(".fancytheme.json"));
+
 	FString ColorToHex(const FLinearColor& Color)
 	{
 		return Color.ToFColor(true).ToHex();
@@ -27,6 +33,82 @@ namespace FancyThemePrivate
 
 		const FColor Parsed = FColor::FromHex(HexValue);
 		InOutColor = FLinearColor(Parsed);
+		return true;
+	}
+
+	/**
+	 * 파일에서 테마를 읽고, 파일명 기반 CanonicalThemeName을 정식 ThemeName으로 확정한다.
+	 * JSON 내 themeName이 파일명과 다르거나 비어 있어도 메뉴/로드/감지 키가 어긋나지 않게 한다.
+	 */
+	bool LoadThemeFromFile(
+		const FString& FilePath,
+		FName CanonicalThemeName,
+		FFancyThemeData& OutTheme,
+		TArray<FString>* OutWarnings)
+	{
+		FString JsonContent;
+		if (FFileHelper::LoadFileToString(JsonContent, *FilePath) == false)
+		{
+			const FString Msg = FString::Printf(TEXT("테마 파일 읽기 실패('%s') → 다음 후보로 폴백"), *FilePath);
+			if (OutWarnings != nullptr)
+			{
+				OutWarnings->Add(Msg);
+			}
+			else
+			{
+				UE_LOG(LogFancyDetails, Warning, TEXT("[FancyDetails] %s"), *Msg);
+			}
+			return false;
+		}
+
+		TSharedPtr<FJsonObject> Root;
+		TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonContent);
+		if (FJsonSerializer::Deserialize(Reader, Root) == false || Root.IsValid() == false)
+		{
+			const FString Msg = FString::Printf(TEXT("테마 JSON 파싱 실패('%s') → 다음 후보로 폴백"), *FilePath);
+			if (OutWarnings != nullptr)
+			{
+				OutWarnings->Add(Msg);
+			}
+			else
+			{
+				UE_LOG(LogFancyDetails, Warning, TEXT("[FancyDetails] %s"), *Msg);
+			}
+			return false;
+		}
+
+		if (FFancyThemeData::FromJsonString(JsonContent, OutTheme) == false)
+		{
+			return false;
+		}
+
+		FString JsonThemeNameStr;
+		const bool bHasJsonThemeName = Root->TryGetStringField(TEXT("themeName"), JsonThemeNameStr) && JsonThemeNameStr.IsEmpty() == false;
+		if (bHasJsonThemeName && JsonThemeNameStr.Equals(CanonicalThemeName.ToString(), ESearchCase::IgnoreCase) == false)
+		{
+			const FString Msg = FString::Printf(
+				TEXT("테마 파일명('%s')과 JSON themeName('%s') 불일치('%s') → 파일명 기준으로 확정"),
+				*CanonicalThemeName.ToString(),
+				*JsonThemeNameStr,
+				*FilePath);
+			if (OutWarnings != nullptr)
+			{
+				OutWarnings->Add(Msg);
+			}
+			else
+			{
+				UE_LOG(LogFancyDetails, Warning, TEXT("[FancyDetails] %s"), *Msg);
+			}
+		}
+
+		OutTheme.ThemeName = CanonicalThemeName;
+
+		FString JsonDisplayNameStr;
+		if (Root->TryGetStringField(TEXT("displayName"), JsonDisplayNameStr) == false || JsonDisplayNameStr.IsEmpty())
+		{
+			OutTheme.DisplayName = FText::FromName(CanonicalThemeName);
+		}
+
 		return true;
 	}
 }
@@ -108,6 +190,169 @@ FFancyThemeData FFancyThemeData::FindBuiltinOrDefault(FName InThemeName)
 		}
 	}
 	return MakeDefaultDark();
+}
+
+FString FFancyThemeData::GetTeamThemeDirectory()
+{
+	return FPaths::Combine(FPaths::ProjectConfigDir(), TEXT("FancyDetails"));
+}
+
+FString FFancyThemeData::GetLocalOverrideThemeDirectory()
+{
+	return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Config"), TEXT("FancyDetails"));
+}
+
+FString FFancyThemeData::GetTeamThemeFilePath(FName InThemeName)
+{
+	if (InThemeName.IsNone())
+	{
+		return FString();
+	}
+	return FPaths::Combine(GetTeamThemeDirectory(), InThemeName.ToString() + TEXT(".fancytheme.json"));
+}
+
+FString FFancyThemeData::GetLocalOverrideThemeFilePath(FName InThemeName)
+{
+	if (InThemeName.IsNone())
+	{
+		return FString();
+	}
+	return FPaths::Combine(GetLocalOverrideThemeDirectory(), InThemeName.ToString() + TEXT(".fancytheme.json"));
+}
+
+FFancyThemeData FFancyThemeData::LoadThemeOrBuiltin(FName InThemeName, TArray<FString>* OutWarnings)
+{
+	if (InThemeName.IsNone())
+	{
+		return MakeDefaultDark();
+	}
+
+	const FString CandidatePaths[2] = {
+		GetLocalOverrideThemeFilePath(InThemeName),
+		GetTeamThemeFilePath(InThemeName),
+	};
+
+	for (const FString& FilePath : CandidatePaths)
+	{
+		if (FilePath.IsEmpty() || FPaths::FileExists(FilePath) == false)
+		{
+			continue;
+		}
+
+		FFancyThemeData ParsedTheme;
+		if (FancyThemePrivate::LoadThemeFromFile(FilePath, InThemeName, ParsedTheme, OutWarnings))
+		{
+			return ParsedTheme;
+		}
+	}
+
+	for (const FFancyThemeData& Builtin : GetBuiltinThemes())
+	{
+		if (Builtin.ThemeName == InThemeName)
+		{
+			return Builtin;
+		}
+	}
+
+	if (OutWarnings != nullptr)
+	{
+		OutWarnings->Add(FString::Printf(TEXT("테마 '%s'를 찾지 못해 DefaultDark로 폴백"), *InThemeName.ToString()));
+	}
+	return MakeDefaultDark();
+}
+
+TArray<FFancyThemeData> FFancyThemeData::GetAvailableThemes()
+{
+	TArray<FFancyThemeData> Result = GetBuiltinThemes();
+
+	auto MergeDirectory = [&Result](const FString& DirectoryPath)
+	{
+		if (FPaths::DirectoryExists(DirectoryPath) == false)
+		{
+			return;
+		}
+
+		TArray<FString> FoundFiles;
+		IFileManager::Get().FindFiles(FoundFiles, *FPaths::Combine(DirectoryPath, TEXT("*.fancytheme.json")), /*Files*/ true, /*Directories*/ false);
+		FoundFiles.Sort();
+
+		for (const FString& FileName : FoundFiles)
+		{
+			if (FileName.EndsWith(FancyThemePrivate::ThemeFileSuffix, ESearchCase::IgnoreCase) == false)
+			{
+				continue;
+			}
+			const FString BaseName = FileName.Left(FileName.Len() - FancyThemePrivate::ThemeFileSuffix.Len()).TrimStartAndEnd();
+			if (BaseName.IsEmpty())
+			{
+				continue;
+			}
+
+			const FName CanonicalName(*BaseName);
+			const FString FullPath = FPaths::Combine(DirectoryPath, FileName);
+			FFancyThemeData ParsedTheme;
+			if (FancyThemePrivate::LoadThemeFromFile(FullPath, CanonicalName, ParsedTheme, nullptr) == false)
+			{
+				continue;
+			}
+
+			FFancyThemeData* Existing = Result.FindByPredicate([&ParsedTheme](const FFancyThemeData& Candidate)
+			{
+				return Candidate.ThemeName == ParsedTheme.ThemeName;
+			});
+
+			if (Existing != nullptr)
+			{
+				*Existing = MoveTemp(ParsedTheme);
+			}
+			else
+			{
+				Result.Add(MoveTemp(ParsedTheme));
+			}
+		}
+	};
+
+	// 우선순위: 개인 로컬 오버라이드(Saved/) > 팀 공용(Config/) > 내장 프리셋
+	MergeDirectory(GetTeamThemeDirectory());
+	MergeDirectory(GetLocalOverrideThemeDirectory());
+	return Result;
+}
+
+bool FFancyThemeData::SaveLocalOverrideTheme(FString* OutSavedPath) const
+{
+	if (ThemeName.IsNone())
+	{
+		return false;
+	}
+
+	const FString FilePath = GetLocalOverrideThemeFilePath(ThemeName);
+	const FString JsonText = ToJsonString();
+	if (FFileHelper::SaveStringToFile(JsonText, *FilePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM) == false)
+	{
+		return false;
+	}
+
+	if (OutSavedPath != nullptr)
+	{
+		*OutSavedPath = FilePath;
+	}
+	return true;
+}
+
+bool FFancyThemeData::EqualsPalette(const FFancyThemeData& Other) const
+{
+	return ThemeName == Other.ThemeName
+		&& DisplayName.EqualTo(Other.DisplayName)
+		&& ShellBackgroundColor.Equals(Other.ShellBackgroundColor, 0.001f)
+		&& PanelBackgroundColor.Equals(Other.PanelBackgroundColor, 0.001f)
+		&& AccentColor.Equals(Other.AccentColor, 0.001f)
+		&& SelectedItemColor.Equals(Other.SelectedItemColor, 0.001f)
+		&& CategoryHeaderTint.Equals(Other.CategoryHeaderTint, 0.001f)
+		&& TextPrimaryColor.Equals(Other.TextPrimaryColor, 0.001f)
+		&& TextMutedColor.Equals(Other.TextMutedColor, 0.001f)
+		&& ValidBadgeColor.Equals(Other.ValidBadgeColor, 0.001f)
+		&& WarningBadgeColor.Equals(Other.WarningBadgeColor, 0.001f)
+		&& ErrorBadgeColor.Equals(Other.ErrorBadgeColor, 0.001f);
 }
 
 FString FFancyThemeData::ToJsonString() const

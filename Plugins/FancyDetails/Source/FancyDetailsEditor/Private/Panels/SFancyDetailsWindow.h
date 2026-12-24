@@ -12,9 +12,11 @@ class IDetailsView;
 class SBox;
 class SFancyAssetBrowserPanel;
 class SFancyMasterDetailPanel;
+class SFancyPreview2DPanel;
 class SHorizontalBox;
 class SWidget;
 class SWidgetSwitcher;
+struct FFancyStyleFileChangeBatch;
 
 /**
  * 단일 UObject(또는 Data-Only Blueprint CDO)를 대상으로 UToolMenus("FancyDetails.Toolbar") 상단 툴바,
@@ -50,9 +52,13 @@ public:
 	int32 GetMasterDetailPanelCount() const { return MasterDetailPanels.Num(); }
 	TSharedPtr<SFancyMasterDetailPanel> GetMasterDetailPanel(int32 ContainerIndex) const;
 	TSharedPtr<SFancyAssetBrowserPanel> GetAssetBrowserPanel() const { return AssetBrowserPanel; }
+	TSharedPtr<SFancyPreview2DPanel> GetPreview2DPanel() const;
 
 	bool IsBrowserVisible() const;
 	void SetBrowserExpanded(bool bDoExpand);
+
+	bool IsPreviewPanelVisible() const;
+	void SetPreviewExpanded(bool bDoExpand);
 
 	void ScheduleDebouncedValidation();
 
@@ -61,8 +67,10 @@ private:
 	void RebuildToolbar();
 	void RebuildValidationBanner();
 	void CancelValidationDebounce();
+	void SyncPreviewPanelVisibility();
 
 	void HandleToggleBrowser();
+	void HandleTogglePreview();
 	void HandleRevalidate();
 	void HandleSaveStyle();
 	FReply HandleTabButtonClicked(int32 TabIndex);
@@ -70,12 +78,15 @@ private:
 	FSlateColor GetShellBackgroundColor() const;
 	FSlateColor GetTabButtonColor(int32 TabIndex) const;
 	EVisibility GetBrowserDrawerVisibility() const;
+	EVisibility GetPreviewDrawerVisibility() const;
 	EVisibility GetValidationBannerVisibility() const;
 
 	void HandleLayoutChanged();
 	void HandleValidationUpdated(const FFancyValidationSummary& Summary);
 	void HandleThemeChanged(const FFancyThemeData& NewTheme);
 	void HandleDataEdited();
+	void HandlePreviewItemsUpdated();
+	void HandleStyleFilesChanged(const FFancyStyleFileChangeBatch& ChangeBatch);
 	void HandleExternalObjectPropertyChanged(UObject* InObject, FPropertyChangedEvent& InPropertyChangedEvent);
 	void HandleAllDetailsFinishedChangingProperties(const FPropertyChangedEvent& PropertyChangedEvent);
 
@@ -89,17 +100,26 @@ private:
 	TSharedPtr<SWidgetSwitcher> ContentSwitcher;
 
 	TSharedPtr<SFancyAssetBrowserPanel> AssetBrowserPanel;
+	TSharedPtr<SWidget> Preview2DWidget;
 	TSharedPtr<IDetailsView> AllDetailsView;
 	TArray<TSharedPtr<SWidget>> CategoryPanels;
 	TArray<TSharedPtr<SWidget>> MasterDetailPanels;
+	TArray<FName> BuiltTabKeys;
+	TWeakObjectPtr<UObject> LastBuiltTargetObject;
 
 	int32 ActiveTabIndex = 0;
 	bool bBrowserExpanded = false;
+	bool bPreviewExpanded = true;
+	bool bHasUserPreviewOverride = false;
+	bool bUserPreviewExpanded = true;
+	bool bLastHasPreviewItems = false;
 
 	FTSTicker::FDelegateHandle ValidationTickerHandle;
 	FDelegateHandle LayoutChangedHandle;
 	FDelegateHandle ValidationUpdatedHandle;
 	FDelegateHandle ThemeChangedHandle;
 	FDelegateHandle DataEditedHandle;
+	FDelegateHandle PreviewItemsUpdatedHandle;
+	FDelegateHandle StyleFilesChangedHandle;
 	FDelegateHandle ExternalPropertyChangedHandle;
 };

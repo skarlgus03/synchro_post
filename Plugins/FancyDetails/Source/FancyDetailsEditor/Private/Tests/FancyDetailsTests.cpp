@@ -1,16 +1,24 @@
+#include "AssetRegistry/AssetRegistryModule.h"
 #include "Core/FancyDetailsContext.h"
 #include "Core/FancyPanelRegistry.h"
 #include "Core/FancyPropertyAnalyzer.h"
 #include "Core/FancyTheme.h"
 #include "Editor.h"
 #include "Engine/Blueprint.h"
+#include "Engine/Texture2D.h"
+#include "FancyDetailsEditorModule.h"
+#include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
+#include "HotReload/FancyStyleHotReloadWatcher.h"
 #include "IDetailsView.h"
+#include "IDirectoryWatcher.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
 #include "Modules/ModuleManager.h"
 #include "Panels/SFancyDetailsWindow.h"
 #include "Panels/SFancyMasterDetailPanel.h"
+#include "Panels/SFancyPreview2DPanel.h"
 #include "PropertyEditorModule.h"
 #include "PropertyHandle.h"
 #include "ScopedTransaction.h"
@@ -961,6 +969,470 @@ bool FFancySelectionAndRegistrySafetyTest::RunTest(const FString& Parameters)
 			.ContainerSpec(Model.Containers[Args.ItemIndex])
 			.Context(Args.Context);
 	}));
+
+	return true;
+}
+
+namespace FancyDetailsTestsPrivate
+{
+	struct FScopedTempFileCleanup
+	{
+		TArray<FString> FilePaths;
+
+		~FScopedTempFileCleanup()
+		{
+			for (const FString& Path : FilePaths)
+			{
+				if (Path.IsEmpty() == false && FPaths::FileExists(Path))
+				{
+					IFileManager::Get().Delete(*Path, /*RequireExists*/ false, /*EvenReadOnly*/ true, /*Quiet*/ true);
+				}
+			}
+		}
+	};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FFancyPreview2DAutoDetectAndSelectionTest,
+	"FancyDetails.Preview2D.AutoDetectGalleryAndSelectionSync",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FFancyPreview2DAutoDetectAndSelectionTest::RunTest(const FString& Parameters)
+{
+	// 1) 2D 리소스가 0개인 에셋은 프리뷰 패널 자동 숨김
+	UFancyTestWrapperAsset* ZeroPreviewAsset = FancyDetailsTestsPrivate::CreateWrapperTestAsset();
+	TSharedRef<SFancyDetailsWindow> ZeroWindow = SNew(SFancyDetailsWindow)
+		.TargetObject(ZeroPreviewAsset);
+	TestEqual(TEXT("2D 리소스 0개 분석"), ZeroWindow->GetLayoutModel().Preview2DFields.Num(), 0);
+	TestFalse(TEXT("2D 리소스 0개 시 프리뷰 패널 자동 숨김"), ZeroWindow->IsPreviewPanelVisible());
+
+	// 2) 다수 2D 리소스 + FancyPreview 우선순위 + Master-Detail 선택 연동
+	UFancyTestPreview2DAsset* PreviewAsset = NewObject<UFancyTestPreview2DAsset>(
+		GetTransientPackage(),
+		NAME_None,
+		RF_Transient | RF_Transactional);
+
+	UTexture2D* PrimaryTex = UTexture2D::CreateTransient(64, 32, PF_B8G8R8A8, FName(TEXT("T_FancyPrimary")));
+	UTexture2D* SecondaryTex = UTexture2D::CreateTransient(128, 128, PF_B8G8R8A8, FName(TEXT("T_FancySecondary")));
+	UTexture2D* Item0Tex = UTexture2D::CreateTransient(32, 32, PF_B8G8R8A8, FName(TEXT("T_FancyItem0")));
+	UTexture2D* Item1Tex = UTexture2D::CreateTransient(48, 48, PF_B8G8R8A8, FName(TEXT("T_FancyItem1")));
+
+	PreviewAsset->SecondaryIcon = SecondaryTex;
+	PreviewAsset->PrimaryIcon = PrimaryTex;
+	PreviewAsset->BadgeBrush.SetResourceObject(SecondaryTex);
+	PreviewAsset->BadgeBrush.ImageSize = FVector2D(40.0, 40.0);
+
+	FFancyTestPreviewItem Entry0;
+	Entry0.DisplayName = TEXT("EntryZero");
+	Entry0.ItemIcon = Item0Tex;
+	FFancyTestPreviewItem Entry1;
+	Entry1.DisplayName = TEXT("EntryOne");
+	Entry1.ItemIcon = Item1Tex;
+	PreviewAsset->VisualEntries.Add(Entry0);
+	PreviewAsset->VisualEntries.Add(Entry1);
+
+	TSharedRef<SFancyDetailsWindow> PreviewWindow = SNew(SFancyDetailsWindow)
+		.TargetObject(PreviewAsset);
+
+	const FFancyLayoutModel& Model = PreviewWindow->GetLayoutModel();
+	TestEqual(TEXT("루트 2D 프리뷰 필드 4개 감지"), Model.Preview2DFields.Num(), 4);
+	if (Model.Preview2DFields.Num() >= 1)
+	{
+		TestEqual(TEXT("FancyPreview 메타 필드(PrimaryIcon)가 루트 0번 최우선"), Model.Preview2DFields[0].PropertyChain.ToPathString(), FString(TEXT("PrimaryIcon")));
+		TestTrue(TEXT("PrimaryIcon bIsPrimary==true"), Model.Preview2DFields[0].bIsPrimary);
+	}
+
+	TestTrue(TEXT("2D 리소스 보유 시 프리뷰 패널 자동 표시"), PreviewWindow->IsPreviewPanelVisible());
+	TSharedPtr<SFancyPreview2DPanel> PreviewPanel = PreviewWindow->GetPreview2DPanel();
+	if (TestTrue(TEXT("SFancyPreview2DPanel 유효"), PreviewPanel.IsValid()) == false)
+	{
+		return false;
+	}
+
+	TestTrue(TEXT("2개 이상 리소스 시 갤러리 모드"), PreviewPanel->IsGalleryMode());
+	TestTrue(TEXT("초기 표시 상태 bIsPanelShown==true"), PreviewPanel->IsPanelShown());
+
+	// 기본 활성 탭은 Master-Detail(VisualEntries) 0번 항목이므로 Item0Tex가 최상단(0번)에 표시돼야 함
+	if (const FFancyResolvedPreview2DItem* TopItem = PreviewPanel->GetPreviewItem(0))
+	{
+		TestTrue(TEXT("Master-Detail 선택 항목 리소스가 최상단 우선"), TopItem->Spec.bFromSelectedContainerItem);
+		TestEqual(TEXT("초기 선택 항목 0번 텍스처 일치"), TopItem->LoadedAsset.Get(), static_cast<UObject*>(Item0Tex));
+	}
+
+	// Master-Detail 선택을 1번으로 전환하면 프리뷰 0번도 Item1Tex로 실시간 연동
+	if (TSharedPtr<SFancyMasterDetailPanel> MasterPanel = PreviewWindow->GetMasterDetailPanel(0))
+	{
+		MasterPanel->SelectIndex(1);
+		if (const FFancyResolvedPreview2DItem* SwitchedItem = PreviewPanel->GetPreviewItem(0))
+		{
+			TestEqual(TEXT("선택 전환 후 1번 항목 텍스처로 즉시 연동"), SwitchedItem->LoadedAsset.Get(), static_cast<UObject*>(Item1Tex));
+		}
+	}
+
+	// All 탭으로 전환하면 Master-Detail 선택이 해제되고 루트 FancyPreview(PrimaryIcon)가 0번으로 올라옴
+	PreviewWindow->SetActiveTabIndex(0);
+	TestEqual(TEXT("All 탭에서는 루트 2D 필드 4개만 표시"), PreviewPanel->GetPreviewItemCount(), 4);
+	if (const FFancyResolvedPreview2DItem* RootTopItem = PreviewPanel->GetPreviewItem(0))
+	{
+		TestFalse(TEXT("All 탭 0번은 루트 필드"), RootTopItem->Spec.bFromSelectedContainerItem);
+		TestEqual(TEXT("루트 0번은 PrimaryIcon"), RootTopItem->LoadedAsset.Get(), static_cast<UObject*>(PrimaryTex));
+
+		const FString MetaStr = SFancyPreview2DPanel::BuildMetadataText(*RootTopItem);
+		TestTrue(TEXT("메타 텍스트에 해상도 64x32 포함"), MetaStr.Contains(TEXT("64x32")));
+		TestTrue(TEXT("메타 텍스트에 Alpha 정보 포함"), MetaStr.Contains(TEXT("Alpha:")));
+	}
+
+	// 프리뷰 토글 오프 시 숨김 상태 및 패널 Shown 플래그 동기화 확인
+	const int32 RebuildsBeforeCardSwitch = PreviewPanel->GetFullRebuildCount();
+	PreviewPanel->SelectPreviewItem(1);
+	TestEqual(TEXT("이미 로드된 카드 전환 시 갤러리 전체 재구성 0회(스크롤 보존)"), PreviewPanel->GetFullRebuildCount(), RebuildsBeforeCardSwitch);
+
+	// Interactive 드래그 이벤트는 프리뷰를 재구성하지 않아야 함
+	FPropertyChangedEvent InteractiveEvt(nullptr, EPropertyChangeType::Interactive);
+	FCoreUObjectDelegates::OnObjectPropertyChanged.Broadcast(PreviewAsset, InteractiveEvt);
+	TestEqual(TEXT("Interactive 드래그 중 프리뷰 전체 재구성 0회"), PreviewPanel->GetFullRebuildCount(), RebuildsBeforeCardSwitch);
+
+	// 빈 FSlateBrush는 기본 DrawAs=Image여도 bHasReference==false로 취급해야 함
+	PreviewAsset->BadgeBrush = FSlateBrush();
+	PreviewPanel->RefreshItems();
+	bool bFoundEmptyBrush = false;
+	for (int32 Idx = 0; Idx < PreviewPanel->GetPreviewItemCount(); ++Idx)
+	{
+		if (const FFancyResolvedPreview2DItem* Item = PreviewPanel->GetPreviewItem(Idx))
+		{
+			if (Item->Spec.PropertyChain.ToPathString().Equals(TEXT("BadgeBrush"), ESearchCase::IgnoreCase))
+			{
+				bFoundEmptyBrush = true;
+				TestFalse(TEXT("빈 FSlateBrush bHasReference==false"), Item->bHasReference);
+				TestFalse(TEXT("빈 FSlateBrush IsLoaded()==false"), Item->IsLoaded());
+				TestTrue(TEXT("빈 FSlateBrush 메타에 Empty 포함"), SFancyPreview2DPanel::BuildMetadataText(*Item).Contains(TEXT("Empty")));
+			}
+		}
+	}
+	TestTrue(TEXT("BadgeBrush 항목 조회 성공"), bFoundEmptyBrush);
+
+	// hiddenProperties에 지정된 2D 필드는 프리뷰에서도 제외돼야 함
+	FFancyLayoutModel HiddenModel = PreviewWindow->GetLayoutModel();
+	HiddenModel.HiddenPropertyPaths.AddUnique(TEXT("SecondaryIcon"));
+	PreviewWindow->GetContext()->ApplyLayoutModel(HiddenModel);
+	bool bHasHiddenSecondary = false;
+	for (int32 Idx = 0; Idx < PreviewPanel->GetPreviewItemCount(); ++Idx)
+	{
+		if (const FFancyResolvedPreview2DItem* Item = PreviewPanel->GetPreviewItem(Idx))
+		{
+			if (Item->Spec.PropertyChain.ToPathString().Equals(TEXT("SecondaryIcon"), ESearchCase::IgnoreCase))
+			{
+				bHasHiddenSecondary = true;
+			}
+		}
+	}
+	TestFalse(TEXT("hiddenProperties 지정 필드는 2D 프리뷰에서 제외"), bHasHiddenSecondary);
+
+	// 프리뷰 토글 오프 시 숨김 상태·지연 재구성 확인
+	PreviewWindow->SetPreviewExpanded(false);
+	TestFalse(TEXT("토글 오프 시 프리뷰 패널 숨김"), PreviewWindow->IsPreviewPanelVisible());
+	TestFalse(TEXT("토글 오프 시 PanelShown==false"), PreviewPanel->IsPanelShown());
+	const int32 RebuildsWhileHidden = PreviewPanel->GetFullRebuildCount();
+	PreviewPanel->RefreshItems();
+	TestEqual(TEXT("프리뷰 숨김 상태에서 RefreshItems 시 위젯 재구성 지연"), PreviewPanel->GetFullRebuildCount(), RebuildsWhileHidden);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FFancyPreview2DSoftOnDemandLoadTest,
+	"FancyDetails.Preview2D.SoftObjectOnDemandLoad",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FFancyPreview2DSoftOnDemandLoadTest::RunTest(const FString& Parameters)
+{
+	FancyDetailsTestsPrivate::FScopedTempFileCleanup Cleanup;
+
+	// AssetRegistry에서 현재 메모리에 아직 로드되지 않은 실제 UTexture2D 에셋 2개를 찾는다.
+	FAssetRegistryModule& AssetRegistryModule = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry"));
+	IAssetRegistry& AssetRegistry = AssetRegistryModule.Get();
+
+	TArray<FAssetData> TextureAssets;
+	AssetRegistry.GetAssetsByClass(UTexture2D::StaticClass()->GetClassPathName(), TextureAssets, /*bSearchSubClasses*/ false);
+
+	TArray<FSoftObjectPath> UnloadedPaths;
+	for (const FAssetData& AssetData : TextureAssets)
+	{
+		if (AssetData.FastGetAsset(false) == nullptr)
+		{
+			UnloadedPaths.Add(AssetData.GetSoftObjectPath());
+			if (UnloadedPaths.Num() >= 2)
+			{
+				break;
+			}
+		}
+	}
+
+	UFancyTestSoftPreviewAsset* SoftAsset = NewObject<UFancyTestSoftPreviewAsset>(
+		GetTransientPackage(),
+		NAME_None,
+		RF_Transient | RF_Transactional);
+
+	const bool bHasRealUnloadedTextures = (UnloadedPaths.Num() >= 2);
+	if (bHasRealUnloadedTextures)
+	{
+		SoftAsset->FirstSoftTex = TSoftObjectPtr<UTexture2D>(UnloadedPaths[0]);
+		SoftAsset->SecondSoftTex = TSoftObjectPtr<UTexture2D>(UnloadedPaths[1]);
+	}
+	else
+	{
+		SoftAsset->FirstSoftTex = TSoftObjectPtr<UTexture2D>(FSoftObjectPath(TEXT("/Game/__FancyNonExistent__/T_Fake1.T_Fake1")));
+		SoftAsset->SecondSoftTex = TSoftObjectPtr<UTexture2D>(FSoftObjectPath(TEXT("/Game/__FancyNonExistent__/T_Fake2.T_Fake2")));
+	}
+
+	// 1) 분석 + 값 해석 단계에서는 TSoftObjectPtr를 절대 로드하지 않아야 함
+	const FFancyLayoutModel Analyzed = FFancyPropertyAnalyzer::AnalyzeObject(SoftAsset);
+	TArray<FFancyResolvedPreview2DItem> ResolvedItems;
+	FFancyPropertyAnalyzer::ResolvePreview2DItems(SoftAsset, Analyzed, NAME_None, INDEX_NONE, ResolvedItems);
+	TestEqual(TEXT("Soft 2D 필드 2개 감지"), ResolvedItems.Num(), 2);
+	TestTrue(TEXT("분석 직후 FirstSoftTex 미로드 유지"), SoftAsset->FirstSoftTex.Get() == nullptr);
+	TestTrue(TEXT("분석 직후 SecondSoftTex 미로드 유지"), SoftAsset->SecondSoftTex.Get() == nullptr);
+	if (ResolvedItems.Num() == 2)
+	{
+		TestTrue(TEXT("0번 항목 IsUnloadedSoftAsset()==true"), ResolvedItems[0].IsUnloadedSoftAsset());
+		TestTrue(TEXT("1번 항목 IsUnloadedSoftAsset()==true"), ResolvedItems[1].IsUnloadedSoftAsset());
+	}
+
+	// 2) showPreviewPanel: false 스타일로 창을 열면 패널이 숨겨진 상태이므로 둘 다 미로드 유지돼야 함
+	const FString StylePath = FFancyStyleSheetSerializer::GetLocalOverrideStyleFilePath(UFancyTestSoftPreviewAsset::StaticClass());
+	Cleanup.FilePaths.Add(StylePath);
+	const FString HiddenPreviewStyleJson = TEXT(R"({
+		"schemaVersion": 1,
+		"showPreviewPanel": false
+	})");
+	TestTrue(TEXT("테스트용 숨김 프리뷰 스타일 저장"), FFileHelper::SaveStringToFile(HiddenPreviewStyleJson, *StylePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
+
+	TSharedRef<SFancyDetailsWindow> Window = SNew(SFancyDetailsWindow)
+		.TargetObject(SoftAsset);
+	TSharedPtr<SFancyPreview2DPanel> PreviewPanel = Window->GetPreview2DPanel();
+	if (TestTrue(TEXT("PreviewPanel 유효"), PreviewPanel.IsValid()) == false)
+	{
+		return false;
+	}
+
+	TestFalse(TEXT("스타일 showPreviewPanel=false 시 프리뷰 숨김"), Window->IsPreviewPanelVisible());
+	TestTrue(TEXT("프리뷰 숨김 상태에서 FirstSoftTex 미로드 유지"), SoftAsset->FirstSoftTex.Get() == nullptr);
+	TestTrue(TEXT("프리뷰 숨김 상태에서 SecondSoftTex 미로드 유지"), SoftAsset->SecondSoftTex.Get() == nullptr);
+
+	// 3) 프리뷰를 펼치면 확대 선택된 0번(FirstSoftTex)만 온디맨드 로드, 비선택 1번(SecondSoftTex)은 미로드 유지
+	Window->SetPreviewExpanded(true);
+	TestTrue(TEXT("프리뷰 펼침 후 IsPreviewPanelVisible()==true"), Window->IsPreviewPanelVisible());
+	TestTrue(TEXT("비선택 갤러리 카드 SecondSoftTex는 여전히 미로드 유지"), SoftAsset->SecondSoftTex.Get() == nullptr);
+
+	if (bHasRealUnloadedTextures)
+	{
+		TestTrue(TEXT("프리뷰 표시 후 선택된 FirstSoftTex 온디맨드 로드됨"), SoftAsset->FirstSoftTex.Get() != nullptr);
+
+		// 4) 1번 카드를 클릭 선택하면 그때 비로소 SecondSoftTex가 온디맨드 로드됨
+		PreviewPanel->SelectPreviewItem(1);
+		TestTrue(TEXT("1번 카드 선택 후 SecondSoftTex 온디맨드 로드됨"), SoftAsset->SecondSoftTex.Get() != nullptr);
+	}
+	else
+	{
+		AddInfo(TEXT("환경에 미로드 UTexture2D 에셋이 2개 미만이어서 가짜 SoftObjectPath로 미로드 유지 계약만 검증함."));
+	}
+
+	// 4) 프리뷰를 꺼 둔 상태에서 다른 Soft 에셋으로 전환해도 프리뷰가 다시 켜지거나 Soft 에셋이 로드되지 않아야 함
+	Window->SetPreviewExpanded(false);
+	TestFalse(TEXT("프리뷰 오프 상태 확인"), Window->IsPreviewPanelVisible());
+
+	if (bHasRealUnloadedTextures && TextureAssets.Num() >= 3)
+	{
+		FSoftObjectPath ThirdUnloadedPath;
+		for (const FAssetData& AssetData : TextureAssets)
+		{
+			const FSoftObjectPath CandidatePath = AssetData.GetSoftObjectPath();
+			if (AssetData.FastGetAsset(false) == nullptr && UnloadedPaths.Contains(CandidatePath) == false)
+			{
+				ThirdUnloadedPath = CandidatePath;
+				break;
+			}
+		}
+
+		if (ThirdUnloadedPath.IsNull() == false)
+		{
+			UFancyTestSoftPreviewAsset* SecondSoftAsset = NewObject<UFancyTestSoftPreviewAsset>(
+				GetTransientPackage(),
+				NAME_None,
+				RF_Transient | RF_Transactional);
+			SecondSoftAsset->FirstSoftTex = TSoftObjectPtr<UTexture2D>(ThirdUnloadedPath);
+
+			// 스타일 파일을 지워 기본값(showPreviewPanel=true)이더라도 사용자 오프 상태가 유지돼야 함
+			IFileManager::Get().Delete(*StylePath, false, true, true);
+			Window->GetContext()->SetTargetObject(SecondSoftAsset);
+			TestFalse(TEXT("에셋 전환 후에도 사용자 Preview Off 유지"), Window->IsPreviewPanelVisible());
+			TestTrue(TEXT("Preview Off 유지 상태에서 새 에셋의 Soft 텍스처 미로드 유지"), SecondSoftAsset->FirstSoftTex.Get() == nullptr);
+		}
+	}
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FFancyHotReloadStyleAndThemeTest,
+	"FancyDetails.HotReload.StyleThemeLiveReloadAndFallback",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FFancyHotReloadStyleAndThemeTest::RunTest(const FString& Parameters)
+{
+	FancyDetailsTestsPrivate::FScopedTempFileCleanup Cleanup;
+
+	const FName TestThemeName(TEXT("FancyHotReloadTestTheme"));
+	const FString ThemePath = FFancyThemeData::GetLocalOverrideThemeFilePath(TestThemeName);
+	const FString StylePath = FFancyStyleSheetSerializer::GetLocalOverrideStyleFilePath(UFancyTestPlainObject::StaticClass());
+	Cleanup.FilePaths.Add(ThemePath);
+	Cleanup.FilePaths.Add(StylePath);
+
+	// 사전 잔여 파일 정리
+	IFileManager::Get().Delete(*ThemePath, false, true, true);
+	IFileManager::Get().Delete(*StylePath, false, true, true);
+
+	UFancyTestPlainObject* PlainObj = NewObject<UFancyTestPlainObject>(
+		GetTransientPackage(),
+		NAME_None,
+		RF_Transient | RF_Transactional);
+
+	TSharedRef<SFancyDetailsWindow> Window = SNew(SFancyDetailsWindow)
+		.TargetObject(PlainObj);
+	TSharedRef<FFancyDetailsContext> Context = Window->GetContext();
+
+	TestEqual(TEXT("초기 테마 DefaultDark"), Context->GetTheme().ThemeName, FName(TEXT("DefaultDark")));
+	TestFalse(TEXT("초기 스타일 Classic(bUseCardStyle==false)"), Context->GetUseCardStyle());
+
+	TSharedPtr<FFancyStyleHotReloadWatcher> Watcher = FFancyDetailsEditorModule::Get().GetHotReloadWatcher();
+	if (TestTrue(TEXT("HotReloadWatcher 인스턴스 유효"), Watcher.IsValid()) == false)
+	{
+		return false;
+	}
+
+	// 1) 커스텀 .fancytheme.json + .fancystyle.json 생성 후 Hot Reload 트리거 → 열린 창 즉시 반영
+	FFancyThemeData CustomTheme = FFancyThemeData::MakeDefaultDark();
+	CustomTheme.ThemeName = TestThemeName;
+	CustomTheme.DisplayName = FText::FromString(TEXT("Hot Reload Test Theme"));
+	CustomTheme.AccentColor = FLinearColor(FColor::FromHex(TEXT("FF11CC55")));
+	TestTrue(TEXT("커스텀 테마 파일 저장"), CustomTheme.SaveLocalOverrideTheme());
+
+	const FString StyleV1Json = TEXT(R"({
+		"schemaVersion": 1,
+		"useCardStyle": true,
+		"theme": "FancyHotReloadTestTheme"
+	})");
+	TestTrue(TEXT("스타일 파일 v1 저장"), FFileHelper::SaveStringToFile(StyleV1Json, *StylePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
+
+	TArray<FFileChangeData> StyleChanges;
+	StyleChanges.Emplace(StylePath, FFileChangeData::FCA_Modified);
+	Watcher->ProcessFileChanges(StyleChanges, /*bDoFlushImmediately*/ true);
+
+	TestTrue(TEXT("Hot Reload 후 Card 스타일 즉시 반영"), Context->GetUseCardStyle());
+	TestEqual(TEXT("Hot Reload 후 커스텀 테마 이름 즉시 반영"), Context->GetTheme().ThemeName, TestThemeName);
+	TestTrue(TEXT("Hot Reload 후 커스텀 테마 AccentColor 반영"), Context->GetTheme().AccentColor.Equals(CustomTheme.AccentColor, 0.02f));
+
+	// 2) .fancytheme.json 컬러 수정 후 Hot Reload 트리거 → 열린 창 테마 즉시 갱신
+	CustomTheme.AccentColor = FLinearColor(FColor::FromHex(TEXT("FFDD3322")));
+	TestTrue(TEXT("커스텀 테마 파일 v2 덮어쓰기"), CustomTheme.SaveLocalOverrideTheme());
+
+	TArray<FFileChangeData> ThemeChanges;
+	ThemeChanges.Emplace(ThemePath, FFileChangeData::FCA_Modified);
+	Watcher->ProcessFileChanges(ThemeChanges, /*bDoFlushImmediately*/ true);
+
+	TestTrue(TEXT("테마 파일 수정 후 새 AccentColor 즉시 반영"), Context->GetTheme().AccentColor.Equals(CustomTheme.AccentColor, 0.02f));
+
+	// 2-b) 깨진 테마 JSON → DefaultDark 폴백(단 LayoutModel.ThemeName은 요청 이름 유지) → 복구 시 자동 재반영
+	TestTrue(TEXT("깨진 테마 JSON 덮어쓰기"), FFileHelper::SaveStringToFile(TEXT("{ broken theme json !!!"), *ThemePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
+	Watcher->ProcessFileChanges(ThemeChanges, /*bDoFlushImmediately*/ true);
+	TestEqual(TEXT("깨진 테마 JSON 시 CurrentTheme은 DefaultDark로 폴백"), Context->GetTheme().ThemeName, FName(TEXT("DefaultDark")));
+	TestEqual(TEXT("깨진 테마 JSON 시에도 LayoutModel.ThemeName은 요청 이름 유지"), Context->GetLayoutModel().ThemeName, TestThemeName);
+
+	CustomTheme.AccentColor = FLinearColor(FColor::FromHex(TEXT("FF3399FF")));
+	TestTrue(TEXT("테마 JSON 정상 복구 저장"), CustomTheme.SaveLocalOverrideTheme());
+	Watcher->ProcessFileChanges(ThemeChanges, /*bDoFlushImmediately*/ true);
+	TestEqual(TEXT("테마 파일 복구 후 커스텀 테마 자동 재반영"), Context->GetTheme().ThemeName, TestThemeName);
+	TestTrue(TEXT("테마 파일 복구 후 복구된 AccentColor 즉시 반영"), Context->GetTheme().AccentColor.Equals(CustomTheme.AccentColor, 0.02f));
+
+	// 2-c) 테마 파일명과 JSON themeName 불일치·누락 시 파일명 기준으로 확정되고 DefaultDark를 덮어쓰지 않아야 함
+	const FName CanonThemeName(TEXT("FancyCanonFilenameTheme"));
+	const FString CanonThemePath = FFancyThemeData::GetLocalOverrideThemeFilePath(CanonThemeName);
+	Cleanup.FilePaths.Add(CanonThemePath);
+
+	const FString MissingNameThemeJson = TEXT(R"({
+		"schemaVersion": 1,
+		"colors": { "accent": "FFAA44EE" }
+	})");
+	TestTrue(TEXT("themeName 누락 테마 파일 저장"), FFileHelper::SaveStringToFile(MissingNameThemeJson, *CanonThemePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
+	const FFancyThemeData LoadedMissingName = FFancyThemeData::LoadThemeOrBuiltin(CanonThemeName);
+	TestEqual(TEXT("themeName 누락 시 파일명을 정식 ThemeName으로 확정"), LoadedMissingName.ThemeName, CanonThemeName);
+
+	const TArray<FFancyThemeData> AvailableThemes = FFancyThemeData::GetAvailableThemes();
+	const FFancyThemeData* BuiltinDefaultInMenu = AvailableThemes.FindByPredicate([](const FFancyThemeData& T)
+	{
+		return T.ThemeName == FName(TEXT("DefaultDark"));
+	});
+	TestNotNull(TEXT("내장 DefaultDark 메뉴 항목 존재"), BuiltinDefaultInMenu);
+	if (BuiltinDefaultInMenu != nullptr)
+	{
+		TestTrue(TEXT("themeName 누락 파일이 내장 DefaultDark 색상을 덮어쓰지 않음"),
+			BuiltinDefaultInMenu->AccentColor.Equals(FFancyThemeData::MakeDefaultDark().AccentColor, 0.02f));
+	}
+
+	const FString MismatchedNameThemeJson = TEXT(R"({
+		"schemaVersion": 1,
+		"themeName": "TotallyDifferentInnerName",
+		"colors": { "accent": "FF22BB88" }
+	})");
+	TestTrue(TEXT("themeName 불일치 테마 파일 저장"), FFileHelper::SaveStringToFile(MismatchedNameThemeJson, *CanonThemePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
+	TArray<FString> MismatchWarnings;
+	const FFancyThemeData LoadedMismatched = FFancyThemeData::LoadThemeOrBuiltin(CanonThemeName, &MismatchWarnings);
+	TestEqual(TEXT("themeName 불일치 시 파일명으로 확정"), LoadedMismatched.ThemeName, CanonThemeName);
+	TestTrue(TEXT("themeName 불일치 경고 기록"), MismatchWarnings.Num() > 0);
+
+	// 2-d) Save Style / 외부 스타일 수정 시 현재 활성 탭과 Master-Detail 선택 인덱스 유지 확인
+	FFancyTestEntry ExtraEntry0;
+	ExtraEntry0.DisplayName = TEXT("Stay0");
+	FFancyTestEntry ExtraEntry1;
+	ExtraEntry1.DisplayName = TEXT("Stay1");
+	PlainObj->Items.Add(ExtraEntry0);
+	PlainObj->Items.Add(ExtraEntry1);
+	if (TSharedPtr<SFancyMasterDetailPanel> MasterPanel = Window->GetMasterDetailPanel(0))
+	{
+		MasterPanel->RefreshFromObject();
+		const int32 MasterTabIdx = Window->GetActiveTabIndex();
+		MasterPanel->SelectIndex(1);
+		TestEqual(TEXT("리로드 전 선택 인덱스 1"), MasterPanel->GetSelectedIndex(), 1);
+
+		const FString StyleToggleCardJson = TEXT(R"({
+			"schemaVersion": 1,
+			"useCardStyle": false,
+			"theme": "FancyHotReloadTestTheme"
+		})");
+		TestTrue(TEXT("스타일 변경 파일 저장"), FFileHelper::SaveStringToFile(StyleToggleCardJson, *StylePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
+		Watcher->ProcessFileChanges(StyleChanges, /*bDoFlushImmediately*/ true);
+
+		TestEqual(TEXT("스타일 Hot Reload 후 활성 탭 인덱스 유지"), Window->GetActiveTabIndex(), MasterTabIdx);
+		if (TSharedPtr<SFancyMasterDetailPanel> RebuiltMasterPanel = Window->GetMasterDetailPanel(0))
+		{
+			TestEqual(TEXT("스타일 Hot Reload 후 선택 인덱스 1 복원"), RebuiltMasterPanel->GetSelectedIndex(), 1);
+		}
+	}
+
+	// 3) 깨진 .fancystyle.json 저장 후 Hot Reload 트리거 → 크래시 없이 자동 분석 레이아웃으로 안전 폴백
+	TestTrue(TEXT("깨진 스타일 JSON 덮어쓰기"), FFileHelper::SaveStringToFile(TEXT("{ broken style json !!!"), *StylePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
+	Watcher->ProcessFileChanges(StyleChanges, /*bDoFlushImmediately*/ true);
+
+	TestFalse(TEXT("깨진 스타일 JSON 시 기본 Classic 스타일로 폴백"), Context->GetUseCardStyle());
+	TestEqual(TEXT("깨진 스타일 JSON 시 기본 테마 DefaultDark로 폴백"), Context->GetTheme().ThemeName, FName(TEXT("DefaultDark")));
+	TestEqual(TEXT("깨진 스타일 JSON 시 자동 분석 컨테이너(Items) 보존"), Context->GetLayoutModel().Containers.Num(), 1);
+
+	// 4) 깨진 .fancytheme.json 직접 로드 시 경고 기록 + DefaultDark 안전 폴백
+	TestTrue(TEXT("깨진 테마 JSON 덮어쓰기"), FFileHelper::SaveStringToFile(TEXT("{ broken theme json !!!"), *ThemePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
+	TArray<FString> BrokenThemeWarnings;
+	const FFancyThemeData FallbackTheme = FFancyThemeData::LoadThemeOrBuiltin(TestThemeName, &BrokenThemeWarnings);
+	TestEqual(TEXT("깨진 테마 JSON 시 DefaultDark 폴백"), FallbackTheme.ThemeName, FName(TEXT("DefaultDark")));
+	TestTrue(TEXT("깨진 테마 JSON 시 경고 기록"), BrokenThemeWarnings.Num() > 0);
 
 	return true;
 }

@@ -10,10 +10,12 @@
 #include "Framework/Docking/TabManager.h"
 #include "Framework/MultiBox/MultiBoxBuilder.h"
 #include "HAL/IConsoleManager.h"
+#include "HotReload/FancyStyleHotReloadWatcher.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Panels/SFancyCategoryDetailsPanel.h"
 #include "Panels/SFancyDetailsWindow.h"
 #include "Panels/SFancyMasterDetailPanel.h"
+#include "Panels/SFancyPreview2DPanel.h"
 #include "Styling/AppStyle.h"
 #include "ToolMenus.h"
 #include "Toolkits/AssetEditorToolkitMenuContext.h"
@@ -127,6 +129,18 @@ namespace FancyDetailsEditorModulePrivate
 					.ContainerSpec(Model.Containers[Args.ItemIndex])
 					.Context(Args.Context);
 			}));
+
+		Registry.RegisterPanelFactory(
+			FName(TEXT("Preview2D")),
+			FOnCreateFancyPanel::CreateLambda([](const FFancyPanelBuildArgs& Args) -> TSharedPtr<SWidget>
+			{
+				if (Args.Context.IsValid() == false)
+				{
+					return nullptr;
+				}
+				return SNew(SFancyPreview2DPanel)
+					.Context(Args.Context);
+			}));
 	}
 
 	void UnregisterBuiltinPanelFactories()
@@ -134,6 +148,7 @@ namespace FancyDetailsEditorModulePrivate
 		FFancyPanelRegistry& Registry = FFancyPanelRegistry::Get();
 		Registry.UnregisterPanelFactory(FName(TEXT("CategoryDetails")));
 		Registry.UnregisterPanelFactory(FName(TEXT("MasterDetail")));
+		Registry.UnregisterPanelFactory(FName(TEXT("Preview2D")));
 	}
 }
 
@@ -142,6 +157,9 @@ const FName FFancyDetailsEditorModule::ToolbarMenuName(TEXT("FancyDetails.Toolba
 void FFancyDetailsEditorModule::StartupModule()
 {
 	FancyDetailsEditorModulePrivate::RegisterBuiltinPanelFactories();
+
+	HotReloadWatcher = MakeShared<FFancyStyleHotReloadWatcher>();
+	HotReloadWatcher->StartWatching();
 
 	UToolMenus::RegisterStartupCallback(
 		FSimpleMulticastDelegate::FDelegate::CreateRaw(this, &FFancyDetailsEditorModule::RegisterMenus));
@@ -152,6 +170,11 @@ void FFancyDetailsEditorModule::StartupModule()
 void FFancyDetailsEditorModule::ShutdownModule()
 {
 	UnregisterConsoleCommands();
+	if (HotReloadWatcher.IsValid())
+	{
+		HotReloadWatcher->StopWatching();
+		HotReloadWatcher.Reset();
+	}
 	UToolMenus::UnRegisterStartupCallback(this);
 	UToolMenus::UnregisterOwner(this);
 	FancyDetailsEditorModulePrivate::UnregisterBuiltinPanelFactories();
@@ -308,6 +331,9 @@ void FFancyDetailsEditorModule::RegisterToolbarMenu()
 			TWeakPtr<FFancyDetailsContext> ContextWeak = MenuCtx->ContextWeak;
 			TFunction<void()> ToggleBrowserFn = MenuCtx->OnToggleBrowser;
 			TFunction<bool()> IsBrowserVisibleFn = MenuCtx->IsBrowserToggleVisible;
+			TFunction<void()> TogglePreviewFn = MenuCtx->OnTogglePreview;
+			TFunction<bool()> IsPreviewToggleVisibleFn = MenuCtx->IsPreviewToggleVisible;
+			TFunction<bool()> IsPreviewVisibleFn = MenuCtx->IsPreviewVisible;
 
 			if (IsBrowserVisibleFn && IsBrowserVisibleFn())
 			{
@@ -324,13 +350,34 @@ void FFancyDetailsEditorModule::RegisterToolbarMenu()
 					LOCTEXT("BrowserToggleTip", "Toggle same-class asset browser drawer.")));
 			}
 
+			if (IsPreviewToggleVisibleFn && IsPreviewToggleVisibleFn())
+			{
+				InSection.AddEntry(FToolMenuEntry::InitToolBarButton(
+					TEXT("TogglePreviewPanel"),
+					FUIAction(FExecuteAction::CreateLambda([TogglePreviewFn]()
+					{
+						if (TogglePreviewFn)
+						{
+							TogglePreviewFn();
+						}
+					})),
+					TAttribute<FText>::CreateLambda([IsPreviewVisibleFn]() -> FText
+					{
+						const bool bShown = IsPreviewVisibleFn && IsPreviewVisibleFn();
+						return bShown
+							? LOCTEXT("PreviewToggleOn", "Preview: On")
+							: LOCTEXT("PreviewToggleOff", "Preview: Off");
+					}),
+					LOCTEXT("PreviewToggleTip", "Toggle 2D Auto-Preview panel (soft assets stay unloaded while hidden).")));
+			}
+
 			InSection.AddEntry(FToolMenuEntry::InitComboButton(
 				TEXT("ThemeSelector"),
 				FUIAction(),
 				FOnGetContent::CreateLambda([ContextWeak]() -> TSharedRef<SWidget>
 				{
 					FMenuBuilder MenuBuilder(/*bInShouldCloseWindowAfterMenuSelection*/ true, nullptr);
-					for (const FFancyThemeData& Theme : FFancyThemeData::GetBuiltinThemes())
+					for (const FFancyThemeData& Theme : FFancyThemeData::GetAvailableThemes())
 					{
 						const FName ThemeName = Theme.ThemeName;
 						MenuBuilder.AddMenuEntry(

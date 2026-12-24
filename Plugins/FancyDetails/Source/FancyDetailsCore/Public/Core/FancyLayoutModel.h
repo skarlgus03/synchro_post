@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Styling/SlateBrush.h"
 
 /**
  * Master-Detail로 승격된 컨테이너 종류.
@@ -9,6 +10,18 @@ enum class EFancyContainerKind : uint8
 {
 	Array,
 	Map,
+};
+
+/**
+ * Auto-Preview 대상 리소스 종류.
+ * Track 2a는 2D 리소스(Texture2D, Material, SlateBrush)를 처리하며,
+ * 향후 Track 2b에서 3D/Anim/VFX 리소스 타입을 같은 열거형에 확장한다.
+ */
+enum class EFancyPreviewResourceKind : uint8
+{
+	Texture2D,
+	Material,
+	SlateBrush,
 };
 
 /**
@@ -27,6 +40,73 @@ struct FANCYDETAILSCORE_API FFancyPropertyChain
 	FString ToPathString() const;
 	FName GetLeafName() const;
 	static FFancyPropertyChain FromPathString(const FString& InPath);
+};
+
+/**
+ * 자동 분석기가 수집한 Auto-Preview 리소스 필드 명세.
+ */
+struct FANCYDETAILSCORE_API FFancyPreviewFieldSpec
+{
+	FFancyPropertyChain PropertyChain;
+	EFancyPreviewResourceKind ResourceKind = EFancyPreviewResourceKind::Texture2D;
+	FText DisplayName;
+
+	/** TSoftObjectPtr 기반 소프트 참조 여부 (온디맨드 로드 대상). */
+	bool bIsSoftReference = false;
+
+	/** FancyPreview / DAEditorPreview 메타로 최우선 기본 프리뷰 지정 여부. */
+	bool bIsPrimary = false;
+
+	/** 루트 객체가 아니라 현재 선택된 Master-Detail 컨테이너 항목에서 동적 추출된 필드인지 여부. */
+	bool bFromSelectedContainerItem = false;
+};
+
+/**
+ * 대상 객체(또는 선택된 Master-Detail 항목)에서 실제 값을 읽어낸 2D 프리뷰 항목 스냅샷.
+ * TSoftObjectPtr는 이 단계에서 강제 로드하지 않고 이미 로드된 포인터(Get)와 SoftObjectPath만 보관한다.
+ */
+struct FANCYDETAILSCORE_API FFancyResolvedPreview2DItem
+{
+	FFancyPreviewFieldSpec Spec;
+	TWeakObjectPtr<UObject> LoadedAsset;
+	FSoftObjectPath SoftAssetPath;
+	FSlateBrush InlineBrush;
+	bool bHasReference = false;
+
+	bool IsLoaded() const
+	{
+		if (Spec.ResourceKind == EFancyPreviewResourceKind::SlateBrush)
+		{
+			// FSlateBrush 기본 생성자는 DrawAs=Image이므로(SlateBrush.cpp:13) 실제 리소스 유무로 판정한다.
+			return InlineBrush.GetResourceObject() != nullptr || InlineBrush.GetResourceName() != NAME_None;
+		}
+		return LoadedAsset.IsValid();
+	}
+
+	bool IsUnloadedSoftAsset() const
+	{
+		return Spec.bIsSoftReference && bHasReference && LoadedAsset.IsValid() == false && SoftAssetPath.IsNull() == false;
+	}
+
+	FString GetAssetDisplayName() const
+	{
+		if (UObject* Asset = LoadedAsset.Get())
+		{
+			return Asset->GetName();
+		}
+		if (SoftAssetPath.IsNull() == false)
+		{
+			return SoftAssetPath.GetAssetName();
+		}
+		if (Spec.ResourceKind == EFancyPreviewResourceKind::SlateBrush)
+		{
+			if (UObject* BrushRes = InlineBrush.GetResourceObject())
+			{
+				return BrushRes->GetName();
+			}
+		}
+		return TEXT("(None)");
+	}
 };
 
 /**
@@ -99,6 +179,9 @@ struct FANCYDETAILSCORE_API FFancyLayoutModel
 	/** CallInEditor 메타가 붙은 파라미터 없는 UFUNCTION 목록. */
 	TArray<FFancyActionFunctionSpec> ActionFunctions;
 
+	/** 자동 분석으로 발견된 2D 프리뷰 리소스 필드 목록 (FancyPreview 메타가 최상단 우선). */
+	TArray<FFancyPreviewFieldSpec> Preview2DFields;
+
 	/** 에디터에서 숨김 처리된 프로퍼티 경로 목록 (FancyHide / .fancystyle.json). */
 	TArray<FString> HiddenPropertyPaths;
 
@@ -110,6 +193,9 @@ struct FANCYDETAILSCORE_API FFancyLayoutModel
 
 	/** 상단 IsDataValid 검증 배너 표시 여부. */
 	bool bShowValidationBanner = true;
+
+	/** 우측 프리뷰 패널 표시 여부 (실제 프리뷰 대상이 0개면 true여도 자동 숨김). */
+	bool bShowPreviewPanel = true;
 
 	/** IDetailsView 스타일 밀도 옵션 (true = Card, false = Classic). */
 	bool bUseCardStyle = false;
@@ -125,5 +211,10 @@ struct FANCYDETAILSCORE_API FFancyLayoutModel
 	bool HasCategoryTabs() const
 	{
 		return CategoryTabs.Num() > 0;
+	}
+
+	bool HasPreview2DFields() const
+	{
+		return Preview2DFields.Num() > 0;
 	}
 };

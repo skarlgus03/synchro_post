@@ -20,6 +20,17 @@ public:
 	/** 프로퍼티 체인 경로를 기준으로 RootStruct에서 실제 FProperty를 찾는다. */
 	static const FProperty* FindPropertyByChain(const UStruct* RootStruct, const FFancyPropertyChain& Chain);
 
+	/**
+	 * 대상 객체와 현재 선택된 Master-Detail 항목(있는 경우)에서 2D 프리뷰 리소스 값들을 추출한다.
+	 * TSoftObjectPtr는 강제 로드하지 않고 이미 로드된 포인터(Get)와 SoftObjectPath만 기록한다.
+	 */
+	static void ResolvePreview2DItems(
+		const UObject* TargetObject,
+		const FFancyLayoutModel& LayoutModel,
+		FName SelectedContainerPath,
+		int32 SelectedElementIndex,
+		TArray<FFancyResolvedPreview2DItem>& OutItems);
+
 private:
 	static void AnalyzeStructRecursive(
 		const UStruct* CurrentStruct,
@@ -30,6 +41,38 @@ private:
 		TMap<FName, TArray<FString>>& InOutCustomTabPaths,
 		TArray<FString>& InOutRawCategoryPaths,
 		FFancyLayoutModel& OutModel);
+
+	static void CollectNestedPreview2DFields(
+		const UStruct* CurrentStruct,
+		TArray<FName>& InOutChain,
+		TSet<const UStruct*>& InOutVisitedStructs,
+		bool bFromSelectedItem,
+		TArray<FFancyPreviewFieldSpec>& OutSpecs);
+
+	static bool TryClassifyPreview2DProperty(
+		const FProperty* Property,
+		EFancyPreviewResourceKind& OutKind,
+		bool& bOutIsSoftReference);
+
+	static bool ResolveValuePtrByChain(
+		const UStruct* RootStruct,
+		const void* RootPtr,
+		const FFancyPropertyChain& Chain,
+		const FProperty*& OutProperty,
+		const void*& OutContainerPtr);
+
+	static bool ResolveSelectedContainerElement(
+		const UObject* TargetObject,
+		FName ContainerPath,
+		int32 ElementIndex,
+		const UStruct*& OutElementStruct,
+		const void*& OutElementPtr);
+
+	static bool BuildResolvedPreview2DItem(
+		const UStruct* RootStruct,
+		const void* RootPtr,
+		const FFancyPreviewFieldSpec& Spec,
+		FFancyResolvedPreview2DItem& OutItem);
 
 	static void CollectCallInEditorFunctions(const UClass* TargetClass, FFancyLayoutModel& OutModel);
 	static void BuildCategoryTabs(

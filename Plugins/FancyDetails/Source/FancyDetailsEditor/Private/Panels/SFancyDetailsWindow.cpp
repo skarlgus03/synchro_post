@@ -7,11 +7,13 @@
 #include "FancyDetailsCoreModule.h"
 #include "FancyDetailsEditorModule.h"
 #include "FancyDetailsToolMenuContext.h"
+#include "HotReload/FancyStyleHotReloadWatcher.h"
 #include "IDetailsView.h"
 #include "Modules/ModuleManager.h"
 #include "Panels/SFancyAssetBrowserPanel.h"
 #include "Panels/SFancyCategoryDetailsPanel.h"
 #include "Panels/SFancyMasterDetailPanel.h"
+#include "Panels/SFancyPreview2DPanel.h"
 #include "PropertyEditorModule.h"
 #include "Serialization/FancyStyleSheetSerializer.h"
 #include "Styling/AppStyle.h"
@@ -32,6 +34,7 @@ namespace SFancyDetailsWindowPrivate
 {
 	constexpr float ValidationDebounceSeconds = 0.4f;
 	const FName MasterDetailWidgetTypeName(TEXT("SFancyMasterDetailPanel"));
+	const FName Preview2DWidgetTypeName(TEXT("SFancyPreview2DPanel"));
 }
 
 SFancyDetailsWindow::~SFancyDetailsWindow()
@@ -47,6 +50,24 @@ SFancyDetailsWindow::~SFancyDetailsWindow()
 	{
 		FCoreUObjectDelegates::OnObjectPropertyChanged.Remove(ExternalPropertyChangedHandle);
 		ExternalPropertyChangedHandle.Reset();
+	}
+
+	if (StyleFilesChangedHandle.IsValid() && FFancyDetailsEditorModule::IsAvailable())
+	{
+		if (TSharedPtr<FFancyStyleHotReloadWatcher> Watcher = FFancyDetailsEditorModule::Get().GetHotReloadWatcher())
+		{
+			Watcher->OnStyleFilesChangedEvent.Remove(StyleFilesChangedHandle);
+		}
+		StyleFilesChangedHandle.Reset();
+	}
+
+	if (TSharedPtr<SFancyPreview2DPanel> PreviewPanel = GetPreview2DPanel())
+	{
+		if (PreviewItemsUpdatedHandle.IsValid())
+		{
+			PreviewPanel->OnPreviewItemsUpdatedEvent.Remove(PreviewItemsUpdatedHandle);
+			PreviewItemsUpdatedHandle.Reset();
+		}
 	}
 
 	if (Context.IsValid())
@@ -80,11 +101,20 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 	Context->SetTargetObject(InArgs._TargetObject);
 
 	bBrowserExpanded = Context->GetLayoutModel().bShowAssetBrowser && Context->IsTargetAsset();
+	bPreviewExpanded = Context->GetLayoutModel().bShowPreviewPanel;
 
 	LayoutChangedHandle = Context->OnLayoutChangedEvent.AddSP(this, &SFancyDetailsWindow::HandleLayoutChanged);
 	ValidationUpdatedHandle = Context->OnValidationUpdatedEvent.AddSP(this, &SFancyDetailsWindow::HandleValidationUpdated);
 	ThemeChangedHandle = Context->OnThemeChangedEvent.AddSP(this, &SFancyDetailsWindow::HandleThemeChanged);
 	DataEditedHandle = Context->OnDataEditedEvent.AddSP(this, &SFancyDetailsWindow::HandleDataEdited);
+
+	if (FFancyDetailsEditorModule::IsAvailable())
+	{
+		if (TSharedPtr<FFancyStyleHotReloadWatcher> Watcher = FFancyDetailsEditorModule::Get().GetHotReloadWatcher())
+		{
+			StyleFilesChangedHandle = Watcher->OnStyleFilesChangedEvent.AddSP(this, &SFancyDetailsWindow::HandleStyleFilesChanged);
+		}
+	}
 
 	if (GEditor != nullptr)
 	{
@@ -97,6 +127,20 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 
 	SAssignNew(AssetBrowserPanel, SFancyAssetBrowserPanel)
 		.Context(Context);
+
+	FFancyPanelBuildArgs PreviewBuildArgs;
+	PreviewBuildArgs.Context = Context;
+	PreviewBuildArgs.PanelType = FName(TEXT("Preview2D"));
+	Preview2DWidget = FFancyPanelRegistry::Get().CreatePanel(PreviewBuildArgs);
+	if (Preview2DWidget.IsValid() == false)
+	{
+		Preview2DWidget = SNew(SFancyPreview2DPanel)
+			.Context(Context);
+	}
+	if (TSharedPtr<SFancyPreview2DPanel> PreviewPanel = GetPreview2DPanel())
+	{
+		PreviewItemsUpdatedHandle = PreviewPanel->OnPreviewItemsUpdatedEvent.AddSP(this, &SFancyDetailsWindow::HandlePreviewItemsUpdated);
+	}
 
 	ChildSlot
 	[
@@ -156,6 +200,17 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 						SAssignNew(ContentSwitcher, SWidgetSwitcher)
 					]
 				]
+
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				[
+					SNew(SBox)
+					.WidthOverride(320.0f)
+					.Visibility(this, &SFancyDetailsWindow::GetPreviewDrawerVisibility)
+					[
+						Preview2DWidget.IsValid() ? Preview2DWidget.ToSharedRef() : SNullWidget::NullWidget
+					]
+				]
 			]
 		]
 	];
@@ -163,16 +218,25 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 	RebuildToolbar();
 	RebuildValidationBanner();
 	RebuildWorkspace();
+	SyncPreviewPanelVisibility();
 }
 
 void SFancyDetailsWindow::PostUndo(bool bSuccess)
 {
 	ScheduleDebouncedValidation();
+	if (TSharedPtr<SFancyPreview2DPanel> PreviewPanel = GetPreview2DPanel())
+	{
+		PreviewPanel->RefreshItems();
+	}
 }
 
 void SFancyDetailsWindow::PostRedo(bool bSuccess)
 {
 	ScheduleDebouncedValidation();
+	if (TSharedPtr<SFancyPreview2DPanel> PreviewPanel = GetPreview2DPanel())
+	{
+		PreviewPanel->RefreshItems();
+	}
 }
 
 void SFancyDetailsWindow::SetActiveTabIndex(int32 NewTabIndex)
@@ -231,6 +295,15 @@ TSharedPtr<SFancyMasterDetailPanel> SFancyDetailsWindow::GetMasterDetailPanel(in
 	return nullptr;
 }
 
+TSharedPtr<SFancyPreview2DPanel> SFancyDetailsWindow::GetPreview2DPanel() const
+{
+	if (Preview2DWidget.IsValid() && Preview2DWidget->GetType() == SFancyDetailsWindowPrivate::Preview2DWidgetTypeName)
+	{
+		return StaticCastSharedPtr<SFancyPreview2DPanel>(Preview2DWidget);
+	}
+	return nullptr;
+}
+
 bool SFancyDetailsWindow::IsBrowserVisible() const
 {
 	return bBrowserExpanded && Context.IsValid() && Context->IsTargetAsset();
@@ -239,6 +312,31 @@ bool SFancyDetailsWindow::IsBrowserVisible() const
 void SFancyDetailsWindow::SetBrowserExpanded(bool bDoExpand)
 {
 	bBrowserExpanded = bDoExpand;
+}
+
+bool SFancyDetailsWindow::IsPreviewPanelVisible() const
+{
+	if (bPreviewExpanded == false)
+	{
+		return false;
+	}
+	if (TSharedPtr<SFancyPreview2DPanel> PreviewPanel = GetPreview2DPanel())
+	{
+		return PreviewPanel->HasPreviewItems();
+	}
+	return Preview2DWidget.IsValid() && Context.IsValid() && Context->GetLayoutModel().HasPreview2DFields();
+}
+
+void SFancyDetailsWindow::SetPreviewExpanded(bool bDoExpand)
+{
+	bHasUserPreviewOverride = true;
+	bUserPreviewExpanded = bDoExpand;
+	bPreviewExpanded = bDoExpand;
+	if (Context.IsValid())
+	{
+		Context->SetShowPreviewPanel(bDoExpand);
+	}
+	SyncPreviewPanelVisibility();
 }
 
 void SFancyDetailsWindow::ScheduleDebouncedValidation()
@@ -269,6 +367,12 @@ void SFancyDetailsWindow::RebuildWorkspace()
 		return;
 	}
 
+	UObject* Target = Context->GetTargetObject();
+	const bool bSameTarget = (IsValid(Target) && Target == LastBuiltTargetObject.Get());
+	const FName PreviousTabKey = (bSameTarget && BuiltTabKeys.IsValidIndex(ActiveTabIndex)) ? BuiltTabKeys[ActiveTabIndex] : NAME_None;
+	const FName PreviousContainerPath = bSameTarget ? Context->GetSelectedContainerPath() : NAME_None;
+	const int32 PreviousElementIndex = bSameTarget ? Context->GetSelectedElementIndex() : INDEX_NONE;
+
 	TabBarBox->ClearChildren();
 	while (ContentSwitcher->GetNumWidgets() > 0)
 	{
@@ -284,9 +388,9 @@ void SFancyDetailsWindow::RebuildWorkspace()
 
 	CategoryPanels.Reset();
 	MasterDetailPanels.Reset();
+	BuiltTabKeys.Reset();
 	AllDetailsView.Reset();
 
-	UObject* Target = Context->GetTargetObject();
 	const FFancyLayoutModel& Model = Context->GetLayoutModel();
 
 	FPropertyEditorModule& PropertyEditorModule = FModuleManager::LoadModuleChecked<FPropertyEditorModule>(TEXT("PropertyEditor"));
@@ -323,6 +427,7 @@ void SFancyDetailsWindow::RebuildWorkspace()
 		[
 			AllDetailsView.ToSharedRef()
 		];
+	BuiltTabKeys.Add(FName(TEXT("All")));
 	++NextTabIdx;
 
 	for (int32 CatIdx = 0; CatIdx < Model.CategoryTabs.Num(); ++CatIdx)
@@ -363,6 +468,7 @@ void SFancyDetailsWindow::RebuildWorkspace()
 			[
 				BuiltWidget.ToSharedRef()
 			];
+		BuiltTabKeys.Add(FName(*(TEXT("Category:") + TabSpec.TabName.ToString())));
 	}
 
 	const int32 FirstContainerTabIdx = NextTabIdx;
@@ -403,6 +509,7 @@ void SFancyDetailsWindow::RebuildWorkspace()
 			[
 				BuiltWidget.ToSharedRef()
 			];
+		BuiltTabKeys.Add(FName(*(TEXT("Container:") + Spec.PropertyChain.ToPathString())));
 	}
 
 	int32 InitialTabIndex = 0;
@@ -415,7 +522,31 @@ void SFancyDetailsWindow::RebuildWorkspace()
 		InitialTabIndex = 1;
 	}
 
+	if (bSameTarget && PreviousTabKey.IsNone() == false)
+	{
+		const int32 RestoredTabIdx = BuiltTabKeys.IndexOfByKey(PreviousTabKey);
+		if (RestoredTabIdx != INDEX_NONE)
+		{
+			InitialTabIndex = RestoredTabIdx;
+		}
+	}
+
+	LastBuiltTargetObject = Target;
 	SetActiveTabIndex(InitialTabIndex);
+
+	// 동일 대상의 Hot Reload/스타일 갱신 시 이전에 선택 중이던 Master-Detail 항목 인덱스까지 복원한다.
+	if (bSameTarget && PreviousContainerPath.IsNone() == false && PreviousElementIndex != INDEX_NONE)
+	{
+		const int32 ActiveContainerIdx = ActiveTabIndex - FirstContainerTabIdx;
+		if (Model.Containers.IsValidIndex(ActiveContainerIdx)
+			&& FName(*Model.Containers[ActiveContainerIdx].PropertyChain.ToPathString()) == PreviousContainerPath)
+		{
+			if (TSharedPtr<SFancyMasterDetailPanel> ActiveMaster = GetMasterDetailPanel(ActiveContainerIdx))
+			{
+				ActiveMaster->SelectIndex(PreviousElementIndex);
+			}
+		}
+	}
 }
 
 void SFancyDetailsWindow::RebuildToolbar()
@@ -453,6 +584,32 @@ void SFancyDetailsWindow::RebuildToolbar()
 		if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
 		{
 			return Self->Context.IsValid() && Self->Context->IsTargetAsset();
+		}
+		return false;
+	};
+	MenuCtxObj->OnTogglePreview = [SelfWeak]()
+	{
+		if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+		{
+			Self->HandleTogglePreview();
+		}
+	};
+	MenuCtxObj->IsPreviewToggleVisible = [SelfWeak]() -> bool
+	{
+		if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+		{
+			if (TSharedPtr<SFancyPreview2DPanel> PreviewPanel = Self->GetPreview2DPanel())
+			{
+				return PreviewPanel->HasPreviewItems();
+			}
+		}
+		return false;
+	};
+	MenuCtxObj->IsPreviewVisible = [SelfWeak]() -> bool
+	{
+		if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+		{
+			return Self->IsPreviewPanelVisible();
 		}
 		return false;
 	};
@@ -556,9 +713,22 @@ void SFancyDetailsWindow::CancelValidationDebounce()
 	}
 }
 
+void SFancyDetailsWindow::SyncPreviewPanelVisibility()
+{
+	if (TSharedPtr<SFancyPreview2DPanel> PreviewPanel = GetPreview2DPanel())
+	{
+		PreviewPanel->SetPanelShown(IsPreviewPanelVisible());
+	}
+}
+
 void SFancyDetailsWindow::HandleToggleBrowser()
 {
 	bBrowserExpanded = (bBrowserExpanded == false);
+}
+
+void SFancyDetailsWindow::HandleTogglePreview()
+{
+	SetPreviewExpanded(bPreviewExpanded == false);
 }
 
 void SFancyDetailsWindow::HandleRevalidate()
@@ -611,6 +781,11 @@ EVisibility SFancyDetailsWindow::GetBrowserDrawerVisibility() const
 	return IsBrowserVisible() ? EVisibility::Visible : EVisibility::Collapsed;
 }
 
+EVisibility SFancyDetailsWindow::GetPreviewDrawerVisibility() const
+{
+	return IsPreviewPanelVisible() ? EVisibility::Visible : EVisibility::Collapsed;
+}
+
 EVisibility SFancyDetailsWindow::GetValidationBannerVisibility() const
 {
 	if (Context.IsValid() == false || Context->GetLayoutModel().bShowValidationBanner == false)
@@ -625,9 +800,23 @@ EVisibility SFancyDetailsWindow::GetValidationBannerVisibility() const
 
 void SFancyDetailsWindow::HandleLayoutChanged()
 {
+	if (Context.IsValid())
+	{
+		if (bHasUserPreviewOverride)
+		{
+			// 사용자가 프리뷰를 명시적으로 끈 상태에서 에셋 전환·BP 리컴파일이 일어나도 Soft 에셋이 의도치 않게 로드되지 않게 유지한다.
+			bPreviewExpanded = bUserPreviewExpanded;
+			Context->SetShowPreviewPanel(bUserPreviewExpanded);
+		}
+		else
+		{
+			bPreviewExpanded = Context->GetLayoutModel().bShowPreviewPanel;
+		}
+	}
 	RebuildToolbar();
 	RebuildValidationBanner();
 	RebuildWorkspace();
+	SyncPreviewPanelVisibility();
 }
 
 void SFancyDetailsWindow::HandleValidationUpdated(const FFancyValidationSummary& Summary)
@@ -645,9 +834,58 @@ void SFancyDetailsWindow::HandleDataEdited()
 	ScheduleDebouncedValidation();
 }
 
+void SFancyDetailsWindow::HandlePreviewItemsUpdated()
+{
+	SyncPreviewPanelVisibility();
+
+	const bool bHasItems = GetPreview2DPanel().IsValid() && GetPreview2DPanel()->HasPreviewItems();
+	if (bHasItems != bLastHasPreviewItems)
+	{
+		bLastHasPreviewItems = bHasItems;
+		RebuildToolbar();
+	}
+}
+
+void SFancyDetailsWindow::HandleStyleFilesChanged(const FFancyStyleFileChangeBatch& ChangeBatch)
+{
+	if (Context.IsValid() == false)
+	{
+		return;
+	}
+
+	UObject* Target = Context->GetTargetObject();
+	if (IsValid(Target) == false)
+	{
+		return;
+	}
+
+	const FName TargetClassName = Target->GetClass()->GetFName();
+	const FName ActiveThemeName = Context->GetTheme().ThemeName;
+	const FName LayoutThemeName = Context->GetLayoutModel().ThemeName;
+
+	const bool bReloadStyle = ChangeBatch.AffectsStyleClass(TargetClassName);
+	const bool bReloadTheme = ChangeBatch.AffectsTheme(ActiveThemeName) || ChangeBatch.AffectsTheme(LayoutThemeName);
+
+	if (bReloadStyle || bReloadTheme)
+	{
+		if (bReloadStyle)
+		{
+			// 외부 스타일 시트 파일이 수정된 경우 파일의 showPreviewPanel 설정을 존중한다.
+			bHasUserPreviewOverride = false;
+		}
+		Context->ReloadStyleAndThemeFromDisk(bReloadStyle, bReloadTheme);
+	}
+}
+
 void SFancyDetailsWindow::HandleExternalObjectPropertyChanged(UObject* InObject, FPropertyChangedEvent& InPropertyChangedEvent)
 {
 	if (InObject == nullptr || Context.IsValid() == false)
+	{
+		return;
+	}
+
+	// 슬라이더·컬러 피커 드래그(Interactive) 중에는 매 프레임 프리뷰 위젯과 썸네일을 재생성하지 않는다.
+	if (InPropertyChangedEvent.ChangeType == EPropertyChangeType::Interactive)
 	{
 		return;
 	}
@@ -661,6 +899,10 @@ void SFancyDetailsWindow::HandleExternalObjectPropertyChanged(UObject* InObject,
 	if (InObject == Target || InObject->IsIn(Target))
 	{
 		ScheduleDebouncedValidation();
+		if (TSharedPtr<SFancyPreview2DPanel> PreviewPanel = GetPreview2DPanel())
+		{
+			PreviewPanel->RefreshItems();
+		}
 	}
 }
 
