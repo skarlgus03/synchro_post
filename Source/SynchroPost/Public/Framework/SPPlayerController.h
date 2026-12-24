@@ -115,6 +115,9 @@ public:
 	UFUNCTION(Server, Reliable)
 	void Server_SetReady(int32 StageSerial, bool bReady);
 
+	UFUNCTION(Server, Reliable)
+	void Server_PlaceUnit(int32 StageSerial, AUnit* Unit, const FIntPoint& Coord);
+
 	// 공개 순번 RevealIndex의 보상을 UnitSlotIndex번 슬롯으로 받겠다 (결정 0030)
 	UFUNCTION(Server, Reliable)
 	void Server_ClaimReward(int32 StageSerial, int32 RevealIndex, int32 UnitSlotIndex);
@@ -176,6 +179,10 @@ public:
 	UFUNCTION(Exec)
 	void SPReady(int32 bReady = 1);
 
+	// 다른 담당자·지난 스테이지 요청도 같은 RPC로 검증한다.
+	UFUNCTION(Exec)
+	void SPPlace(int32 UnitSlotIndex, int32 X, int32 Y, int32 StageSerial = -1);
+
 	UFUNCTION(Exec)
 	void SPVote(int32 ChoiceOrder = 0);
 
@@ -199,6 +206,7 @@ protected:
 	// 커서 아래의 좌표와 유닛을 추적한다. 액션 모드와 무관함
 	// 마우스와 카메라가 그대로면 건너뛴다. bForce면 무조건 다시 잰다 (클릭 직전)
 	void UpdateCursorTarget(bool bForce = false);
+	void ClearCursorTarget();
 
 	// 액션 모드가 미리보기를 채우고 GridVisualizer가 그린다. 모드가 있을 때만 의미 있음
 	void RefreshActionModePreview();

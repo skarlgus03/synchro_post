@@ -58,6 +58,27 @@ private:
 };
 
 UCLASS()
+class SYNCHROPOST_API UDeployActionMode : public UGridActionMode
+{
+	GENERATED_BODY()
+
+	// ========================================= FUNCTIONS ========================================
+public:
+	void InitializeDeployment(AUnit* Unit, ASPPlayerController* Controller, int32 InStageSerial);
+	bool CanContinue() const;
+	virtual TArray<FIntPoint> GetRangeTiles() const override;
+	virtual bool IsValidTarget(const FIntPoint& HoveredCoord) const override;
+	virtual TArray<FIntPoint> ComputeRelatedTiles(const FIntPoint& HoveredCoord) const override { return {}; }
+	virtual void ConfirmAction(const FIntPoint& HoveredCoord) const override;
+	virtual void BuildPreview(const FIntPoint& HoverCoord, FGridPreview& Out) const override;
+
+	// ======================================== PROPERTIES ========================================
+private:
+	// 선택 시점의 번호를 보관해 이전 배치를 다음 스테이지 요청으로 보내지 않는다.
+	int32 StageSerial = 0;
+};
+
+UCLASS()
 class SYNCHROPOST_API UMoveActionMode : public UGridActionMode
 {
 	GENERATED_BODY()

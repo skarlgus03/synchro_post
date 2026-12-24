@@ -78,6 +78,11 @@ void AGridVisualizer::PopulateFromGrid()
 
 void AGridVisualizer::ApplyPreview(const FGridPreview& Preview)
 {
+	// 사라지는 도중 다른 유닛을 선택하면 이전 범위가 새 빈 범위와 겹치지 않게 한다.
+	if (bClearWhenHidden)
+	{
+		ClearPreviewMeshes();
+	}
 	if (Preview.RangeTiles != CurrentPreview.RangeTiles)
 	{
 		Outline->SetLayer(EGridOutlineLayer::Range, Preview.RangeTiles);
