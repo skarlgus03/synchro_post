@@ -4,8 +4,12 @@
 #include "Engine/DataAsset.h"
 #include "Misc/DataValidation.h"
 #include "StructUtils/InstancedStruct.h"
+#include "Styling/SlateBrush.h"
 
 #include "FancyDetailsTestTypes.generated.h"
+
+class UMaterialInterface;
+class UTexture2D;
 
 UENUM()
 enum class EFancyTestKeyEnum : uint8
@@ -288,4 +292,60 @@ public:
 	TMap<FName, FFancyTestEntry> FixedSizeMap;
 
 	int32 PostEditChangeChainCallCount = 0;
+};
+
+USTRUCT()
+struct FFancyTestPreviewItem
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Preview")
+	FString DisplayName = TEXT("VisualEntry");
+
+	UPROPERTY(EditAnywhere, Category = "Preview")
+	TObjectPtr<UTexture2D> ItemIcon = nullptr;
+
+	UPROPERTY(EditAnywhere, Category = "Preview")
+	TSoftObjectPtr<UTexture2D> SoftBanner;
+};
+
+/**
+ * 2D Auto-Preview 자동 감지, FancyPreview 우선순위, 갤러리 모드, Master-Detail 선택 연동 검증용 DA.
+ */
+UCLASS(Transient, HideDropdown)
+class UFancyTestPreview2DAsset : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	TObjectPtr<UTexture2D> SecondaryIcon = nullptr;
+
+	UPROPERTY(EditAnywhere, Category = "Visual", meta = (FancyPreview))
+	TObjectPtr<UTexture2D> PrimaryIcon = nullptr;
+
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	TSoftObjectPtr<UMaterialInterface> SoftMaterial;
+
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	FSlateBrush BadgeBrush;
+
+	UPROPERTY(EditAnywhere, Category = "Entries", meta = (FancyMasterTitle = "DisplayName"))
+	TArray<FFancyTestPreviewItem> VisualEntries;
+};
+
+/**
+ * TSoftObjectPtr 온디맨드 로드(미로드 보장 → 선택·표시 시에만 로드) 검증용 DA.
+ */
+UCLASS(Transient, HideDropdown)
+class UFancyTestSoftPreviewAsset : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, Category = "SoftVisual", meta = (FancyPreview))
+	TSoftObjectPtr<UTexture2D> FirstSoftTex;
+
+	UPROPERTY(EditAnywhere, Category = "SoftVisual")
+	TSoftObjectPtr<UTexture2D> SecondSoftTex;
 };

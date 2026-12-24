@@ -25,6 +25,8 @@ public:
 		FFancyLayoutModel& OutModel,
 		TArray<FString>& OutWarnings);
 
+	static FString GetTeamStyleDirectory();
+	static FString GetLocalOverrideStyleDirectory();
 	static FString GetTeamStyleFilePath(const UClass* TargetClass);
 	static FString GetLocalOverrideStyleFilePath(const UClass* TargetClass);
 

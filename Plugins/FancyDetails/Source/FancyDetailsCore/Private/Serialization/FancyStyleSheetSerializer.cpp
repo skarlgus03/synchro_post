@@ -93,6 +93,7 @@ FString FFancyStyleSheetSerializer::ExportToJsonString(const FFancyLayoutModel& 
 	Root->SetStringField(TEXT("targetClass"), Model.TargetClassPath);
 	Root->SetBoolField(TEXT("showAssetBrowser"), Model.bShowAssetBrowser);
 	Root->SetBoolField(TEXT("validationBanner"), Model.bShowValidationBanner);
+	Root->SetBoolField(TEXT("showPreviewPanel"), Model.bShowPreviewPanel);
 	Root->SetBoolField(TEXT("useCardStyle"), Model.bUseCardStyle);
 	Root->SetStringField(TEXT("theme"), Model.ThemeName.ToString());
 
@@ -316,6 +317,10 @@ bool FFancyStyleSheetSerializer::ImportFromJsonString(
 	if (Root->TryGetBoolField(TEXT("validationBanner"), bBoolVal))
 	{
 		OutModel.bShowValidationBanner = bBoolVal;
+	}
+	if (Root->TryGetBoolField(TEXT("showPreviewPanel"), bBoolVal))
+	{
+		OutModel.bShowPreviewPanel = bBoolVal;
 	}
 	if (Root->TryGetBoolField(TEXT("useCardStyle"), bBoolVal))
 	{
@@ -571,13 +576,23 @@ bool FFancyStyleSheetSerializer::ImportFromJsonString(
 	return true;
 }
 
+FString FFancyStyleSheetSerializer::GetTeamStyleDirectory()
+{
+	return FPaths::Combine(FPaths::ProjectConfigDir(), TEXT("FancyDetails"));
+}
+
+FString FFancyStyleSheetSerializer::GetLocalOverrideStyleDirectory()
+{
+	return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Config"), TEXT("FancyDetails"));
+}
+
 FString FFancyStyleSheetSerializer::GetTeamStyleFilePath(const UClass* TargetClass)
 {
 	if (TargetClass == nullptr)
 	{
 		return FString();
 	}
-	return FPaths::Combine(FPaths::ProjectConfigDir(), TEXT("FancyDetails"), TargetClass->GetName() + TEXT(".fancystyle.json"));
+	return FPaths::Combine(GetTeamStyleDirectory(), TargetClass->GetName() + TEXT(".fancystyle.json"));
 }
 
 FString FFancyStyleSheetSerializer::GetLocalOverrideStyleFilePath(const UClass* TargetClass)
@@ -586,7 +601,7 @@ FString FFancyStyleSheetSerializer::GetLocalOverrideStyleFilePath(const UClass* 
 	{
 		return FString();
 	}
-	return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Config"), TEXT("FancyDetails"), TargetClass->GetName() + TEXT(".fancystyle.json"));
+	return FPaths::Combine(GetLocalOverrideStyleDirectory(), TargetClass->GetName() + TEXT(".fancystyle.json"));
 }
 
 bool FFancyStyleSheetSerializer::TryLoadStyleForClass(

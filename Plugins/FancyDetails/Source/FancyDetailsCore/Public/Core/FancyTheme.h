@@ -34,6 +34,26 @@ struct FANCYDETAILSCORE_API FFancyThemeData
 	/** 이름으로 내장 프리셋을 찾는다. 없으면 DefaultDark를 반환한다. */
 	static FFancyThemeData FindBuiltinOrDefault(FName InThemeName);
 
+	/** 팀 공용 테마 폴더 경로 (Config/FancyDetails). */
+	static FString GetTeamThemeDirectory();
+
+	/** 개인 로컬 오버라이드 테마 폴더 경로 (Saved/Config/FancyDetails). */
+	static FString GetLocalOverrideThemeDirectory();
+
+	static FString GetTeamThemeFilePath(FName InThemeName);
+	static FString GetLocalOverrideThemeFilePath(FName InThemeName);
+
+	/**
+	 * 2단 레이어링 경로(Saved/Config/FancyDetails → Config/FancyDetails)에서 .fancytheme.json을 로드하고,
+	 * 없거나 깨진 JSON이면 경고 기록 후 내장 프리셋 → DefaultDark 순으로 폴백한다.
+	 */
+	static FFancyThemeData LoadThemeOrBuiltin(FName InThemeName, TArray<FString>* OutWarnings = nullptr);
+
+	/** 내장 프리셋과 디스크의 커스텀 .fancytheme.json을 합친 사용 가능 테마 목록을 반환한다. */
+	static TArray<FFancyThemeData> GetAvailableThemes();
+
+	bool SaveLocalOverrideTheme(FString* OutSavedPath = nullptr) const;
+
 	FString ToJsonString() const;
 	static bool FromJsonString(const FString& JsonString, FFancyThemeData& OutTheme);
 };

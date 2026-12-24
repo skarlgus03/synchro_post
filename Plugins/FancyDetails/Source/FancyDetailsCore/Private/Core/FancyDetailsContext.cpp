@@ -95,7 +95,14 @@ void FFancyDetailsContext::SetTargetObject(UObject* NewTarget)
 			*Warning);
 	}
 
-	CurrentTheme = FFancyThemeData::FindBuiltinOrDefault(LayoutModel.ThemeName);
+	TArray<FString> ThemeWarnings;
+	CurrentTheme = FFancyThemeData::LoadThemeOrBuiltin(LayoutModel.ThemeName, &ThemeWarnings);
+	for (const FString& Warning : ThemeWarnings)
+	{
+		UE_LOG(LogFancyDetails, Warning, TEXT("[FancyDetails] Theme 경고 | Theme=%s Msg=%s"),
+			*LayoutModel.ThemeName.ToString(),
+			*Warning);
+	}
 	RunValidationNow();
 
 	OnTargetChangedEvent.Broadcast(EditableTarget);
@@ -136,7 +143,14 @@ void FFancyDetailsContext::ApplyLayoutModel(const FFancyLayoutModel& NewModel)
 	LayoutModel = NewModel;
 	if (LayoutModel.ThemeName.IsNone() == false)
 	{
-		CurrentTheme = FFancyThemeData::FindBuiltinOrDefault(LayoutModel.ThemeName);
+		TArray<FString> ThemeWarnings;
+		CurrentTheme = FFancyThemeData::LoadThemeOrBuiltin(LayoutModel.ThemeName, &ThemeWarnings);
+		for (const FString& Warning : ThemeWarnings)
+		{
+			UE_LOG(LogFancyDetails, Warning, TEXT("[FancyDetails] Theme 경고 | Theme=%s Msg=%s"),
+				*LayoutModel.ThemeName.ToString(),
+				*Warning);
+		}
 		OnThemeChangedEvent.Broadcast(CurrentTheme);
 	}
 	OnLayoutChangedEvent.Broadcast();
@@ -144,7 +158,15 @@ void FFancyDetailsContext::ApplyLayoutModel(const FFancyLayoutModel& NewModel)
 
 void FFancyDetailsContext::SetThemeByName(FName ThemeName)
 {
-	SetTheme(FFancyThemeData::FindBuiltinOrDefault(ThemeName));
+	TArray<FString> ThemeWarnings;
+	FFancyThemeData LoadedTheme = FFancyThemeData::LoadThemeOrBuiltin(ThemeName, &ThemeWarnings);
+	for (const FString& Warning : ThemeWarnings)
+	{
+		UE_LOG(LogFancyDetails, Warning, TEXT("[FancyDetails] Theme 경고 | Theme=%s Msg=%s"),
+			*ThemeName.ToString(),
+			*Warning);
+	}
+	SetTheme(LoadedTheme);
 }
 
 void FFancyDetailsContext::SetTheme(const FFancyThemeData& NewTheme)
@@ -162,6 +184,65 @@ void FFancyDetailsContext::SetUseCardStyle(bool bDoUseCardStyle)
 	}
 	LayoutModel.bUseCardStyle = bDoUseCardStyle;
 	OnLayoutChangedEvent.Broadcast();
+}
+
+void FFancyDetailsContext::SetShowPreviewPanel(bool bDoShowPreviewPanel)
+{
+	// 프리뷰 토글만으로 편집 중인 탭·DetailsView를 재구성하지 않도록 LayoutModel 값만 동기화한다.
+	LayoutModel.bShowPreviewPanel = bDoShowPreviewPanel;
+}
+
+void FFancyDetailsContext::ReloadStyleAndThemeFromDisk(bool bDoReloadStyle, bool bDoReloadTheme)
+{
+	UObject* Target = TargetObject.Get();
+	if (IsValid(Target) == false)
+	{
+		return;
+	}
+
+	if (bDoReloadStyle)
+	{
+		FFancyLayoutModel AnalyzedModel = FFancyPropertyAnalyzer::AnalyzeObject(Target);
+		TArray<FString> StyleWarnings;
+		FFancyLayoutModel LoadedModel;
+		if (FFancyStyleSheetSerializer::TryLoadStyleForClass(Target->GetClass(), AnalyzedModel, LoadedModel, StyleWarnings))
+		{
+			LayoutModel = MoveTemp(LoadedModel);
+		}
+		else
+		{
+			LayoutModel = MoveTemp(AnalyzedModel);
+		}
+
+		for (const FString& Warning : StyleWarnings)
+		{
+			UE_LOG(LogFancyDetails, Warning, TEXT("[FancyDetails] StyleSheet Hot Reload 경고 | Class=%s Msg=%s"),
+				*Target->GetClass()->GetName(),
+				*Warning);
+		}
+	}
+
+	if (bDoReloadTheme || bDoReloadStyle)
+	{
+		const FName ThemeToLoad = LayoutModel.ThemeName.IsNone() ? CurrentTheme.ThemeName : LayoutModel.ThemeName;
+		TArray<FString> ThemeWarnings;
+		CurrentTheme = FFancyThemeData::LoadThemeOrBuiltin(ThemeToLoad, &ThemeWarnings);
+		LayoutModel.ThemeName = CurrentTheme.ThemeName;
+
+		for (const FString& Warning : ThemeWarnings)
+		{
+			UE_LOG(LogFancyDetails, Warning, TEXT("[FancyDetails] Theme Hot Reload 경고 | Theme=%s Msg=%s"),
+				*ThemeToLoad.ToString(),
+				*Warning);
+		}
+
+		OnThemeChangedEvent.Broadcast(CurrentTheme);
+	}
+
+	if (bDoReloadStyle)
+	{
+		OnLayoutChangedEvent.Broadcast();
+	}
 }
 
 void FFancyDetailsContext::NotifyContainerSelection(FName ContainerPath, int32 ElementIndex, bool bForceNotify)
@@ -289,7 +370,15 @@ void FFancyDetailsContext::HandleObjectsReplaced(const TMap<UObject*, UObject*>&
 	}
 
 	LayoutModel.bUseCardStyle = bPrevUseCard;
-	CurrentTheme = FFancyThemeData::FindBuiltinOrDefault(PreviousThemeName.IsNone() ? LayoutModel.ThemeName : PreviousThemeName);
+	TArray<FString> ThemeWarnings;
+	const FName TargetThemeName = PreviousThemeName.IsNone() ? LayoutModel.ThemeName : PreviousThemeName;
+	CurrentTheme = FFancyThemeData::LoadThemeOrBuiltin(TargetThemeName, &ThemeWarnings);
+	for (const FString& Warning : ThemeWarnings)
+	{
+		UE_LOG(LogFancyDetails, Warning, TEXT("[FancyDetails] Theme 경고(교체 재바인딩) | Theme=%s Msg=%s"),
+			*TargetThemeName.ToString(),
+			*Warning);
+	}
 	LayoutModel.ThemeName = CurrentTheme.ThemeName;
 
 	RunValidationNow();

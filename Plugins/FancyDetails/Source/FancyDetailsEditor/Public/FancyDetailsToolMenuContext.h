@@ -29,6 +29,9 @@ public:
 	TWeakPtr<FFancyDetailsContext> ContextWeak;
 	TFunction<void()> OnToggleBrowser;
 	TFunction<bool()> IsBrowserToggleVisible;
+	TFunction<void()> OnTogglePreview;
+	TFunction<bool()> IsPreviewToggleVisible;
+	TFunction<bool()> IsPreviewVisible;
 	TFunction<void()> OnRevalidateRequested;
 	TFunction<void()> OnSaveStyleRequested;
 };

@@ -4,6 +4,7 @@
 #include "Modules/ModuleManager.h"
 
 class FFancyDetailsContext;
+class FFancyStyleHotReloadWatcher;
 class IConsoleObject;
 class SDockTab;
 class UObject;
@@ -27,6 +28,9 @@ public:
 	/** UToolMenus가 사용 가능할 때 "FancyDetails.Toolbar" 메뉴 등록을 보장한다. */
 	void EnsureToolbarMenuRegistered();
 
+	/** .fancystyle.json / .fancytheme.json 실시간 감시자를 반환한다. */
+	TSharedPtr<FFancyStyleHotReloadWatcher> GetHotReloadWatcher() const { return HotReloadWatcher; }
+
 private:
 	void RegisterMenus();
 	void RegisterToolbarMenu();
@@ -46,4 +50,5 @@ private:
 
 	TArray<FOpenTabEntry> OpenTabs;
 	TArray<IConsoleObject*> RegisteredConsoleCommands;
+	TSharedPtr<FFancyStyleHotReloadWatcher> HotReloadWatcher;
 };

@@ -30,6 +30,7 @@ public class FancyDetailsEditor : ModuleRules
 				"AssetRegistry",
 				"ContentBrowser",
 				"GameplayTags",
+				"DirectoryWatcher",
 			}
 		);
 	}

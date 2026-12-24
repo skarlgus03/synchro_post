@@ -1,6 +1,9 @@
 #include "Core/FancyTheme.h"
 
 #include "Dom/JsonObject.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
@@ -108,6 +111,163 @@ FFancyThemeData FFancyThemeData::FindBuiltinOrDefault(FName InThemeName)
 		}
 	}
 	return MakeDefaultDark();
+}
+
+FString FFancyThemeData::GetTeamThemeDirectory()
+{
+	return FPaths::Combine(FPaths::ProjectConfigDir(), TEXT("FancyDetails"));
+}
+
+FString FFancyThemeData::GetLocalOverrideThemeDirectory()
+{
+	return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Config"), TEXT("FancyDetails"));
+}
+
+FString FFancyThemeData::GetTeamThemeFilePath(FName InThemeName)
+{
+	if (InThemeName.IsNone())
+	{
+		return FString();
+	}
+	return FPaths::Combine(GetTeamThemeDirectory(), InThemeName.ToString() + TEXT(".fancytheme.json"));
+}
+
+FString FFancyThemeData::GetLocalOverrideThemeFilePath(FName InThemeName)
+{
+	if (InThemeName.IsNone())
+	{
+		return FString();
+	}
+	return FPaths::Combine(GetLocalOverrideThemeDirectory(), InThemeName.ToString() + TEXT(".fancytheme.json"));
+}
+
+FFancyThemeData FFancyThemeData::LoadThemeOrBuiltin(FName InThemeName, TArray<FString>* OutWarnings)
+{
+	if (InThemeName.IsNone())
+	{
+		return MakeDefaultDark();
+	}
+
+	const FString CandidatePaths[2] = {
+		GetLocalOverrideThemeFilePath(InThemeName),
+		GetTeamThemeFilePath(InThemeName),
+	};
+
+	for (const FString& FilePath : CandidatePaths)
+	{
+		if (FilePath.IsEmpty() || FPaths::FileExists(FilePath) == false)
+		{
+			continue;
+		}
+
+		FString JsonContent;
+		if (FFileHelper::LoadFileToString(JsonContent, *FilePath) == false)
+		{
+			if (OutWarnings != nullptr)
+			{
+				OutWarnings->Add(FString::Printf(TEXT("테마 파일 읽기 실패('%s') → 다음 후보로 폴백"), *FilePath));
+			}
+			continue;
+		}
+
+		FFancyThemeData ParsedTheme;
+		if (FromJsonString(JsonContent, ParsedTheme))
+		{
+			return ParsedTheme;
+		}
+
+		if (OutWarnings != nullptr)
+		{
+			OutWarnings->Add(FString::Printf(TEXT("테마 JSON 파싱 실패('%s') → 다음 후보로 폴백"), *FilePath));
+		}
+	}
+
+	for (const FFancyThemeData& Builtin : GetBuiltinThemes())
+	{
+		if (Builtin.ThemeName == InThemeName)
+		{
+			return Builtin;
+		}
+	}
+
+	if (OutWarnings != nullptr)
+	{
+		OutWarnings->Add(FString::Printf(TEXT("테마 '%s'를 찾지 못해 DefaultDark로 폴백"), *InThemeName.ToString()));
+	}
+	return MakeDefaultDark();
+}
+
+TArray<FFancyThemeData> FFancyThemeData::GetAvailableThemes()
+{
+	TArray<FFancyThemeData> Result = GetBuiltinThemes();
+
+	auto MergeDirectory = [&Result](const FString& DirectoryPath)
+	{
+		if (FPaths::DirectoryExists(DirectoryPath) == false)
+		{
+			return;
+		}
+
+		TArray<FString> FoundFiles;
+		IFileManager::Get().FindFiles(FoundFiles, *FPaths::Combine(DirectoryPath, TEXT("*.fancytheme.json")), /*Files*/ true, /*Directories*/ false);
+		FoundFiles.Sort();
+
+		for (const FString& FileName : FoundFiles)
+		{
+			const FString FullPath = FPaths::Combine(DirectoryPath, FileName);
+			FString JsonContent;
+			if (FFileHelper::LoadFileToString(JsonContent, *FullPath) == false)
+			{
+				continue;
+			}
+
+			FFancyThemeData ParsedTheme;
+			if (FromJsonString(JsonContent, ParsedTheme) == false)
+			{
+				continue;
+			}
+
+			FFancyThemeData* Existing = Result.FindByPredicate([&ParsedTheme](const FFancyThemeData& Candidate)
+			{
+				return Candidate.ThemeName == ParsedTheme.ThemeName;
+			});
+
+			if (Existing != nullptr)
+			{
+				*Existing = MoveTemp(ParsedTheme);
+			}
+			else
+			{
+				Result.Add(MoveTemp(ParsedTheme));
+			}
+		}
+	};
+
+	// 우선순위: 개인 로컬 오버라이드(Saved/) > 팀 공용(Config/) > 내장 프리셋
+	MergeDirectory(GetTeamThemeDirectory());
+	MergeDirectory(GetLocalOverrideThemeDirectory());
+	return Result;
+}
+
+bool FFancyThemeData::SaveLocalOverrideTheme(FString* OutSavedPath) const
+{
+	if (ThemeName.IsNone())
+	{
+		return false;
+	}
+
+	const FString FilePath = GetLocalOverrideThemeFilePath(ThemeName);
+	const FString JsonText = ToJsonString();
+	if (FFileHelper::SaveStringToFile(JsonText, *FilePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM) == false)
+	{
+		return false;
+	}
+
+	if (OutSavedPath != nullptr)
+	{
+		*OutSavedPath = FilePath;
+	}
+	return true;
 }
 
 FString FFancyThemeData::ToJsonString() const
