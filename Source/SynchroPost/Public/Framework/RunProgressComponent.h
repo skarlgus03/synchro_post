@@ -12,6 +12,7 @@ class ASPPlayerController;
 class AUnit;
 class ASPPlayerState;
 class UItemDataAsset;
+struct FTile;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnRunPhaseChanged, ERunPhase, NewPhase);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnLocalDeployReadyChanged, bool, bCanReady);
@@ -22,6 +23,11 @@ UCLASS()
 class SYNCHROPOST_API URunProgressComponent : public UActorComponent
 {
 	GENERATED_BODY()
+
+#if WITH_DEV_AUTOMATION_TESTS
+	// 테스트 월드에서 서브레벨 스트리밍 없이 로딩 완료 시점을 재현한다.
+	friend class FFreeDeployTest;
+#endif
 
 	// ========================================== EVENTS ==========================================
 public:
@@ -64,6 +70,11 @@ public:
 
 	// 서버 전용. 플레이어의 준비/취소 요청을 검증하고 반영
 	void S_RequestSetReady(const APlayerController* Requester, int32 StageSerial, bool bReady);
+
+	// 배치 미리보기와 서버가 같은 참가자·담당자·점유 규칙을 사용한다.
+	bool CanDeployUnit(const APlayerController* Requester, int32 StageSerial, const AUnit* Unit) const;
+	static bool IsDeployTile(const FTile& Tile);
+	void S_RequestPlaceUnit(const APlayerController* Requester, int32 StageSerial, AUnit* Unit, const FIntPoint& Coord);
 
 	// 서버 전용. 조립 완료 + 접속 중인 전원 준비면 전투 시작 (준비 변경, 조립 완료, 플레이어 퇴장 때 호출)
 	void S_TryStartCombat();

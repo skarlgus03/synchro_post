@@ -101,6 +101,28 @@ void ASPPlayerController::HandlePrimaryClick()
 	// 이번 틱에 카메라가 움직였을 수 있다. 클릭은 지금 커서 아래 칸 기준
 	UpdateCursorTarget(true);
 
+	// 배치 중에는 빈 칸 클릭만 확정이다. 유닛을 누르면 선택을 바꾼다.
+	AUnit* Unit = GetHoveredUnit();
+	if (Unit && (ActiveActionMode == nullptr || ActiveActionMode->IsA<UDeployActionMode>()))
+	{
+		const URunProgressComponent* Run = URunProgressComponent::Get(this);
+		if (Run && Run->GetDisplayPhase() == ERunPhase::Deploy)
+		{
+			SelectTarget(Unit);
+			if (Run->CanLocalPlayerReady() && Run->CanDeployUnit(this, Run->GetStageLoadSerial(), Unit))
+			{
+				UDeployActionMode* Mode = NewObject<UDeployActionMode>(this);
+				Mode->InitializeDeployment(Unit, this, Run->GetStageLoadSerial());
+				EnterActionMode(Mode);
+			}
+			else
+			{
+				ExitActionMode();
+			}
+			return;
+		}
+	}
+
 	// 좌클릭의 의미는 모드가 정함
 	if (ActiveActionMode)
 	{
@@ -214,6 +236,24 @@ void ASPPlayerController::HandleTileGridUpdated()
 	if (GridVisualizer)
 	{
 		GridVisualizer->PopulateFromGrid();
+	}
+
+	const URunProgressComponent* Run = URunProgressComponent::Get(this);
+	if (Run == nullptr || Run->GetDisplayPhase() != ERunPhase::Deploy)
+	{
+		return;
+	}
+
+	// 유닛의 화면 위치와 점유 복제는 따로 도착한다. 배치 모드 밖에서도
+	// 커서가 멈춘 칸의 점유자를 다시 읽어 이전 유닛의 체력바 강조를 해제한다.
+	const UGridManager* Grid = GetWorld()->GetSubsystem<UGridManager>();
+	if (Grid && (GetHoveredTarget() == nullptr || GetHoveredUnit()))
+	{
+		SetHoveredTarget(Grid->GetUnitAt(LastHoveredCoord));
+	}
+	if (Cast<UDeployActionMode>(ActiveActionMode))
+	{
+		RefreshActionModePreview();
 	}
 }
 
@@ -334,6 +374,12 @@ void ASPPlayerController::Tick(float DeltaSeconds)
 
 	if (IsLocalController())
 	{
+		// 재접속으로 담당 슬롯이 바뀌면 마우스 이동 없이도 선택 중인 배치를 종료한다.
+		const UDeployActionMode* Deploy = Cast<UDeployActionMode>(ActiveActionMode);
+		if (Deploy && Deploy->CanContinue() == false)
+		{
+			ExitActionMode();
+		}
 		UpdateCursorTarget();
 	}
 }
@@ -343,6 +389,7 @@ void ASPPlayerController::UpdateCursorTarget(bool bForce)
 	float MouseX, MouseY;
 	if (GetMousePosition(MouseX, MouseY) == false)
 	{
+		ClearCursorTarget();
 		return;
 	}
 	const FVector2D CurrentMousePos(MouseX, MouseY);
@@ -363,7 +410,7 @@ void ASPPlayerController::UpdateCursorTarget(bool bForce)
 	FHitResult Hit;
 	if (GetHitResultUnderCursor(ECC_Visibility, false, Hit) == false)
 	{
-		SetHoveredTarget(nullptr);
+		ClearCursorTarget();
 		return;
 	}
 
@@ -382,13 +429,12 @@ void ASPPlayerController::UpdateCursorTarget(bool bForce)
 	const FVector ProbeLocation = NewHovered ? NewHovered->GetActorLocation() : Hit.Location;
 	const FIntPoint NewCoord = GridManager->WorldLocationToCoord(ProbeLocation);
 
-	if (NewHovered == nullptr)
+	// 점유가 먼저 갱신되면 이전 위치에 남은 메시가 클릭을 가로챌 수 있다.
+	const URunProgressComponent* Run = URunProgressComponent::Get(this);
+	if (NewHovered == nullptr || (Cast<AUnit>(NewHovered) && Run && Run->GetDisplayPhase() == ERunPhase::Deploy))
 	{
 		AActor* Occupant = GridManager->GetOccupantAt(NewCoord);
-		if (Occupant && Occupant->Implements<USelectable>())
-		{
-			NewHovered = Occupant;
-		}
+		NewHovered = Occupant && Occupant->Implements<USelectable>() ? Occupant : nullptr;
 	}
 
 	SetHoveredTarget(NewHovered);
@@ -402,6 +448,17 @@ void ASPPlayerController::UpdateCursorTarget(bool bForce)
 
 	if (ActiveActionMode)
 	{
+		RefreshActionModePreview();
+	}
+}
+
+void ASPPlayerController::ClearCursorTarget()
+{
+	SetHoveredTarget(nullptr);
+	if (LastHoveredCoord != FIntPoint::NoneValue)
+	{
+		// 그리드 밖 클릭이 직전에 가리킨 칸으로 확정되지 않게 한다.
+		LastHoveredCoord = FIntPoint::NoneValue;
 		RefreshActionModePreview();
 	}
 }
@@ -515,6 +572,14 @@ void ASPPlayerController::Server_SetReady_Implementation(int32 StageSerial, bool
 	if (URunProgressComponent* RunProgress = URunProgressComponent::Get(this))
 	{
 		RunProgress->S_RequestSetReady(this, StageSerial, bReady != 0);
+	}
+}
+
+void ASPPlayerController::Server_PlaceUnit_Implementation(int32 StageSerial, AUnit* Unit, const FIntPoint& Coord)
+{
+	if (URunProgressComponent* Run = URunProgressComponent::Get(this))
+	{
+		Run->S_RequestPlaceUnit(this, StageSerial, Unit, Coord);
 	}
 }
 
@@ -674,6 +739,17 @@ void ASPPlayerController::SPSkipPresentation(int32 bSkip)
 	{
 		EventComp->SetDebugSkipPresentation(bSkip != 0);
 		UE_LOG(LogSP, Log, TEXT("[Q] 디버그: 이 기기 연출 건너뛰기 %s"), bSkip != 0 ? TEXT("켬") : TEXT("끔"));
+	}
+}
+
+void ASPPlayerController::SPPlace(int32 UnitSlotIndex, int32 X, int32 Y, int32 StageSerial)
+{
+	UUnitSlotComponent* Slots = UUnitSlotComponent::Get(this);
+	const UUnitSlot* Slot = Slots ? Slots->GetUnitSlotByIndex(UnitSlotIndex) : nullptr;
+	const URunProgressComponent* Run = URunProgressComponent::Get(this);
+	if (Run && Slot)
+	{
+		Server_PlaceUnit(StageSerial == -1 ? Run->GetStageLoadSerial() : StageSerial, Slot->GetCurrentUnit(), FIntPoint(X, Y));
 	}
 }
 

@@ -1,5 +1,7 @@
 ﻿
 #include "Framework/RunProgressComponent.h"
+#include "Framework/GridManager.h"
+#include "Grid/GridStateComponent.h"
 #include "GameFlow/FloorDataAsset.h"
 #include "GameFlow/SpawnTableDataAsset.h"
 #include "GameFlow/RewardTableDataAsset.h"
@@ -1005,6 +1007,50 @@ void URunProgressComponent::S_RequestSetReady(const APlayerController* Requester
 	{
 		S_TryStartCombat();
 	}
+}
+
+bool URunProgressComponent::CanDeployUnit(const APlayerController* Requester, int32 StageSerial, const AUnit* Unit) const
+{
+	if (RunPhase != ERunPhase::Deploy || StageSerial <= 0 || StageSerial != StageLoadSerial
+		|| IsValid(Requester) == false || IsValid(Unit) == false || StageParticipants.Contains(Unit) == false)
+	{
+		return false;
+	}
+
+	const UGridManager* Grid = GetWorld()->GetSubsystem<UGridManager>();
+	return Unit->IsControlledBy(Requester->GetPlayerState<ASPPlayerState>())
+		&& Grid && Grid->IsGridReady() && Grid->GetUnitAt(Unit->GetGridPosition()) == Unit;
+}
+
+bool URunProgressComponent::IsDeployTile(const FTile& Tile)
+{
+	return Tile.TileType == ETileType::SpawnPoint && Tile.IsWalkable();
+}
+
+void URunProgressComponent::S_RequestPlaceUnit(const APlayerController* Requester, int32 StageSerial, AUnit* Unit, const FIntPoint& Coord)
+{
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
+	{
+		return;
+	}
+
+	UGridStateComponent* GridState = UGridStateComponent::Get(this);
+	const FTile* Target = GridState ? GridState->GetTileGrid().Find(Coord) : nullptr;
+	if (bStageAssembled == false || CanDeployUnit(Requester, StageSerial, Unit) == false
+		|| Target == nullptr || IsDeployTile(*Target) == false)
+	{
+		UE_LOG(LogSP, Warning, TEXT("[Deploy] 배치 거부 | 요청자=%s Stage=%d(현재 %d) Unit=%s Coord=%s"),
+			*GetNameSafe(Requester), StageSerial, StageLoadSerial, *GetNameSafe(Unit), *Coord.ToString());
+		return;
+	}
+
+	// 원래 칸을 비우고 목적지를 점유한다. 전투 이동 경로와 이동력은 사용하지 않는다.
+	GetWorld()->GetSubsystem<UGridManager>()->MoveUnitAt(Coord, Unit);
+	Unit->S_PlaceForStage(StageSerial, Coord);
+	S_RequestSetReady(Requester, StageSerial, false);
+
+	// 클라는 OnRep_TileGrid에서, 리슨 서버는 여기서 다른 플레이어의 배치를 반영한다.
+	GridState->OnTileGridUpdatedEvent.Broadcast();
 }
 
 void URunProgressComponent::OnRep_VoteResult()

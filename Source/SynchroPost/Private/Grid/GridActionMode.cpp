@@ -2,11 +2,66 @@
 #include "Grid/GridActionMode.h"
 #include "Unit/Unit.h"
 #include "Framework/GridManager.h"
+#include "Framework/RunProgressComponent.h"
+#include "Grid/GridStateComponent.h"
 #include "Unit/GridMoveComponent.h"
 #include "Unit/SkillComponent.h"
 #include "SynchroPost.h"
 #include "Framework/SPPlayerController.h"
 #include "GridVisual/GridVisualizer.h"
+
+void UDeployActionMode::InitializeDeployment(AUnit* Unit, ASPPlayerController* Controller, int32 InStageSerial)
+{
+	Initialize(Unit, Controller);
+	StageSerial = InStageSerial;
+}
+
+bool UDeployActionMode::CanContinue() const
+{
+	const URunProgressComponent* Run = URunProgressComponent::Get(OwningController);
+	return Run && Run->GetDisplayPhase() == ERunPhase::Deploy && Run->CanLocalPlayerReady()
+		&& Run->CanDeployUnit(OwningController, StageSerial, ActingUnit);
+}
+
+TArray<FIntPoint> UDeployActionMode::GetRangeTiles() const
+{
+	TArray<FIntPoint> Tiles;
+	if (const UGridStateComponent* State = UGridStateComponent::Get(OwningController))
+	{
+		for (const FTile& Tile : State->GetTileGrid().Entries)
+		{
+			if (URunProgressComponent::IsDeployTile(Tile))
+			{
+				Tiles.Add(Tile.Coordinate);
+			}
+		}
+	}
+	return Tiles;
+}
+
+bool UDeployActionMode::IsValidTarget(const FIntPoint& HoveredCoord) const
+{
+	const UGridStateComponent* State = UGridStateComponent::Get(OwningController);
+	const FTile* Tile = State ? State->GetTileGrid().Find(HoveredCoord) : nullptr;
+	return Tile && URunProgressComponent::IsDeployTile(*Tile) && CanContinue();
+}
+
+void UDeployActionMode::ConfirmAction(const FIntPoint& HoveredCoord) const
+{
+	OwningController->Server_PlaceUnit(StageSerial, ActingUnit, HoveredCoord);
+}
+
+void UDeployActionMode::BuildPreview(const FIntPoint& HoverCoord, FGridPreview& Out) const
+{
+	// 다른 플레이어가 같은 구역을 쓰므로 전투 모드의 고정 범위 캐시를 쓰지 않는다.
+	Out.RangeTiles = GetRangeTiles();
+	if (Out.RangeTiles.Contains(HoverCoord))
+	{
+		Out.TargetTile = HoverCoord;
+		// 배치는 걷지 않으므로 원래 방향을 유지한다.
+		Out.Ghost = FGridGhost{ ActingUnit.Get(), HoverCoord, HoverCoord };
+	}
+}
 
 TArray<FIntPoint> UMoveActionMode::GetRangeTiles() const
 {
