@@ -72,11 +72,11 @@ TArray<FText> UItemDetailWidget::BuildModifierLines(const UItemDataAsset* ItemDa
 		return Lines;
 	}
 
-	auto AddLine = [this, &Lines](const FText& Format, const FGameplayTag& StatTag, int32 Value)
+	auto AddLine = [this, &Lines](const FText& Format, const FGameplayTag& StatTag, const FString& ValueText)
 	{
 		FFormatNamedArguments Args;
 		Args.Add(TEXT("Label"), GetStatLabel(StatTag));
-		Args.Add(TEXT("Value"), FText::FromString(FString::Printf(TEXT("%+d"), Value)));
+		Args.Add(TEXT("Value"), FText::FromString(ValueText));
 		Lines.Add(FText::Format(Format, Args));
 	};
 
@@ -85,11 +85,11 @@ TArray<FText> UItemDetailWidget::BuildModifierLines(const UItemDataAsset* ItemDa
 	{
 		if (Modifier.FlatValue != 0)
 		{
-			AddLine(FlatModifierFormat, Modifier.StatTag, Modifier.FlatValue);
+			AddLine(FlatModifierFormat, Modifier.StatTag, FString::Printf(TEXT("%+d"), Modifier.FlatValue));
 		}
 		if (Modifier.PercentValue != 0)
 		{
-			AddLine(PercentModifierFormat, Modifier.StatTag, Modifier.PercentValue);
+			AddLine(PercentModifierFormat, Modifier.StatTag, StatMath::PercentToString(Modifier.PercentValue, /*bWithSign*/ true));
 		}
 	}
 	return Lines;

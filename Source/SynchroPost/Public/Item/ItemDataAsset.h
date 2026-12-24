@@ -31,7 +31,7 @@ public:
 
 	// 장착하면 슬롯 유닛에 더하는 보정. 태그 종류마다 읽는 칸이 다르다 (EStatModifierTarget, StatComponent.h)
 	// 전투 스탯: Flat·Percent 둘 다 / 기믹 스탯(Stat.Gimmick): Flat만 / 내성(Trait): Percent만 (%p)
-	// ex) 목검: AtkPhysical Flat 5 / 은반지: AtkPhysical Percent 10 / 서리 부적: Trait.Element.Ice Percent 10
+	// ex) 목검: AtkPhysical Flat 5 / 은반지: AtkPhysical Percent 100 (= 10%, 0.1% 단위) / 서리 부적: Trait.Element.Ice Percent 100
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item|Gameplay")
 	TArray<FStatModifier> ItemStatModifiers;
 

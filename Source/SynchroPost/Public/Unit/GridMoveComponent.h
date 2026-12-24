@@ -32,7 +32,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Movement")
 	void RefillMovePoint();
 
-	// 특수 아이템/ 스킬 등이 개인 예외를 심을 때 사용
+	// 특수 아이템/ 스킬 등이 개인 예외를 심을 때 사용. 남는 이동력 비율, 0.1% 단위 (1000 = 정상)
 	UFUNCTION(BlueprintCallable, Category = "Movement")
 	void SetMovementPenaltyOverride(const FGameplayTag& Tag, float NewPenalty);
 
