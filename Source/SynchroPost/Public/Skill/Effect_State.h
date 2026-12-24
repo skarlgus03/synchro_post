@@ -1,0 +1,53 @@
+﻿#pragma once
+
+#include "CoreMinimal.h"
+#include "Skill/CombatEffect.h"
+#include "GameplayTagContainer.h"
+#include "Effect_State.generated.h"
+
+class UStatusEffectDataAsset;
+
+/** 유닛에게 상태를 건다. 장애물과 죽은 유닛은 건너뛴다. 주된 숫자 = 늘어난 스택 수 */
+UCLASS(meta = (DisplayName = "상태 걸기"))
+class SYNCHROPOST_API UEffect_ApplyState : public UCombatEffect
+{
+	GENERATED_BODY()
+
+	// ========================================= FUNCTIONS ========================================
+protected:
+	virtual int32 Apply(FEffectExecution& Execution, const FAffectedTarget& Target) const override;
+
+	// ======================================== PROPERTIES ========================================
+public:
+	UPROPERTY(EditAnywhere, Category = "State")
+	TObjectPtr<const UStatusEffectDataAsset> StateData;
+
+	// 몇 번 겹쳐 거는가. 스택이 없는 상태는 1과 같다
+	UPROPERTY(EditAnywhere, Category = "State")
+	FEffectNumber Stacks = 1;
+
+	// 몇 턴. -1이면 무한
+	UPROPERTY(EditAnywhere, Category = "State")
+	FEffectNumber Duration = 1;
+
+	// 켜면 이미 걸려 있을 때 거는 대신 전부 제거한다 (토글)
+	UPROPERTY(EditAnywhere, Category = "State")
+	bool bRemoveIfPresent = false;
+};
+
+/** 유닛의 상태를 전부 제거한다. 주된 숫자 = 제거한 스택 수 */
+UCLASS(meta = (DisplayName = "상태 제거"))
+class SYNCHROPOST_API UEffect_RemoveState : public UCombatEffect
+{
+	GENERATED_BODY()
+
+	// ========================================= FUNCTIONS ========================================
+protected:
+	virtual int32 Apply(FEffectExecution& Execution, const FAffectedTarget& Target) const override;
+
+	// ======================================== PROPERTIES ========================================
+public:
+	// 하위 태그도 포함한다. 예: StatusEffect.DoT = 독·화상·출혈 전부
+	UPROPERTY(EditAnywhere, Category = "State", meta = (Categories = "StatusEffect"))
+	FGameplayTagContainer StateTags;
+};

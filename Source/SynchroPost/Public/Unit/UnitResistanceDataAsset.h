@@ -14,6 +14,7 @@ class SYNCHROPOST_API UUnitResistanceDataAsset : public UPrimaryDataAsset
 
 	// ======================================== PROPERTIES ========================================
 public:
+	// 태그별 저항, 0.1% 단위 (200 = 20%, 1000 = 면역, 음수 = 약점)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
 	TMap<FGameplayTag, int32> ResistanceMap;
 };

@@ -20,6 +20,7 @@ struct FStatModifier
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stat Modifier")
 	int32 FlatValue = 0;
 
+	// 0.1% 단위. 100 = 10%
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stat Modifier")
 	int32 PercentValue = 0;
 };

@@ -11,7 +11,7 @@
 #include "Math/GridMath.h"
 #include "Unit/StateComponent.h"
 #include "Skill/SkillTargetRules.h"
-#include "Skill/SkillEffect.h"
+#include "Skill/CombatEffect.h"
 
 
 const FSkillData& USkillBase::GetSkillData() const
@@ -145,28 +145,28 @@ void USkillBase::PresentSkillEffect_Implementation(const FCombatEvent& Event)
 
 void USkillBase::ApplyEffectToTargets_Implementation(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context)
 {
-	FSkillEffectContext EffectCtx;
-	EffectCtx.Skill = this;
-	EffectCtx.Caster = GetOwnerUnit();
-	EffectCtx.ExecContext = Context;
-	EffectCtx.AffectedTargets = GatherAffectedTargets(TargetData, Context);
-	EffectCtx.SeedResults();
+	FEffectExecution Execution;
+	Execution.Source = this;
+	Execution.SourceAsset = SkillDataAsset;
+	Execution.Origin = Context.CasterCoordinate;
+	Execution.Instigator = GetOwnerUnit();
+	Execution.Targets = GatherAffectedTargets(TargetData, Context);
 
 	if (SkillDataAsset)
 	{
-		for (const USkillEffect* Effect : SkillDataAsset->Effects)
+		for (const UCombatEffect* Effect : SkillDataAsset->Effects)
 		{
 			if (Effect == nullptr)
 			{
 				UE_LOG(LogSP, Warning, TEXT("[Skill] %s: 비어 있는 Effect 칸 → 무시"), *GetNameSafe(SkillDataAsset));
 				continue;
 			}
-			Effect->Execute(EffectCtx);
+			Effect->Execute(Execution);
 		}
 	}
 
 	// 스킬 1회 = 이벤트 1개. 체력을 안 바꾼 스킬도 보낸다 (시전 연출이 재생돼야 하므로)
-	PushSkillCombatEvent(Context, EffectCtx.Results);
+	PushSkillCombatEvent(Context, EffectRecords::BuildEventTargets(Execution.Targets, Execution.Records));
 }
 
 bool USkillBase::IsTileAllowed(const FIntPoint& Coord, int32 Mask, const FSkillExecutionContext& Context) const
@@ -402,31 +402,6 @@ TArray<FAffectedTarget> USkillBase::GatherAffectedTargets(const FSkillTargetData
 
 	return Result;
 }
-
-
-FCombatEventTarget USkillBase::ApplyToTarget(const FAffectedTarget& Target, const FSPHealthActionData& ActionData)
-{
-	FCombatEventTarget Result;
-	Result.Coordinate = Target.Coordinate;
-	Result.ActionData = ActionData;
-
-	AActor* Actor = Target.Actor.Get();
-	if (Actor == nullptr || Actor->Implements<UDamageable>() == false)
-	{
-		return Result;   // 피해를 받을 수 없는 대상 — 칸만 채운 결과
-	}
-
-	Result.Target = Actor;
-	Result.HealthBeforeChange = IDamageable::Execute_GetCurrentHealth(Actor);
-	if (Result.HealthBeforeChange != 0)
-	{
-		Result.ActionData = IDamageable::Execute_ApplyHealthChange(Actor, ActionData);
-	}
-	Result.HealthAfterChange = IDamageable::Execute_GetCurrentHealth(Actor);
-
-	return Result;
-}
-
 
 
 AUnit* USkillBase::GetOwnerUnit() const

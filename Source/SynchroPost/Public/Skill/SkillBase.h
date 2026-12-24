@@ -103,10 +103,6 @@ public:
 	TArray<FAffectedTarget> GatherAffectedTargets(const FSkillTargetData& TargetData,
 		const FSkillExecutionContext& Context);
 
-	/** 적용 전후 HP와 좌표를 채워 결과 하나를 만든다. 이 경로로만 데미지를 넣을 것 */
-	UFUNCTION(BlueprintCallable, Category = "Skill|Helper")
-	FCombatEventTarget ApplyToTarget(const FAffectedTarget& Target, const FSPHealthActionData& ActionData);
-
 protected:
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Skill")
 	void ApplyEffectToTargets(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context);

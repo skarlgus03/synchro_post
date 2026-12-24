@@ -767,7 +767,7 @@ void UEquipmentWindowWidget::RefreshStats(const UUnitSlot* UnitSlot)
 			Lines.Add(FText::Format(StatLineFormat, Args));
 			break;
 		case EStatModifierTarget::Resistance:
-			Args.Add(TEXT("Value"), Stats->GetResistance(Row.StatTag));
+			Args.Add(TEXT("Value"), FText::FromString(StatMath::PercentToString(Stats->GetResistance(Row.StatTag))));
 			Lines.Add(FText::Format(ResistanceLineFormat, Args));
 			break;
 		default:

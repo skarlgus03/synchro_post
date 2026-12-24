@@ -21,7 +21,7 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Stats")
 	TSoftObjectPtr<UUnitStatDataAsset> BaseStatDefaultData;
 
-	// 상태이상의 이동포인트 페널티 수치를 정합니다. 0 = 이동불가, 50 = 절반 100 = 정상
+	// 상태이상의 이동포인트 페널티 수치를 정합니다. 0.1% 단위: 0 = 이동불가, 500 = 절반, 1000 = 정상
 	UPROPERTY(Config, EditAnywhere, Category = "Movement", meta = (Categories = "StatusEffect"))
 	TMap<FGameplayTag, int32> DefaultMovementPenaltyTable;
 

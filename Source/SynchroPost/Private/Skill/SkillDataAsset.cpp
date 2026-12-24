@@ -1,5 +1,40 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+﻿#include "Skill/SkillDataAsset.h"
+#include "Skill/CombatEffect.h"
 
+#if WITH_EDITOR
+#include "Misc/DataValidation.h"
 
-#include "Skill/SkillDataAsset.h"
+#define LOCTEXT_NAMESPACE "SkillDataAsset"
 
+EDataValidationResult USkillDataAsset::IsDataValid(FDataValidationContext& Context) const
+{
+	EDataValidationResult Result = Super::IsDataValid(Context);
+
+	TSet<FName> UsedNames;
+	for (const UCombatEffect* Effect : Effects)
+	{
+		if (Effect == nullptr)
+		{
+			Context.AddError(LOCTEXT("EmptyEffect", "Effects에 빈 칸이 있다."));
+			Result = EDataValidationResult::Invalid;
+			continue;
+		}
+		if (Effect->GetEffectName().IsNone())
+		{
+			continue;
+		}
+
+		bool bAlreadyUsed = false;
+		UsedNames.Add(Effect->GetEffectName(), &bAlreadyUsed);
+		if (bAlreadyUsed)
+		{
+			Context.AddError(FText::Format(LOCTEXT("DuplicateEffectName", "EffectName이 겹친다: {0}"),
+				FText::FromName(Effect->GetEffectName())));
+			Result = EDataValidationResult::Invalid;
+		}
+	}
+	return Result;
+}
+
+#undef LOCTEXT_NAMESPACE
+#endif

@@ -13,9 +13,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnHealthChanged, int32, NewHealth,
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnMaxHealthChanged, int32 /*NewMaxHealth*/);
 
 // 보정이 어디에 더해지는가. FStatModifier의 태그 위치로 정한다. 종류마다 읽는 칸이 다르다:
-//   Stat       (Stat.Combat.* 등 나머지): (기본 + FlatValue 합) × (1 + PercentValue 합 / 100), 마지막에 한 번 반올림
+//   Stat       (Stat.Combat.* 등 나머지): (기본 + FlatValue 합) × (1 + PercentValue 합 / PercentScale), 마지막에 한 번 반올림
 //   Gimmick    (Stat.Gimmick.*): FlatValue만. 기본 + 합을 1~10으로 자른다. PercentValue는 무시
-//   Resistance (Trait.*): PercentValue만, %p로 더한다 (기본 20% + 10 = 30%). FlatValue는 무시
+//   Resistance (Trait.*): PercentValue만, %p로 더한다 (기본 20% + 10%p = 30%). FlatValue는 무시
+// PercentValue의 단위는 0.1% (StatMath::PercentScale)
 enum class EStatModifierTarget : uint8
 {
 	Stat,

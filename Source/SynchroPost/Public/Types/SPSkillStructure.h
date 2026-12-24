@@ -11,7 +11,6 @@ class USkillDataAsset;
 class UAnimMontage;
 class UTexture2D;
 class ULevelSequence;
-class UStatusEffectDataAsset;
 class AActor;
 
 // 슬롯 하나의 스킬. 복제하지 않는다 — 서버·클라가 같은 UnitDataAsset으로 각자 만든다.
@@ -128,22 +127,22 @@ struct FSkillTargetingRule
 	bool bRotatePatternToCasterDirection = false;
 };
 
+// Effect·값·조건의 숫자 칸 하나
 USTRUCT(BlueprintType)
-struct FSkillStatusEffectSpec
+struct FEffectNumber
 {
 	GENERATED_BODY()
 
-	// 스킬이 적용하는 상태효과의 데이터 에셋을 설정합니다.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-	TObjectPtr<const UStatusEffectDataAsset> EffectData;
+	FEffectNumber() = default;
+	FEffectNumber(int32 InValue) : Value(InValue) {}
 
-	// 상태효과의 지속시간을 설정합니다. -1이면 무한 지속입니다.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "-1"))
-	int32 Duration = 1;
+	// 퍼센트 칸이면 0.1% 단위 (1000 = 100%)
+	UPROPERTY(EditAnywhere, Category = "Number")
+	int32 Value = 0;
 
-	// 상태효과가 적용될 확률을 설정합니다. 0이면 적용되지 않고, 100이면 항상 적용됩니다. 숫자 그대로 퍼센트를 의미합니다.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0", ClampMax = "100"))
-	int32 ChancePercent = 100;
+	// 적으면 Value 대신 이 이름의 파라미터를 읽는다 (업그레이드가 바꿀 수 있는 수치)
+	UPROPERTY(EditAnywhere, Category = "Number")
+	FName ParamName;
 };
 
 // Skill Data Structure

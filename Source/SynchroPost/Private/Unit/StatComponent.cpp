@@ -178,7 +178,7 @@ float UStatComponent::GetDefenseMultiplier(const FGameplayTagContainer& Tags, co
 		return 1.f; // 고정 피해 등은 방어 무시
 	}
 
-	return StatMath::DefenseToMultiplier(StatMath::EffectiveDefense(Defense, Flat, Percent));
+	return StatMath::DefenseToMultiplier(StatMath::EffectiveDefense(Defense, Percent, Flat));
 }
 
 float UStatComponent::GetResistanceMultiplier(const FGameplayTagContainer& Tags) const

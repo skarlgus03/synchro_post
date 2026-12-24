@@ -90,13 +90,13 @@ namespace UnitSlotDebug
 		const UStatComponent* Stats = Unit ? Unit->GetStatComponent() : nullptr;
 		if (Stats)
 		{
-			UE_LOG(LogSP, Display, TEXT("[Item]  체력 %d/%d 물공 %d 행운 %d 힘 %d 얼음저항 %d"),
+			UE_LOG(LogSP, Display, TEXT("[Item]  체력 %d/%d 물공 %d 행운 %d 힘 %d 얼음저항 %s%%"),
 				Stats->GetCurrentHealth(),
 				Stats->GetStat(SPTags::Stat::Combat::Primary::MaxHealth),
 				Stats->GetStat(SPTags::Stat::Combat::Primary::AtkPhysical),
 				Stats->GetGimmickStat(SPTags::Stat::Gimmick::Luck),
 				Stats->GetGimmickStat(SPTags::Stat::Gimmick::Strength),
-				Stats->GetResistance(SPTags::Trait::Element::Ice));
+				*StatMath::PercentToString(Stats->GetResistance(SPTags::Trait::Element::Ice)));
 		}
 	}
 }

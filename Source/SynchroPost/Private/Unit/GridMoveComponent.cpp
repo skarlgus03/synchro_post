@@ -112,7 +112,7 @@ float UGridMoveComponent::GetMovementPenaltyMultiplier() const
 	const USynchroPostSettings* GlobalRules = GetDefault<USynchroPostSettings>();
 	const FGameplayTagContainer CurrentTags = OwnerUnit->GetStateComponent()->GetStateTags();
 
-	int32 WorstRemainingPercent = 100; // 기본값: 페널티 없음
+	int32 WorstRemainingPercent = StatMath::PercentScale; // 기본값: 페널티 없음
 
 	for (const FGameplayTag& Tag : CurrentTags)
 	{

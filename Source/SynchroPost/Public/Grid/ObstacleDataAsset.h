@@ -29,7 +29,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
 	int32 MaxHealth = 100;
 
-	// 저항만 있음 (방어력 계산 없음). 태그별 퍼센트 감소치 (0~100)
+	// 저항만 있음 (방어력 계산 없음). 태그별 감소 비율, 0.1% 단위 (1000 = 면역)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats", meta = (Categories = "Damage"))
 	TMap<FGameplayTag, int32> Resistances;
 
