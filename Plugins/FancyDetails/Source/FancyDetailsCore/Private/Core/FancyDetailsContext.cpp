@@ -11,6 +11,70 @@
 #include "UObject/Script.h"
 #include "UObject/UObjectGlobals.h"
 
+namespace FancyDetailsContextPrivate
+{
+	bool AreLayoutModelsEquivalent(const FFancyLayoutModel& A, const FFancyLayoutModel& B)
+	{
+		if (A.TargetClassPath != B.TargetClassPath
+			|| A.bShowAssetBrowser != B.bShowAssetBrowser
+			|| A.bShowValidationBanner != B.bShowValidationBanner
+			|| A.bShowPreviewPanel != B.bShowPreviewPanel
+			|| A.bUseCardStyle != B.bUseCardStyle
+			|| A.ThemeName != B.ThemeName
+			|| A.HiddenPropertyPaths != B.HiddenPropertyPaths
+			|| A.DisabledContainerPaths != B.DisabledContainerPaths
+			|| A.Containers.Num() != B.Containers.Num()
+			|| A.CategoryTabs.Num() != B.CategoryTabs.Num()
+			|| A.Preview2DFields.Num() != B.Preview2DFields.Num()
+			|| A.ActionFunctions.Num() != B.ActionFunctions.Num())
+		{
+			return false;
+		}
+
+		for (int32 Idx = 0; Idx < A.Containers.Num(); ++Idx)
+		{
+			const FFancyContainerSpec& CA = A.Containers[Idx];
+			const FFancyContainerSpec& CB = B.Containers[Idx];
+			if (CA.PropertyChain.SegmentNames != CB.PropertyChain.SegmentNames
+				|| CA.Kind != CB.Kind
+				|| CA.DisplayName.EqualTo(CB.DisplayName) == false
+				|| CA.TitlePropertyName != CB.TitlePropertyName
+				|| CA.Aliases != CB.Aliases)
+			{
+				return false;
+			}
+		}
+
+		for (int32 Idx = 0; Idx < A.CategoryTabs.Num(); ++Idx)
+		{
+			const FFancyCategoryTabSpec& TA = A.CategoryTabs[Idx];
+			const FFancyCategoryTabSpec& TB = B.CategoryTabs[Idx];
+			if (TA.TabName != TB.TabName
+				|| TA.DisplayName.EqualTo(TB.DisplayName) == false
+				|| TA.IncludedCategories != TB.IncludedCategories
+				|| TA.ExplicitPropertyPaths != TB.ExplicitPropertyPaths)
+			{
+				return false;
+			}
+		}
+
+		for (int32 Idx = 0; Idx < A.Preview2DFields.Num(); ++Idx)
+		{
+			const FFancyPreviewFieldSpec& PA = A.Preview2DFields[Idx];
+			const FFancyPreviewFieldSpec& PB = B.Preview2DFields[Idx];
+			if (PA.PropertyChain.SegmentNames != PB.PropertyChain.SegmentNames
+				|| PA.ResourceKind != PB.ResourceKind
+				|| PA.bIsPrimary != PB.bIsPrimary
+				|| PA.bIsSoftReference != PB.bIsSoftReference)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+}
+
 FFancyDetailsContext::FFancyDetailsContext()
 	: CurrentTheme(FFancyThemeData::MakeDefaultDark())
 {
@@ -166,7 +230,10 @@ void FFancyDetailsContext::SetThemeByName(FName ThemeName)
 			*ThemeName.ToString(),
 			*Warning);
 	}
-	SetTheme(LoadedTheme);
+	CurrentTheme = LoadedTheme;
+	// 파일 파싱 실패로 DefaultDark로 폴백하더라도 요청한 테마 이름은 유지해 파일 복구 시 Hot Reload가 다시 잡게 한다.
+	LayoutModel.ThemeName = ThemeName.IsNone() ? CurrentTheme.ThemeName : ThemeName;
+	OnThemeChangedEvent.Broadcast(CurrentTheme);
 }
 
 void FFancyDetailsContext::SetTheme(const FFancyThemeData& NewTheme)
@@ -200,18 +267,20 @@ void FFancyDetailsContext::ReloadStyleAndThemeFromDisk(bool bDoReloadStyle, bool
 		return;
 	}
 
+	bool bLayoutActuallyChanged = false;
 	if (bDoReloadStyle)
 	{
 		FFancyLayoutModel AnalyzedModel = FFancyPropertyAnalyzer::AnalyzeObject(Target);
 		TArray<FString> StyleWarnings;
 		FFancyLayoutModel LoadedModel;
+		FFancyLayoutModel NextModel;
 		if (FFancyStyleSheetSerializer::TryLoadStyleForClass(Target->GetClass(), AnalyzedModel, LoadedModel, StyleWarnings))
 		{
-			LayoutModel = MoveTemp(LoadedModel);
+			NextModel = MoveTemp(LoadedModel);
 		}
 		else
 		{
-			LayoutModel = MoveTemp(AnalyzedModel);
+			NextModel = MoveTemp(AnalyzedModel);
 		}
 
 		for (const FString& Warning : StyleWarnings)
@@ -220,26 +289,36 @@ void FFancyDetailsContext::ReloadStyleAndThemeFromDisk(bool bDoReloadStyle, bool
 				*Target->GetClass()->GetName(),
 				*Warning);
 		}
+
+		if (FancyDetailsContextPrivate::AreLayoutModelsEquivalent(LayoutModel, NextModel) == false)
+		{
+			LayoutModel = MoveTemp(NextModel);
+			bLayoutActuallyChanged = true;
+		}
 	}
 
-	if (bDoReloadTheme || bDoReloadStyle)
+	if (bDoReloadTheme || bLayoutActuallyChanged)
 	{
-		const FName ThemeToLoad = LayoutModel.ThemeName.IsNone() ? CurrentTheme.ThemeName : LayoutModel.ThemeName;
+		const FName RequestedThemeName = LayoutModel.ThemeName.IsNone() ? CurrentTheme.ThemeName : LayoutModel.ThemeName;
 		TArray<FString> ThemeWarnings;
-		CurrentTheme = FFancyThemeData::LoadThemeOrBuiltin(ThemeToLoad, &ThemeWarnings);
-		LayoutModel.ThemeName = CurrentTheme.ThemeName;
+		FFancyThemeData NextTheme = FFancyThemeData::LoadThemeOrBuiltin(RequestedThemeName, &ThemeWarnings);
 
 		for (const FString& Warning : ThemeWarnings)
 		{
 			UE_LOG(LogFancyDetails, Warning, TEXT("[FancyDetails] Theme Hot Reload 경고 | Theme=%s Msg=%s"),
-				*ThemeToLoad.ToString(),
+				*RequestedThemeName.ToString(),
 				*Warning);
 		}
 
-		OnThemeChangedEvent.Broadcast(CurrentTheme);
+		// 폴백 시에도 LayoutModel.ThemeName은 요청한 이름을 유지해 테마 파일이 복구되면 다시 자동 반영되도록 한다.
+		if (CurrentTheme.EqualsPalette(NextTheme) == false)
+		{
+			CurrentTheme = MoveTemp(NextTheme);
+			OnThemeChangedEvent.Broadcast(CurrentTheme);
+		}
 	}
 
-	if (bDoReloadStyle)
+	if (bLayoutActuallyChanged)
 	{
 		OnLayoutChangedEvent.Broadcast();
 	}
@@ -347,8 +426,9 @@ void FFancyDetailsContext::HandleObjectsReplaced(const TMap<UObject*, UObject*>&
 	TargetObject = Replacement;
 	Replacement->SetFlags(RF_Transactional);
 
-	const FName PreviousThemeName = CurrentTheme.ThemeName;
+	const FName PreviousThemeName = LayoutModel.ThemeName.IsNone() ? CurrentTheme.ThemeName : LayoutModel.ThemeName;
 	const bool bPrevUseCard = LayoutModel.bUseCardStyle;
+	const bool bPrevShowPreview = LayoutModel.bShowPreviewPanel;
 
 	FFancyLayoutModel AnalyzedModel = FFancyPropertyAnalyzer::AnalyzeObject(Replacement);
 	TArray<FString> StyleWarnings;
@@ -370,6 +450,7 @@ void FFancyDetailsContext::HandleObjectsReplaced(const TMap<UObject*, UObject*>&
 	}
 
 	LayoutModel.bUseCardStyle = bPrevUseCard;
+	LayoutModel.bShowPreviewPanel = bPrevShowPreview;
 	TArray<FString> ThemeWarnings;
 	const FName TargetThemeName = PreviousThemeName.IsNone() ? LayoutModel.ThemeName : PreviousThemeName;
 	CurrentTheme = FFancyThemeData::LoadThemeOrBuiltin(TargetThemeName, &ThemeWarnings);
@@ -379,7 +460,7 @@ void FFancyDetailsContext::HandleObjectsReplaced(const TMap<UObject*, UObject*>&
 			*TargetThemeName.ToString(),
 			*Warning);
 	}
-	LayoutModel.ThemeName = CurrentTheme.ThemeName;
+	LayoutModel.ThemeName = TargetThemeName;
 
 	RunValidationNow();
 	OnTargetChangedEvent.Broadcast(Replacement);

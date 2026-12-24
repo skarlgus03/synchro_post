@@ -9,6 +9,7 @@
 class FAssetThumbnail;
 class FFancyDetailsContext;
 class SBox;
+class SScrollBox;
 struct FFancyThemeData;
 
 /**
@@ -64,9 +65,18 @@ public:
 
 	static FString BuildMetadataText(const FFancyResolvedPreview2DItem& Item);
 
+	/** 테스트·디버그용: 전체 위젯 재구성 횟수 (스크롤 보존 및 숨김 지연 검증용). */
+	int32 GetFullRebuildCount() const { return FullRebuildCount; }
+
 private:
 	void RebuildContent();
-	TSharedRef<SWidget> BuildPreviewVisualWidget(const FFancyResolvedPreview2DItem& Item, bool bIsThumbnailCard);
+	void RebuildSelectedStageOnly();
+	TSharedRef<SWidget> BuildSelectedStageWidget(const FFancyResolvedPreview2DItem& SelectedItem);
+	TSharedRef<SWidget> BuildPreviewVisualWidget(
+		const FFancyResolvedPreview2DItem& Item,
+		bool bIsThumbnailCard,
+		TArray<TSharedPtr<FSlateBrush>>& OutBrushes,
+		TArray<TSharedPtr<FAssetThumbnail>>& OutThumbnails);
 	TSharedRef<SWidget> BuildGalleryCardWidget(int32 ItemIndex);
 
 	void HandleTargetChanged(UObject* NewTarget);
@@ -81,6 +91,7 @@ private:
 	FReply HandleBrowseSelectedClicked();
 
 	FSlateColor GetPanelBackgroundColor() const;
+	FSlateColor GetGalleryCardBorderColor(int32 CardIndex) const;
 	FSlateColor GetTextPrimaryColor() const;
 	FSlateColor GetTextMutedColor() const;
 
@@ -88,13 +99,19 @@ private:
 private:
 	TSharedPtr<FFancyDetailsContext> Context;
 	TSharedPtr<SBox> ContentHost;
+	TSharedPtr<SBox> SelectedStageHost;
+	TSharedPtr<SScrollBox> GalleryScrollBox;
 
 	TArray<FFancyResolvedPreview2DItem> PreviewItems;
-	TArray<TSharedPtr<FSlateBrush>> ActiveBrushes;
-	TArray<TSharedPtr<FAssetThumbnail>> ActiveThumbnails;
+	TArray<TSharedPtr<FSlateBrush>> StageBrushes;
+	TArray<TSharedPtr<FAssetThumbnail>> StageThumbnails;
+	TArray<TSharedPtr<FSlateBrush>> GalleryBrushes;
+	TArray<TSharedPtr<FAssetThumbnail>> GalleryThumbnails;
 
 	int32 SelectedItemIndex = INDEX_NONE;
+	int32 FullRebuildCount = 0;
 	bool bIsPanelShown = false;
+	bool bNeedsContentRebuild = true;
 	bool bUseCheckerboardBackground = true;
 
 	FDelegateHandle TargetChangedHandle;

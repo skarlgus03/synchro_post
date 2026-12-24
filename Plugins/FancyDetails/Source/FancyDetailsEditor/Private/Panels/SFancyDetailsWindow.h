@@ -104,10 +104,14 @@ private:
 	TSharedPtr<IDetailsView> AllDetailsView;
 	TArray<TSharedPtr<SWidget>> CategoryPanels;
 	TArray<TSharedPtr<SWidget>> MasterDetailPanels;
+	TArray<FName> BuiltTabKeys;
+	TWeakObjectPtr<UObject> LastBuiltTargetObject;
 
 	int32 ActiveTabIndex = 0;
 	bool bBrowserExpanded = false;
 	bool bPreviewExpanded = true;
+	bool bHasUserPreviewOverride = false;
+	bool bUserPreviewExpanded = true;
 	bool bLastHasPreviewItems = false;
 
 	FTSTicker::FDelegateHandle ValidationTickerHandle;

@@ -96,8 +96,10 @@ SFancyPreview2DPanel::~SFancyPreview2DPanel()
 		}
 	}
 
-	ActiveBrushes.Empty();
-	ActiveThumbnails.Empty();
+	StageBrushes.Empty();
+	StageThumbnails.Empty();
+	GalleryBrushes.Empty();
+	GalleryThumbnails.Empty();
 }
 
 void SFancyPreview2DPanel::Construct(const FArguments& InArgs)
@@ -129,7 +131,19 @@ void SFancyPreview2DPanel::Construct(const FArguments& InArgs)
 
 void SFancyPreview2DPanel::AddReferencedObjects(FReferenceCollector& Collector)
 {
-	for (const TSharedPtr<FSlateBrush>& Brush : ActiveBrushes)
+	// 비-UI 머티리얼 등으로 썸네일 경로를 타는 FSlateBrush까지 포함해 보유 중인 모든 브러시를 GC로부터 보호한다.
+	for (FFancyResolvedPreview2DItem& Item : PreviewItems)
+	{
+		Item.InlineBrush.AddReferencedObjects(Collector);
+	}
+	for (const TSharedPtr<FSlateBrush>& Brush : StageBrushes)
+	{
+		if (Brush.IsValid())
+		{
+			Brush->AddReferencedObjects(Collector);
+		}
+	}
+	for (const TSharedPtr<FSlateBrush>& Brush : GalleryBrushes)
 	{
 		if (Brush.IsValid())
 		{
@@ -165,9 +179,17 @@ void SFancyPreview2DPanel::RefreshItems()
 		SelectedItemIndex = 0;
 	}
 
+	// 패널이 숨겨진 상태면 메타 목록만 갱신하고 무거운 위젯/썸네일 재구성은 표시될 때까지 지연한다.
+	if (bIsPanelShown == false)
+	{
+		bNeedsContentRebuild = true;
+		OnPreviewItemsUpdatedEvent.Broadcast();
+		return;
+	}
+
 	// 패널이 실제로 화면에 표시되고 있을 때만 현재 선택(확대)된 1개 항목을 온디맨드 로드한다.
 	// 비선택 갤러리 카드와 숨김 상태의 모든 TSoftObjectPtr는 미로드 상태로 유지한다.
-	if (bIsPanelShown && PreviewItems.IsValidIndex(SelectedItemIndex))
+	if (PreviewItems.IsValidIndex(SelectedItemIndex))
 	{
 		if (PreviewItems[SelectedItemIndex].IsUnloadedSoftAsset())
 		{
@@ -188,11 +210,16 @@ void SFancyPreview2DPanel::SetPanelShown(bool bDoShow)
 
 	bIsPanelShown = bDoShow;
 
-	if (bIsPanelShown && PreviewItems.IsValidIndex(SelectedItemIndex))
+	if (bIsPanelShown)
 	{
-		if (PreviewItems[SelectedItemIndex].IsUnloadedSoftAsset())
+		bool bLoadedSoft = false;
+		if (PreviewItems.IsValidIndex(SelectedItemIndex) && PreviewItems[SelectedItemIndex].IsUnloadedSoftAsset())
 		{
-			LoadSoftItemAt(SelectedItemIndex);
+			bLoadedSoft = LoadSoftItemAt(SelectedItemIndex);
+		}
+
+		if (bNeedsContentRebuild || bLoadedSoft)
+		{
 			RebuildContent();
 		}
 	}
@@ -215,11 +242,28 @@ void SFancyPreview2DPanel::SelectPreviewItem(int32 Index)
 	}
 
 	SelectedItemIndex = Index;
+	bool bDidLoadSoftAsset = false;
 	if (bIsPanelShown && PreviewItems[SelectedItemIndex].IsUnloadedSoftAsset())
 	{
-		LoadSoftItemAt(SelectedItemIndex);
+		bDidLoadSoftAsset = LoadSoftItemAt(SelectedItemIndex);
 	}
-	RebuildContent();
+
+	if (bIsPanelShown == false)
+	{
+		bNeedsContentRebuild = true;
+		return;
+	}
+
+	// 방금 Soft 에셋을 로드한 경우에만 카드 썸네일 갱신을 위해 갤러리를 재구성(스크롤 오프셋 보존)하고,
+	// 이미 로드된 카드 선택 시에는 확대 스테이지만 교체해 갤러리 스크롤과 썸네일을 유지한다.
+	if (bDidLoadSoftAsset || SelectedStageHost.IsValid() == false)
+	{
+		RebuildContent();
+	}
+	else
+	{
+		RebuildSelectedStageOnly();
+	}
 }
 
 bool SFancyPreview2DPanel::LoadSoftItemAt(int32 Index)
@@ -265,6 +309,11 @@ FString SFancyPreview2DPanel::BuildMetadataText(const FFancyResolvedPreview2DIte
 {
 	if (Item.Spec.ResourceKind == EFancyPreviewResourceKind::SlateBrush)
 	{
+		if (Item.bHasReference == false)
+		{
+			return TEXT("Empty SlateBrush");
+		}
+
 		const FVector2D Size = Item.InlineBrush.GetImageSize();
 		if (const UTexture2D* Tex = Cast<UTexture2D>(Item.InlineBrush.GetResourceObject()))
 		{
@@ -321,8 +370,16 @@ void SFancyPreview2DPanel::RebuildContent()
 		return;
 	}
 
-	ActiveBrushes.Empty();
-	ActiveThumbnails.Empty();
+	const float SavedGalleryScrollOffset = GalleryScrollBox.IsValid() ? GalleryScrollBox->GetScrollOffset() : 0.0f;
+
+	bNeedsContentRebuild = false;
+	++FullRebuildCount;
+	StageBrushes.Empty();
+	StageThumbnails.Empty();
+	GalleryBrushes.Empty();
+	GalleryThumbnails.Empty();
+	SelectedStageHost.Reset();
+	GalleryScrollBox.Reset();
 
 	if (PreviewItems.Num() == 0 || PreviewItems.IsValidIndex(SelectedItemIndex) == false)
 	{
@@ -332,22 +389,9 @@ void SFancyPreview2DPanel::RebuildContent()
 
 	const FFancyResolvedPreview2DItem& SelectedItem = PreviewItems[SelectedItemIndex];
 
-	// 알파 확인용 체커보드 배경(CoreStyle.cpp:297) 또는 어두운 단색 배경 선택
-	const FSlateBrush* StageBgBrush = bUseCheckerboardBackground
-		? FCoreStyle::Get().GetBrush(TEXT("Checkerboard"))
-		: FAppStyle::GetBrush(TEXT("WhiteBrush"));
-	const FLinearColor StageBgColor = bUseCheckerboardBackground
-		? FLinearColor(0.75f, 0.75f, 0.75f, 1.0f)
-		: FLinearColor(0.02f, 0.02f, 0.025f, 1.0f);
-
 	const FText HeaderTitle = FText::Format(
 		LOCTEXT("PreviewHeaderFmt", "2D Preview ({0})"),
 		FText::AsNumber(PreviewItems.Num()));
-
-	const FString SourcePrefix = SelectedItem.Spec.bFromSelectedContainerItem ? TEXT("[Selected] ") : TEXT("");
-	const FText SelectedFieldLabel = FText::FromString(SourcePrefix + SelectedItem.Spec.DisplayName.ToString());
-	const FText AssetNameLabel = FText::FromString(SelectedItem.GetAssetDisplayName());
-	const FText MetaText = FText::FromString(BuildMetadataText(SelectedItem));
 
 	TSharedRef<SVerticalBox> RootVBox = SNew(SVerticalBox)
 
@@ -377,7 +421,79 @@ void SFancyPreview2DPanel::RebuildContent()
 			]
 		]
 
-		// 확대 프리뷰 영역
+		// 확대 프리뷰 + 메타 정보 영역 (카드 전환 시 이 슬롯만 교체해 갤러리 스크롤을 유지한다)
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		[
+			SAssignNew(SelectedStageHost, SBox)
+			[
+				BuildSelectedStageWidget(SelectedItem)
+			]
+		];
+
+	// Case 4: 2D 리소스가 2개 이상이면 반응형 썸네일 갤러리 그리드 추가
+	if (IsGalleryMode())
+	{
+		TSharedRef<SWrapBox> GalleryWrapBox = SNew(SWrapBox)
+			.UseAllottedSize(true)
+			.InnerSlotPadding(FVector2D(6.0f, 6.0f));
+
+		for (int32 ItemIdx = 0; ItemIdx < PreviewItems.Num(); ++ItemIdx)
+		{
+			GalleryWrapBox->AddSlot()
+				[
+					BuildGalleryCardWidget(ItemIdx)
+				];
+		}
+
+		RootVBox->AddSlot()
+			.FillHeight(1.0f)
+			[
+				SAssignNew(GalleryScrollBox, SScrollBox)
+				+ SScrollBox::Slot()
+				[
+					GalleryWrapBox
+				]
+			];
+
+		if (SavedGalleryScrollOffset > 0.0f && GalleryScrollBox.IsValid())
+		{
+			GalleryScrollBox->SetScrollOffset(SavedGalleryScrollOffset);
+		}
+	}
+
+	ContentHost->SetContent(RootVBox);
+}
+
+void SFancyPreview2DPanel::RebuildSelectedStageOnly()
+{
+	if (SelectedStageHost.IsValid() == false || PreviewItems.IsValidIndex(SelectedItemIndex) == false)
+	{
+		return;
+	}
+
+	StageBrushes.Empty();
+	StageThumbnails.Empty();
+	SelectedStageHost->SetContent(BuildSelectedStageWidget(PreviewItems[SelectedItemIndex]));
+}
+
+TSharedRef<SWidget> SFancyPreview2DPanel::BuildSelectedStageWidget(const FFancyResolvedPreview2DItem& SelectedItem)
+{
+	// 알파 확인용 체커보드 배경(CoreStyle.cpp:297) 또는 어두운 단색 배경 선택
+	const FSlateBrush* StageBgBrush = bUseCheckerboardBackground
+		? FCoreStyle::Get().GetBrush(TEXT("Checkerboard"))
+		: FAppStyle::GetBrush(TEXT("WhiteBrush"));
+	const FLinearColor StageBgColor = bUseCheckerboardBackground
+		? FLinearColor(0.75f, 0.75f, 0.75f, 1.0f)
+		: FLinearColor(0.02f, 0.02f, 0.025f, 1.0f);
+
+	const FString SourcePrefix = SelectedItem.Spec.bFromSelectedContainerItem ? TEXT("[Selected] ") : TEXT("");
+	const FText SelectedFieldLabel = FText::FromString(SourcePrefix + SelectedItem.Spec.DisplayName.ToString());
+	const FText AssetNameLabel = FText::FromString(SelectedItem.GetAssetDisplayName());
+	const FText MetaText = FText::FromString(BuildMetadataText(SelectedItem));
+
+	return SNew(SVerticalBox)
+
 		+ SVerticalBox::Slot()
 		.AutoHeight()
 		.Padding(0.0f, 0.0f, 0.0f, 4.0f)
@@ -392,12 +508,11 @@ void SFancyPreview2DPanel::RebuildContent()
 				.VAlign(VAlign_Center)
 				.Padding(4.0f)
 				[
-					BuildPreviewVisualWidget(SelectedItem, /*bIsThumbnailCard*/ false)
+					BuildPreviewVisualWidget(SelectedItem, /*bIsThumbnailCard*/ false, StageBrushes, StageThumbnails)
 				]
 			]
 		]
 
-		// 선택 항목 메타 정보 바
 		+ SVerticalBox::Slot()
 		.AutoHeight()
 		.Padding(0.0f, 0.0f, 0.0f, 6.0f)
@@ -456,37 +571,13 @@ void SFancyPreview2DPanel::RebuildContent()
 				]
 			]
 		];
-
-	// Case 4: 2D 리소스가 2개 이상이면 반응형 썸네일 갤러리 그리드 추가
-	if (IsGalleryMode())
-	{
-		TSharedRef<SWrapBox> GalleryWrapBox = SNew(SWrapBox)
-			.UseAllottedSize(true)
-			.InnerSlotPadding(FVector2D(6.0f, 6.0f));
-
-		for (int32 ItemIdx = 0; ItemIdx < PreviewItems.Num(); ++ItemIdx)
-		{
-			GalleryWrapBox->AddSlot()
-				[
-					BuildGalleryCardWidget(ItemIdx)
-				];
-		}
-
-		RootVBox->AddSlot()
-			.FillHeight(1.0f)
-			[
-				SNew(SScrollBox)
-				+ SScrollBox::Slot()
-				[
-					GalleryWrapBox
-				]
-			];
-	}
-
-	ContentHost->SetContent(RootVBox);
 }
 
-TSharedRef<SWidget> SFancyPreview2DPanel::BuildPreviewVisualWidget(const FFancyResolvedPreview2DItem& Item, bool bIsThumbnailCard)
+TSharedRef<SWidget> SFancyPreview2DPanel::BuildPreviewVisualWidget(
+	const FFancyResolvedPreview2DItem& Item,
+	bool bIsThumbnailCard,
+	TArray<TSharedPtr<FSlateBrush>>& OutBrushes,
+	TArray<TSharedPtr<FAssetThumbnail>>& OutThumbnails)
 {
 	if (Item.bHasReference == false)
 	{
@@ -530,7 +621,7 @@ TSharedRef<SWidget> SFancyPreview2DPanel::BuildPreviewVisualWidget(const FFancyR
 				{
 					const uint32 ThumbSize = bIsThumbnailCard ? SFancyPreview2DPanelPrivate::CardThumbnailSize : SFancyPreview2DPanelPrivate::LargeThumbnailSize;
 					TSharedRef<FAssetThumbnail> Thumb = MakeShared<FAssetThumbnail>(BrushMat, ThumbSize, ThumbSize, Pool);
-					ActiveThumbnails.Add(Thumb);
+					OutThumbnails.Add(Thumb);
 					return SNew(SBox)
 						.WidthOverride(static_cast<float>(ThumbSize))
 						.HeightOverride(static_cast<float>(ThumbSize))
@@ -542,7 +633,7 @@ TSharedRef<SWidget> SFancyPreview2DPanel::BuildPreviewVisualWidget(const FFancyR
 		}
 
 		TSharedRef<FSlateBrush> BrushCopy = MakeShared<FSlateBrush>(Item.InlineBrush);
-		ActiveBrushes.Add(BrushCopy);
+		OutBrushes.Add(BrushCopy);
 		return SNew(SScaleBox)
 			.Stretch(EStretch::ScaleToFit)
 			[
@@ -560,7 +651,7 @@ TSharedRef<SWidget> SFancyPreview2DPanel::BuildPreviewVisualWidget(const FFancyR
 			FMath::Max(1, Tex->GetSizeX()),
 			FMath::Max(1, Tex->GetSizeY()));
 		TexBrush->SetResourceObject(Tex);
-		ActiveBrushes.Add(TexBrush);
+		OutBrushes.Add(TexBrush);
 
 		return SNew(SScaleBox)
 			.Stretch(EStretch::ScaleToFit)
@@ -580,7 +671,7 @@ TSharedRef<SWidget> SFancyPreview2DPanel::BuildPreviewVisualWidget(const FFancyR
 			MatBrush->DrawAs = ESlateBrushDrawType::Image;
 			MatBrush->ImageSize = FVector2D(256.0f, 256.0f);
 			MatBrush->SetResourceObject(Mat);
-			ActiveBrushes.Add(MatBrush);
+			OutBrushes.Add(MatBrush);
 
 			return SNew(SScaleBox)
 				.Stretch(EStretch::ScaleToFit)
@@ -596,7 +687,7 @@ TSharedRef<SWidget> SFancyPreview2DPanel::BuildPreviewVisualWidget(const FFancyR
 		{
 			const uint32 ThumbSize = bIsThumbnailCard ? SFancyPreview2DPanelPrivate::CardThumbnailSize : SFancyPreview2DPanelPrivate::LargeThumbnailSize;
 			TSharedRef<FAssetThumbnail> Thumb = MakeShared<FAssetThumbnail>(Mat, ThumbSize, ThumbSize, Pool);
-			ActiveThumbnails.Add(Thumb);
+			OutThumbnails.Add(Thumb);
 			return SNew(SBox)
 				.WidthOverride(static_cast<float>(ThumbSize))
 				.HeightOverride(static_cast<float>(ThumbSize))
@@ -618,13 +709,10 @@ TSharedRef<SWidget> SFancyPreview2DPanel::BuildPreviewVisualWidget(const FFancyR
 TSharedRef<SWidget> SFancyPreview2DPanel::BuildGalleryCardWidget(int32 ItemIndex)
 {
 	const FFancyResolvedPreview2DItem& Item = PreviewItems[ItemIndex];
-	const bool bIsSelected = (ItemIndex == SelectedItemIndex);
-	const FFancyThemeData Theme = Context.IsValid() ? Context->GetTheme() : FFancyThemeData::MakeDefaultDark();
-	const FLinearColor BorderColor = bIsSelected ? Theme.AccentColor : Theme.ShellBackgroundColor;
 
 	return SNew(SBorder)
 		.BorderImage(FAppStyle::GetBrush(TEXT("WhiteBrush")))
-		.BorderBackgroundColor(BorderColor)
+		.BorderBackgroundColor(this, &SFancyPreview2DPanel::GetGalleryCardBorderColor, ItemIndex)
 		.Padding(2.0f)
 		[
 			SNew(SButton)
@@ -655,7 +743,7 @@ TSharedRef<SWidget> SFancyPreview2DPanel::BuildGalleryCardWidget(int32 ItemIndex
 							.HAlign(HAlign_Center)
 							.VAlign(VAlign_Center)
 							[
-								BuildPreviewVisualWidget(Item, /*bIsThumbnailCard*/ true)
+								BuildPreviewVisualWidget(Item, /*bIsThumbnailCard*/ true, GalleryBrushes, GalleryThumbnails)
 							]
 						]
 					]
@@ -699,6 +787,11 @@ void SFancyPreview2DPanel::HandleDataEdited()
 
 void SFancyPreview2DPanel::HandleThemeChanged(const FFancyThemeData& NewTheme)
 {
+	if (bIsPanelShown == false)
+	{
+		bNeedsContentRebuild = true;
+		return;
+	}
 	RebuildContent();
 }
 
@@ -744,6 +837,12 @@ FSlateColor SFancyPreview2DPanel::GetPanelBackgroundColor() const
 		return FSlateColor(Context->GetTheme().PanelBackgroundColor);
 	}
 	return FSlateColor(FFancyThemeData::MakeDefaultDark().PanelBackgroundColor);
+}
+
+FSlateColor SFancyPreview2DPanel::GetGalleryCardBorderColor(int32 CardIndex) const
+{
+	const FFancyThemeData Theme = Context.IsValid() ? Context->GetTheme() : FFancyThemeData::MakeDefaultDark();
+	return FSlateColor((CardIndex == SelectedItemIndex) ? Theme.AccentColor : Theme.ShellBackgroundColor);
 }
 
 FSlateColor SFancyPreview2DPanel::GetTextPrimaryColor() const

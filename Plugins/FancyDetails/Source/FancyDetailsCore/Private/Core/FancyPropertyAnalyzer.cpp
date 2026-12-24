@@ -208,6 +208,18 @@ namespace FancyPropertyAnalyzerPrivate
 
 		return InlineStructNames.Contains(ScriptStruct->GetFName());
 	}
+
+	bool IsPathHidden(const FString& PathStr, const TArray<FString>& HiddenPaths)
+	{
+		for (const FString& Hidden : HiddenPaths)
+		{
+			if (Hidden.Equals(PathStr, ESearchCase::IgnoreCase))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
 }
 
 FString FFancyPropertyChain::ToPathString() const
@@ -406,6 +418,14 @@ void FFancyPropertyAnalyzer::ResolvePreview2DItems(
 
 			for (const FFancyPreviewFieldSpec& Spec : SelectedSpecs)
 			{
+				const FString SubPath = Spec.PropertyChain.ToPathString();
+				const FString QualifiedPath = SelectedContainerPath.ToString() + TEXT(".") + SubPath;
+				if (FancyPropertyAnalyzerPrivate::IsPathHidden(SubPath, LayoutModel.HiddenPropertyPaths)
+					|| FancyPropertyAnalyzerPrivate::IsPathHidden(QualifiedPath, LayoutModel.HiddenPropertyPaths))
+				{
+					continue;
+				}
+
 				FFancyResolvedPreview2DItem ResolvedItem;
 				if (BuildResolvedPreview2DItem(ElementStruct, ElementPtr, Spec, ResolvedItem))
 				{
@@ -419,6 +439,11 @@ void FFancyPropertyAnalyzer::ResolvePreview2DItems(
 	const UClass* TargetClass = TargetObject->GetClass();
 	for (const FFancyPreviewFieldSpec& Spec : LayoutModel.Preview2DFields)
 	{
+		if (FancyPropertyAnalyzerPrivate::IsPathHidden(Spec.PropertyChain.ToPathString(), LayoutModel.HiddenPropertyPaths))
+		{
+			continue;
+		}
+
 		FFancyResolvedPreview2DItem ResolvedItem;
 		if (BuildResolvedPreview2DItem(TargetClass, TargetObject, Spec, ResolvedItem))
 		{
@@ -1197,7 +1222,8 @@ bool FFancyPropertyAnalyzer::BuildResolvedPreview2DItem(
 					OutItem.InlineBrush = *BrushPtr;
 					UObject* BrushRes = OutItem.InlineBrush.GetResourceObject();
 					OutItem.LoadedAsset = BrushRes;
-					OutItem.bHasReference = (BrushRes != nullptr) || (OutItem.InlineBrush.DrawAs != ESlateBrushDrawType::NoDrawType);
+					// FSlateBrush 기본 생성자는 DrawAs=Image이므로(SlateBrush.cpp:13) 실제 리소스(Object/Name)가 있을 때만 참조 존재로 본다.
+					OutItem.bHasReference = (BrushRes != nullptr) || (OutItem.InlineBrush.GetResourceName() != NAME_None);
 					return true;
 				}
 			}

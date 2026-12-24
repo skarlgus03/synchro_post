@@ -77,7 +77,8 @@ struct FANCYDETAILSCORE_API FFancyResolvedPreview2DItem
 	{
 		if (Spec.ResourceKind == EFancyPreviewResourceKind::SlateBrush)
 		{
-			return InlineBrush.GetResourceObject() != nullptr || InlineBrush.DrawAs != ESlateBrushDrawType::NoDrawType;
+			// FSlateBrush 기본 생성자는 DrawAs=Image이므로(SlateBrush.cpp:13) 실제 리소스 유무로 판정한다.
+			return InlineBrush.GetResourceObject() != nullptr || InlineBrush.GetResourceName() != NAME_None;
 		}
 		return LoadedAsset.IsValid();
 	}

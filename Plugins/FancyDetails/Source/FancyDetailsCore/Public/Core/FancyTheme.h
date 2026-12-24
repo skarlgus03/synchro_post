@@ -53,6 +53,7 @@ struct FANCYDETAILSCORE_API FFancyThemeData
 	static TArray<FFancyThemeData> GetAvailableThemes();
 
 	bool SaveLocalOverrideTheme(FString* OutSavedPath = nullptr) const;
+	bool EqualsPalette(const FFancyThemeData& Other) const;
 
 	FString ToJsonString() const;
 	static bool FromJsonString(const FString& JsonString, FFancyThemeData& OutTheme);

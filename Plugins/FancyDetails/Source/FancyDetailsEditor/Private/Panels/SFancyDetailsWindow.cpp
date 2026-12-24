@@ -329,6 +329,8 @@ bool SFancyDetailsWindow::IsPreviewPanelVisible() const
 
 void SFancyDetailsWindow::SetPreviewExpanded(bool bDoExpand)
 {
+	bHasUserPreviewOverride = true;
+	bUserPreviewExpanded = bDoExpand;
 	bPreviewExpanded = bDoExpand;
 	if (Context.IsValid())
 	{
@@ -365,6 +367,12 @@ void SFancyDetailsWindow::RebuildWorkspace()
 		return;
 	}
 
+	UObject* Target = Context->GetTargetObject();
+	const bool bSameTarget = (IsValid(Target) && Target == LastBuiltTargetObject.Get());
+	const FName PreviousTabKey = (bSameTarget && BuiltTabKeys.IsValidIndex(ActiveTabIndex)) ? BuiltTabKeys[ActiveTabIndex] : NAME_None;
+	const FName PreviousContainerPath = bSameTarget ? Context->GetSelectedContainerPath() : NAME_None;
+	const int32 PreviousElementIndex = bSameTarget ? Context->GetSelectedElementIndex() : INDEX_NONE;
+
 	TabBarBox->ClearChildren();
 	while (ContentSwitcher->GetNumWidgets() > 0)
 	{
@@ -380,9 +388,9 @@ void SFancyDetailsWindow::RebuildWorkspace()
 
 	CategoryPanels.Reset();
 	MasterDetailPanels.Reset();
+	BuiltTabKeys.Reset();
 	AllDetailsView.Reset();
 
-	UObject* Target = Context->GetTargetObject();
 	const FFancyLayoutModel& Model = Context->GetLayoutModel();
 
 	FPropertyEditorModule& PropertyEditorModule = FModuleManager::LoadModuleChecked<FPropertyEditorModule>(TEXT("PropertyEditor"));
@@ -419,6 +427,7 @@ void SFancyDetailsWindow::RebuildWorkspace()
 		[
 			AllDetailsView.ToSharedRef()
 		];
+	BuiltTabKeys.Add(FName(TEXT("All")));
 	++NextTabIdx;
 
 	for (int32 CatIdx = 0; CatIdx < Model.CategoryTabs.Num(); ++CatIdx)
@@ -459,6 +468,7 @@ void SFancyDetailsWindow::RebuildWorkspace()
 			[
 				BuiltWidget.ToSharedRef()
 			];
+		BuiltTabKeys.Add(FName(*(TEXT("Category:") + TabSpec.TabName.ToString())));
 	}
 
 	const int32 FirstContainerTabIdx = NextTabIdx;
@@ -499,6 +509,7 @@ void SFancyDetailsWindow::RebuildWorkspace()
 			[
 				BuiltWidget.ToSharedRef()
 			];
+		BuiltTabKeys.Add(FName(*(TEXT("Container:") + Spec.PropertyChain.ToPathString())));
 	}
 
 	int32 InitialTabIndex = 0;
@@ -511,7 +522,31 @@ void SFancyDetailsWindow::RebuildWorkspace()
 		InitialTabIndex = 1;
 	}
 
+	if (bSameTarget && PreviousTabKey.IsNone() == false)
+	{
+		const int32 RestoredTabIdx = BuiltTabKeys.IndexOfByKey(PreviousTabKey);
+		if (RestoredTabIdx != INDEX_NONE)
+		{
+			InitialTabIndex = RestoredTabIdx;
+		}
+	}
+
+	LastBuiltTargetObject = Target;
 	SetActiveTabIndex(InitialTabIndex);
+
+	// 동일 대상의 Hot Reload/스타일 갱신 시 이전에 선택 중이던 Master-Detail 항목 인덱스까지 복원한다.
+	if (bSameTarget && PreviousContainerPath.IsNone() == false && PreviousElementIndex != INDEX_NONE)
+	{
+		const int32 ActiveContainerIdx = ActiveTabIndex - FirstContainerTabIdx;
+		if (Model.Containers.IsValidIndex(ActiveContainerIdx)
+			&& FName(*Model.Containers[ActiveContainerIdx].PropertyChain.ToPathString()) == PreviousContainerPath)
+		{
+			if (TSharedPtr<SFancyMasterDetailPanel> ActiveMaster = GetMasterDetailPanel(ActiveContainerIdx))
+			{
+				ActiveMaster->SelectIndex(PreviousElementIndex);
+			}
+		}
+	}
 }
 
 void SFancyDetailsWindow::RebuildToolbar()
@@ -767,7 +802,16 @@ void SFancyDetailsWindow::HandleLayoutChanged()
 {
 	if (Context.IsValid())
 	{
-		bPreviewExpanded = Context->GetLayoutModel().bShowPreviewPanel;
+		if (bHasUserPreviewOverride)
+		{
+			// 사용자가 프리뷰를 명시적으로 끈 상태에서 에셋 전환·BP 리컴파일이 일어나도 Soft 에셋이 의도치 않게 로드되지 않게 유지한다.
+			bPreviewExpanded = bUserPreviewExpanded;
+			Context->SetShowPreviewPanel(bUserPreviewExpanded);
+		}
+		else
+		{
+			bPreviewExpanded = Context->GetLayoutModel().bShowPreviewPanel;
+		}
 	}
 	RebuildToolbar();
 	RebuildValidationBanner();
@@ -824,6 +868,11 @@ void SFancyDetailsWindow::HandleStyleFilesChanged(const FFancyStyleFileChangeBat
 
 	if (bReloadStyle || bReloadTheme)
 	{
+		if (bReloadStyle)
+		{
+			// 외부 스타일 시트 파일이 수정된 경우 파일의 showPreviewPanel 설정을 존중한다.
+			bHasUserPreviewOverride = false;
+		}
 		Context->ReloadStyleAndThemeFromDisk(bReloadStyle, bReloadTheme);
 	}
 }
@@ -831,6 +880,12 @@ void SFancyDetailsWindow::HandleStyleFilesChanged(const FFancyStyleFileChangeBat
 void SFancyDetailsWindow::HandleExternalObjectPropertyChanged(UObject* InObject, FPropertyChangedEvent& InPropertyChangedEvent)
 {
 	if (InObject == nullptr || Context.IsValid() == false)
+	{
+		return;
+	}
+
+	// 슬라이더·컬러 피커 드래그(Interactive) 중에는 매 프레임 프리뷰 위젯과 썸네일을 재생성하지 않는다.
+	if (InPropertyChangedEvent.ChangeType == EPropertyChangeType::Interactive)
 	{
 		return;
 	}
