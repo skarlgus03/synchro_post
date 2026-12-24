@@ -43,6 +43,10 @@ class SYNCHROPOST_API AGridVisualizer : public AActor
 {
 	GENERATED_BODY()
 
+#if WITH_DEV_AUTOMATION_TESTS
+	friend class FFreeDeployTest;
+#endif
+
 	// ========================================= FUNCTIONS ========================================
 public:
 	AGridVisualizer();

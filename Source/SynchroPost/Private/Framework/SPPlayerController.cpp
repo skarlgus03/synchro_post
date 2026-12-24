@@ -236,11 +236,24 @@ void ASPPlayerController::HandleTileGridUpdated()
 	if (GridVisualizer)
 	{
 		GridVisualizer->PopulateFromGrid();
-		if (Cast<UDeployActionMode>(ActiveActionMode))
-		{
-			// 커서가 그대로여도 다른 사람이 목적지를 차지하면 고스트를 지운다.
-			RefreshActionModePreview();
-		}
+	}
+
+	const URunProgressComponent* Run = URunProgressComponent::Get(this);
+	if (Run == nullptr || Run->GetDisplayPhase() != ERunPhase::Deploy)
+	{
+		return;
+	}
+
+	// 유닛의 화면 위치와 점유 복제는 따로 도착한다. 배치 모드 밖에서도
+	// 커서가 멈춘 칸의 점유자를 다시 읽어 이전 유닛의 체력바 강조를 해제한다.
+	const UGridManager* Grid = GetWorld()->GetSubsystem<UGridManager>();
+	if (Grid && (GetHoveredTarget() == nullptr || GetHoveredUnit()))
+	{
+		SetHoveredTarget(Grid->GetUnitAt(LastHoveredCoord));
+	}
+	if (Cast<UDeployActionMode>(ActiveActionMode))
+	{
+		RefreshActionModePreview();
 	}
 }
 
@@ -416,13 +429,12 @@ void ASPPlayerController::UpdateCursorTarget(bool bForce)
 	const FVector ProbeLocation = NewHovered ? NewHovered->GetActorLocation() : Hit.Location;
 	const FIntPoint NewCoord = GridManager->WorldLocationToCoord(ProbeLocation);
 
-	if (NewHovered == nullptr)
+	// 점유가 먼저 갱신되면 이전 위치에 남은 메시가 클릭을 가로챌 수 있다.
+	const URunProgressComponent* Run = URunProgressComponent::Get(this);
+	if (NewHovered == nullptr || (Cast<AUnit>(NewHovered) && Run && Run->GetDisplayPhase() == ERunPhase::Deploy))
 	{
 		AActor* Occupant = GridManager->GetOccupantAt(NewCoord);
-		if (Occupant && Occupant->Implements<USelectable>())
-		{
-			NewHovered = Occupant;
-		}
+		NewHovered = Occupant && Occupant->Implements<USelectable>() ? Occupant : nullptr;
 	}
 
 	SetHoveredTarget(NewHovered);

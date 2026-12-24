@@ -23,6 +23,10 @@ class SYNCHROPOST_API ASPPlayerController : public APlayerController
 {
 	GENERATED_BODY()
 
+#if WITH_DEV_AUTOMATION_TESTS
+	friend class FFreeDeployTest;
+#endif
+
 	// ========================================== EVENTS ==========================================
 public:
 	// 선택이 바뀔 때 알린다.
