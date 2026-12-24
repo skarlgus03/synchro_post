@@ -1,85 +1,59 @@
 ﻿#include "Skill/Effect_HealthChange.h"
-#include "Skill/SkillBase.h"
-#include "Unit/Unit.h"
-#include "Unit/StatComponent.h"
-#include "Math/StatMath.h"
+#include "Skill/CombatValue.h"
+#include "Interfaces/Damageable.h"
 #include "Types/SPGameplayTags.h"
 #include "SynchroPost.h"
 
-// ── 공통 ─────────────────────────────────────────────────────
-
-void UEffect_HealthChange::ApplyTo(FSkillEffectContext& Ctx, const FAffectedTarget& Target) const
+int32 UEffect_HealthChange::Apply(FEffectExecution& Execution, const FAffectedTarget& Target) const
 {
-	if (Ctx.Skill == nullptr)
+	AActor* Actor = Target.Actor.Get();
+	if (Actor == nullptr || Actor->Implements<UDamageable>() == false)
 	{
-		UE_LOG(LogSP, Error, TEXT("[%s] 컨텍스트에 Skill 없음 → 건너뜀"), *GetClass()->GetName());
-		return;
-	}
-
-	FSPHealthActionData Hit = BuildHit(Ctx.Caster);
-	Hit.Causer = Ctx.Caster;
-
-	// 타격 한 번 적용. 돌아오는 ActionData는 최종값 (조각별 방어·저항 반영)
-	const FCombatEventTarget Applied = Ctx.Skill->ApplyToTarget(Target, Hit);
-
-	// 대상당 결과 하나에 합친다 (투사체·이펙트 중복 방지)
-	FCombatEventTarget& Entry = Ctx.FindOrAddResult(Target);
-	if (Entry.Hits.Num() == 0)
-	{
-		Entry.ActionData = Applied.ActionData;   // 이 대상의 첫 타격
-	}
-	else
-	{
-		Entry.ActionData.Amount += Applied.ActionData.Amount;
-		Entry.ActionData.ActionTypeTags.AppendTags(Applied.ActionData.ActionTypeTags);
-	}
-	Entry.HealthAfterChange = Applied.HealthAfterChange;   // 체력 전은 시작 시점 값 유지
-
-	// 타격별 기록. 이미 죽었거나 체력이 없는 대상이라 적용되지 않았으면 남기지 않는다
-	if (Applied.HealthBeforeChange != 0)
-	{
-		Entry.Hits.Add(Applied.ActionData);
-	}
-}
-
-FSPHealthActionData UEffect_HealthChange::BuildHit(AUnit* Caster) const
-{
-	UE_LOG(LogSP, Error, TEXT("[%s] BuildHit이 구현되지 않음 → 빈 타격"), *GetClass()->GetName());
-	return FSPHealthActionData();
-}
-
-int32 UEffect_HealthChange::CalculateAmount(AUnit* Caster, const TMap<FGameplayTag, int32>& Coefficients)
-{
-	UStatComponent* CasterStat = Caster ? Caster->GetStatComponent() : nullptr;
-	if (CasterStat == nullptr)
-	{
-		UE_LOG(LogSP, Warning, TEXT("[Effect_HealthChange] 시전자 스탯 없음 → 양 0"));
 		return 0;
 	}
 
-	float Total = 0.f;
-	for (const TPair<FGameplayTag, int32>& Pair : Coefficients)
+	const int32 HealthBefore = IDamageable::Execute_GetCurrentHealth(Actor);
+	if (HealthBefore <= 0)
 	{
-		Total += CasterStat->GetStat(Pair.Key) * StatMath::PercentToFloat(Pair.Value);
+		return 0;   // 앞 줄이 이미 죽였거나 부쉈다. 회복으로 되살리지도 않는다
 	}
-	return FMath::RoundToInt(Total);
+
+	FSPHealthActionData Hit = BuildHit(Execution, Actor);
+	Hit.Causer = Execution.Instigator;
+
+	FHealthRecord Record;
+	Record.HealthBefore = HealthBefore;
+	Record.ActionData = IDamageable::Execute_ApplyHealthChange(Actor, Hit);
+	Record.HealthAfter = IDamageable::Execute_GetCurrentHealth(Actor);
+	const int32 ChangedHealth = FMath::Abs(Record.HealthAfter - Record.HealthBefore);
+
+	AddRecord(Execution, Target, FInstancedStruct::Make(Record));
+	return ChangedHealth;
 }
 
-// ── 피해 ─────────────────────────────────────────────────────
+int32 UEffect_HealthChange::ResolveAmount(const UCombatValue* Amount, const FEffectExecution& Execution, const AActor* Target)
+{
+	if (Amount == nullptr)
+	{
+		UE_LOG(LogSP, Warning, TEXT("[Effect] 피해·회복의 Amount가 비어 있음 → 0 | 출처=%s"), *GetNameSafe(Execution.SourceAsset));
+		return 0;
+	}
+	return FMath::Max(0, Amount->Resolve(Execution, Target));
+}
 
-FSPHealthActionData UEffect_Damage::BuildHit(AUnit* Caster) const
+FSPHealthActionData UEffect_Damage::BuildHit(const FEffectExecution& Execution, const AActor* Target) const
 {
 	FSPHealthActionData Hit;
 
 	if (Parts.Num() == 0)
 	{
-		UE_LOG(LogSP, Warning, TEXT("[Effect_Damage] 피해 조각이 비어 있음 → 피해 0"));
+		UE_LOG(LogSP, Warning, TEXT("[Effect] 피해 조각이 비어 있음 → 피해 0 | 출처=%s"), *GetNameSafe(Execution.SourceAsset));
 	}
 
 	for (const FDamagePartSpec& Spec : Parts)
 	{
 		FDamagePart& Part = Hit.Parts.AddDefaulted_GetRef();
-		Part.Amount = CalculateAmount(Caster, Spec.Coefficients);
+		Part.Amount = ResolveAmount(Spec.Amount, Execution, Target);
 		Part.Tags = Spec.TraitTags;
 
 		if (Spec.DamageType.IsValid())
@@ -88,7 +62,7 @@ FSPHealthActionData UEffect_Damage::BuildHit(AUnit* Caster) const
 		}
 		else
 		{
-			UE_LOG(LogSP, Warning, TEXT("[Effect_Damage] 피해 유형이 빈 조각 → 방어 무시(고정 피해)로 계산됨"));
+			UE_LOG(LogSP, Warning, TEXT("[Effect] 피해 유형이 빈 조각 → 방어 무시(고정 피해)로 계산됨 | 출처=%s"), *GetNameSafe(Execution.SourceAsset));
 		}
 	}
 
@@ -96,12 +70,10 @@ FSPHealthActionData UEffect_Damage::BuildHit(AUnit* Caster) const
 	return Hit;
 }
 
-// ── 회복 ─────────────────────────────────────────────────────
-
-FSPHealthActionData UEffect_Heal::BuildHit(AUnit* Caster) const
+FSPHealthActionData UEffect_Heal::BuildHit(const FEffectExecution& Execution, const AActor* Target) const
 {
 	FSPHealthActionData Hit;
-	Hit.Amount = CalculateAmount(Caster, Coefficients);
+	Hit.Amount = ResolveAmount(Amount, Execution, Target);
 	Hit.ActionTypeTags.AddTag(SPTags::Action::Heal);
 	return Hit;
 }

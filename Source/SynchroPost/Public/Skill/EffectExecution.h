@@ -1,0 +1,79 @@
+﻿#pragma once
+
+#include "CoreMinimal.h"
+#include "Types/SPCombatEventStructure.h"
+#include "Types/SPSkillStructure.h"
+#include "EffectExecution.generated.h"
+
+/** 값이나 조건이 누구를 보는가. */
+UENUM(BlueprintType)
+enum class ECombatValueOwner : uint8
+{
+	/** 효과를 일으킨 쪽 (스킬이면 시전자). 없으면 값은 0이다. */
+	Instigator UMETA(DisplayName = "Instigator"),
+
+	/** 지금 효과를 받는 대상. */
+	Target UMETA(DisplayName = "Target"),
+};
+
+/** 앞 Effect의 결과 중 무엇을 세는가. */
+UENUM(BlueprintType)
+enum class EEffectResultCount : uint8
+{
+	/** 적용된 결과 전부. */
+	All UMETA(DisplayName = "All"),
+
+	/** 치명타로 들어간 체력 변화만. */
+	Critical UMETA(DisplayName = "Critical"),
+
+	/** 이 결과로 체력이 0이 된 것만. */
+	Kill UMETA(DisplayName = "Kill"),
+};
+
+/**
+ * Effect 실행 한 번의 정보. 출처(스킬, 상태이상, 설치물)가 채우고 모든 Effect 줄이 같이 쓴다.
+ * 서버에서만 만들고, 한 호출 안에서 쓰고 버린다 (GC가 참조를 모르므로 보관하지 말 것).
+ */
+struct SYNCHROPOST_API FEffectExecution
+{
+	// 실행을 일으킨 것 (스킬 인스턴스 등)
+	const UObject* Source = nullptr;
+	const UObject* SourceAsset = nullptr;
+
+	// 기준 칸. 스킬이면 시전자가 선 칸
+	FIntPoint Origin = FIntPoint::ZeroValue;
+
+	// 처치·피해가 누구 것인가. 맵 기믹처럼 없을 수 있다
+	AActor* Instigator = nullptr;
+
+	// 순회 중에 바뀌면 안 되므로 Effect는 고치지 않는다
+	TArray<FAffectedTarget> Targets;
+
+	// 업그레이드까지 반영된 최종 파라미터
+	TMap<FName, int32> Params;
+
+	// Effect 줄이 "기록 이름"으로 남긴 중간값
+	TMap<FName, int32> RecordedValues;
+
+	// 실제로 적용된 결과. 실행한 순서대로
+	TArray<FEffectRecord> Records;
+
+	// 파라미터 이름이 있으면 그 값, 없는 이름이면 경고하고 칸에 적힌 값
+	int32 ResolveNumber(const FEffectNumber& Number) const;
+
+	const AActor* GetOwnerActor(ECombatValueOwner Owner, const AActor* Target) const
+	{
+		return Owner == ECombatValueOwner::Instigator ? Instigator : Target;
+	}
+};
+
+/** 결과 기록을 읽는 함수. 서버의 값 부품과 각 기기의 연출이 같이 쓴다. */
+namespace EffectRecords
+{
+	// EffectName이 비어 있으면 모든 줄을 센다
+	SYNCHROPOST_API int32 CountResults(const TArray<FEffectRecord>& Records, FName EffectName, EEffectResultCount CountType);
+
+	// TODO(Effect 2): 연출이 기록을 직접 읽게 되면 지운다.
+	// 대상마다 결과 하나로 합친다. 적용된 줄이 없는 대상도 들어간다 (투사체·이펙트가 나가야 하므로)
+	SYNCHROPOST_API TArray<FCombatEventTarget> BuildEventTargets(const TArray<FAffectedTarget>& Targets, const TArray<FEffectRecord>& Records);
+}

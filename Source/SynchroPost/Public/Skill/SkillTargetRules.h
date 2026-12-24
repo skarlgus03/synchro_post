@@ -26,6 +26,9 @@ namespace SkillTargetRules
 	/*중립은 지금 Enemy로 취급함.*/
 	SYNCHROPOST_API ETargetRelation GetRelation(const AActor* Occupant, const AActor* Caster, EFaction CasterFaction);
 		
+	/* 죽은 유닛·부서진 장애물도 살아 있을 때의 관계로 본다 ("적이 죽으면" 같은 조건용) */
+	SYNCHROPOST_API ETargetRelation GetRelationIncludingDead(const AActor* Occupant, const AActor* Caster, EFaction CasterFaction);
+
 	/* 관계 -> 마스크 비트. 빈 칸(None)은 EmptyTile */
 	SYNCHROPOST_API ESkillTargetFlags ToFlag(ETargetRelation Relation);
 

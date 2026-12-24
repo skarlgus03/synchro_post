@@ -44,6 +44,60 @@ struct FMoveStep
 };
 
 
+// Effect 한 줄이 대상 하나에 실제로 한 일. 조건·확률에서 떨어져 적용되지 않았으면 남기지 않는다
+USTRUCT(BlueprintType)
+struct FEffectRecord
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	TWeakObjectPtr<AActor> Target;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	FIntPoint Coordinate = FIntPoint::ZeroValue;
+
+	// 어느 줄의 결과인가 (UCombatEffect::EffectName)
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	FName EffectName;
+
+	// 결과 종류마다 자기 구조체 (FHealthRecord, FStateRecord)
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	FInstancedStruct Data;
+};
+
+// 피해·회복. 실제로 바뀐 체력 = 전후 차이, 초과 피해 = ActionData.Amount - 전후 차이
+USTRUCT(BlueprintType)
+struct FHealthRecord
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	int32 HealthBefore = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	int32 HealthAfter = 0;
+
+	// 방어·저항까지 계산한 최종 타격
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	FSPHealthActionData ActionData;
+};
+
+// 상태 걸기·제거. 지속 시간만 갱신했으면 전후 스택이 같다
+USTRUCT(BlueprintType)
+struct FStateRecord
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	FGameplayTag StateTag;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	int32 StacksBefore = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	int32 StacksAfter = 0;
+};
+
 USTRUCT(BlueprintType)
 struct FSkillEventPayload
 {

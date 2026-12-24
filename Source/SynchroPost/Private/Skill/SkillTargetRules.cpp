@@ -7,13 +7,24 @@ namespace SkillTargetRules
 {
 	ETargetRelation GetRelation(const AActor* Occupant, const AActor* Caster, EFaction CasterFaction)
 	{
-		if (const AGridObstacle* Obstacle = Cast<AGridObstacle>(Occupant))
+		const AGridObstacle* Obstacle = Cast<AGridObstacle>(Occupant);
+		const AUnit* Unit = Cast<AUnit>(Occupant);
+		if ((Obstacle != nullptr && Obstacle->IsDestroyed()) || (Unit != nullptr && Unit->IsDead()))
 		{
-			return Obstacle->IsDestroyed() ? ETargetRelation::None : ETargetRelation::Obstacle;
+			return ETargetRelation::None;
+		}
+		return GetRelationIncludingDead(Occupant, Caster, CasterFaction);
+	}
+
+	ETargetRelation GetRelationIncludingDead(const AActor* Occupant, const AActor* Caster, EFaction CasterFaction)
+	{
+		if (Cast<AGridObstacle>(Occupant) != nullptr)
+		{
+			return ETargetRelation::Obstacle;
 		}
 
 		const AUnit* Unit = Cast<AUnit>(Occupant);
-		if (Unit == nullptr || Unit->IsDead())
+		if (Unit == nullptr)
 		{
 			return ETargetRelation::None;
 		}
