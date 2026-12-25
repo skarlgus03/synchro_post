@@ -366,3 +366,19 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Visual", meta = (FancyPreview))
 	TObjectPtr<UStaticMesh> PrimaryModel = nullptr;
 };
+
+/**
+ * 3D 표시 중 2D + Soft 3D(FancyPreview 없음) 에셋으로 전환 시 비활성 3D Soft 미로드 회귀 검증용 DA.
+ */
+UCLASS(Transient, HideDropdown)
+class UFancyTestMixed2DSoft3DAsset : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	TObjectPtr<UTexture2D> IconTexture = nullptr;
+
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	TSoftObjectPtr<UStaticMesh> SoftModel;
+};

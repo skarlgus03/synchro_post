@@ -35,6 +35,8 @@ class FANCYDETAILSCORE_API FFancyDetailsContext : public TSharedFromThis<FFancyD
 {
 	// ========================================== EVENTS ==========================================
 public:
+	/** SetTargetObject가 새 대상으로 전환하기 직전에 발행된다(활성 프리뷰 패널의 선행 Soft 로드 차단용). */
+	FSimpleMulticastDelegate OnTargetChangingEvent;
 	FOnFancyTargetChanged OnTargetChangedEvent;
 	FOnFancySelectionChanged OnSelectionChangedEvent;
 	FOnFancyThemeChanged OnThemeChangedEvent;

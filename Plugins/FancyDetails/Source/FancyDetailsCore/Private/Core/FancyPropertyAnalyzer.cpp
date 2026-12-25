@@ -218,7 +218,15 @@ namespace FancyPropertyAnalyzerPrivate
 	{
 		for (const FString& Hidden : HiddenPaths)
 		{
-			if (Hidden.Equals(PathStr, ESearchCase::IgnoreCase))
+			if (Hidden.IsEmpty())
+			{
+				continue;
+			}
+			// 정확 일치뿐만 아니라 부모 구조체 경로("Visual") 숨김 시 하위("Visual.Mesh")도 함께 제외한다.
+			if (PathStr.Equals(Hidden, ESearchCase::IgnoreCase)
+				|| (PathStr.Len() > Hidden.Len()
+					&& PathStr[Hidden.Len()] == TEXT('.')
+					&& PathStr.StartsWith(Hidden, ESearchCase::IgnoreCase)))
 			{
 				return true;
 			}

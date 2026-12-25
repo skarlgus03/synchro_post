@@ -49,11 +49,12 @@ public:
 	const FFancyResolvedPreview3DItem* GetPreviewItem(int32 Index) const;
 
 	void SelectPreviewItem(int32 Index);
-	bool LoadSoftItemAt(int32 Index);
+	bool LoadSoftItemAt(int32 Index, bool bForceRetry = false);
 
 	/** 테스트·진단용 접근자 */
 	bool IsViewportInitialized() const { return ViewportWidget.IsValid(); }
 	TSharedPtr<SFancyPreview3DViewport> GetViewportWidget() const { return ViewportWidget; }
+	int32 GetFailedSoftPathCount() const { return FailedSoftPaths.Num(); }
 
 	static FString BuildMetadataText(const FFancyResolvedPreview3DItem& Item);
 
@@ -94,14 +95,11 @@ private:
 private:
 	TSharedPtr<FFancyDetailsContext> Context;
 	TSharedPtr<SBox> ContentHost;
-	TSharedPtr<SBox> ItemSelectorHost;
-	TSharedPtr<SBox> ViewportStageHost;
-	TSharedPtr<SBox> PlaybackControlsHost;
-	TSharedPtr<SBox> MetadataHost;
 
 	TSharedPtr<SFancyPreview3DViewport> ViewportWidget;
 
 	TArray<FFancyResolvedPreview3DItem> PreviewItems;
+	TSet<FSoftObjectPath> FailedSoftPaths;
 	int32 SelectedItemIndex = INDEX_NONE;
 	bool bIsPanelShown = false;
 	bool bNeedsContentRebuild = true;

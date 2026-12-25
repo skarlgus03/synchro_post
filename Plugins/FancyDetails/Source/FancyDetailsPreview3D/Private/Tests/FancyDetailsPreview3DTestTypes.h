@@ -7,6 +7,7 @@
 #include "Engine/DataAsset.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "FXSystemAsset.h"
 #include "GameFramework/Actor.h"
 
@@ -101,4 +102,48 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Soft3D")
 	TSoftObjectPtr<UStaticMesh> SecondSoftMesh;
+};
+
+USTRUCT()
+struct FFancyTestNestedVisualStruct
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	TObjectPtr<UStaticMesh> NestedMesh = nullptr;
+
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	TObjectPtr<UTexture2D> NestedIcon = nullptr;
+};
+
+/**
+ * 부모 구조체 경로("Visual") hiddenProperties 지정 시 하위 2D/3D 프리뷰 제외 회귀 검증용 DA.
+ */
+UCLASS(Transient, HideDropdown)
+class UFancyTestHiddenNestedAsset : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	FFancyTestNestedVisualStruct Visual;
+
+	UPROPERTY(EditAnywhere, Category = "Other")
+	TObjectPtr<UStaticMesh> RootMesh = nullptr;
+};
+
+/**
+ * 스켈레톤이 다른 SkeletalMesh와 AnimSequence 공존 시 잘못된 짝 메시 매칭 차단 검증용 DA.
+ */
+UCLASS(Transient, HideDropdown)
+class UFancyTestSkeletonMismatchAsset : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, Category = "Anim", meta = (FancyPreview))
+	TObjectPtr<UAnimSequence> CharacterAnim = nullptr;
+
+	UPROPERTY(EditAnywhere, Category = "Weapon")
+	TObjectPtr<USkeletalMesh> WeaponMesh = nullptr;
 };

@@ -75,6 +75,16 @@ SFancyDetailsWindow::~SFancyDetailsWindow()
 
 	if (Context.IsValid())
 	{
+		if (TargetChangingHandle.IsValid())
+		{
+			Context->OnTargetChangingEvent.Remove(TargetChangingHandle);
+			TargetChangingHandle.Reset();
+		}
+		if (TargetChangedHandle.IsValid())
+		{
+			Context->OnTargetChangedEvent.Remove(TargetChangedHandle);
+			TargetChangedHandle.Reset();
+		}
 		if (LayoutChangedHandle.IsValid())
 		{
 			Context->OnLayoutChangedEvent.Remove(LayoutChangedHandle);
@@ -106,6 +116,8 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 	bBrowserExpanded = Context->GetLayoutModel().bShowAssetBrowser && Context->IsTargetAsset();
 	bPreviewExpanded = Context->GetLayoutModel().bShowPreviewPanel;
 
+	TargetChangingHandle = Context->OnTargetChangingEvent.AddSP(this, &SFancyDetailsWindow::HandleTargetChanging);
+	TargetChangedHandle = Context->OnTargetChangedEvent.AddSP(this, &SFancyDetailsWindow::HandleTargetChanged);
 	LayoutChangedHandle = Context->OnLayoutChangedEvent.AddSP(this, &SFancyDetailsWindow::HandleLayoutChanged);
 	ValidationUpdatedHandle = Context->OnValidationUpdatedEvent.AddSP(this, &SFancyDetailsWindow::HandleValidationUpdated);
 	ThemeChangedHandle = Context->OnThemeChangedEvent.AddSP(this, &SFancyDetailsWindow::HandleThemeChanged);
@@ -974,8 +986,37 @@ EVisibility SFancyDetailsWindow::GetValidationBannerVisibility() const
 		: EVisibility::Collapsed;
 }
 
+void SFancyDetailsWindow::HandleTargetChanging()
+{
+	// 대상 전환 중(OnTargetChangedEvent → OnLayoutChangedEvent 사이)에는 두 프리뷰 패널을 임시 숨김으로 두고
+	// 중간 OnPreviewItemsUpdatedEvent가 패널을 다시 켜지 못하도록 막아 비활성 모드의 선행 Soft 로드를 차단한다.
+	bIsSwitchingTarget = true;
+	bHasUserPreviewModeOverride = false;
+	if (Preview2DControl.IsValid())
+	{
+		Preview2DControl->SetPanelShown(false);
+	}
+	if (Preview3DControl.IsValid())
+	{
+		Preview3DControl->SetPanelShown(false);
+	}
+}
+
+void SFancyDetailsWindow::HandleTargetChanged(UObject* NewTarget)
+{
+	// 대상이 nullptr로 비워질 때는 OnLayoutChangedEvent가 오지 않으므로 여기서 전환 상태를 종료한다.
+	if (NewTarget == nullptr)
+	{
+		bIsSwitchingTarget = false;
+		RebuildPreviewModeSwitcher();
+		SyncPreviewPanelVisibility();
+		RebuildToolbar();
+	}
+}
+
 void SFancyDetailsWindow::HandleLayoutChanged()
 {
+	bIsSwitchingTarget = false;
 	if (Context.IsValid())
 	{
 		if (bHasUserPreviewOverride)
@@ -992,6 +1033,7 @@ void SFancyDetailsWindow::HandleLayoutChanged()
 	RebuildToolbar();
 	RebuildValidationBanner();
 	RebuildWorkspace();
+	RebuildPreviewModeSwitcher();
 	SyncPreviewPanelVisibility();
 }
 
@@ -1013,6 +1055,11 @@ void SFancyDetailsWindow::HandleDataEdited()
 
 void SFancyDetailsWindow::HandlePreviewItemsUpdated()
 {
+	if (bIsSwitchingTarget)
+	{
+		return;
+	}
+
 	RebuildPreviewModeSwitcher();
 	SyncPreviewPanelVisibility();
 

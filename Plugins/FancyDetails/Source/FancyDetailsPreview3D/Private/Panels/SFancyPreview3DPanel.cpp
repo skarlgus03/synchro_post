@@ -1,6 +1,7 @@
 #include "Panels/SFancyPreview3DPanel.h"
 
 #include "Animation/AnimationAsset.h"
+#include "Animation/Skeleton.h"
 #include "Core/FancyDetailsContext.h"
 #include "Core/FancyPropertyAnalyzer.h"
 #include "Core/FancyTheme.h"
@@ -212,7 +213,7 @@ void SFancyPreview3DPanel::SelectPreviewItem(int32 Index)
 	}
 }
 
-bool SFancyPreview3DPanel::LoadSoftItemAt(int32 Index)
+bool SFancyPreview3DPanel::LoadSoftItemAt(int32 Index, bool bForceRetry)
 {
 	if (PreviewItems.IsValidIndex(Index) == false)
 	{
@@ -225,6 +226,12 @@ bool SFancyPreview3DPanel::LoadSoftItemAt(int32 Index)
 		return Item.IsLoaded();
 	}
 
+	// 깨진 Soft 경로를 무관한 프로퍼티 갱신마다 반복 TryLoad()하지 않도록 실패 경로를 기억한다.
+	if (bForceRetry == false && FailedSoftPaths.Contains(Item.SoftAssetPath))
+	{
+		return false;
+	}
+
 	UObject* LoadedObj = Item.SoftAssetPath.TryLoad();
 	if (Item.Spec.ResourceKind == EFancyPreviewResourceKind::ActorClass)
 	{
@@ -232,16 +239,21 @@ bool SFancyPreview3DPanel::LoadSoftItemAt(int32 Index)
 		if (IsValid(LoadedClass))
 		{
 			Item.LoadedActorClass = LoadedClass;
+			FailedSoftPaths.Remove(Item.SoftAssetPath);
 			return true;
 		}
+		FailedSoftPaths.Add(Item.SoftAssetPath);
 		return false;
 	}
 
 	if (IsValid(LoadedObj))
 	{
 		Item.LoadedAsset = LoadedObj;
+		FailedSoftPaths.Remove(Item.SoftAssetPath);
 		return true;
 	}
+
+	FailedSoftPaths.Add(Item.SoftAssetPath);
 	return false;
 }
 
@@ -459,10 +471,7 @@ void SFancyPreview3DPanel::RebuildContent()
 			.AutoHeight()
 			.Padding(0.0f, 0.0f, 0.0f, 6.0f)
 			[
-				SAssignNew(ItemSelectorHost, SBox)
-				[
-					SelectorWrap
-				]
+				SelectorWrap
 			];
 	}
 
@@ -543,10 +552,7 @@ void SFancyPreview3DPanel::RebuildContent()
 			.BorderBackgroundColor(Theme.ShellBackgroundColor)
 			.Padding(2.0f)
 			[
-				SAssignNew(ViewportStageHost, SBox)
-				[
-					StageContent.ToSharedRef()
-				]
+				StageContent.ToSharedRef()
 			]
 		];
 
@@ -557,68 +563,11 @@ void SFancyPreview3DPanel::RebuildContent()
 			.AutoHeight()
 			.Padding(0.0f, 6.0f, 0.0f, 0.0f)
 			[
-				SAssignNew(PlaybackControlsHost, SBox)
-				[
-					SNew(SVerticalBox)
+				SNew(SVerticalBox)
 
-					+ SVerticalBox::Slot()
-					.AutoHeight()
-					.Padding(0.0f, 0.0f, 0.0f, 4.0f)
-					[
-						SNew(SHorizontalBox)
-
-						+ SHorizontalBox::Slot()
-						.AutoWidth()
-						.Padding(0.0f, 0.0f, 4.0f, 0.0f)
-						[
-							SNew(SButton)
-							.OnClicked(this, &SFancyPreview3DPanel::HandleTogglePlaybackClicked)
-							[
-								SNew(STextBlock)
-								.Text(this, &SFancyPreview3DPanel::GetPlayPauseButtonText)
-							]
-						]
-
-						+ SHorizontalBox::Slot()
-						.AutoWidth()
-						.Padding(0.0f, 0.0f, 6.0f, 0.0f)
-						[
-							SNew(SButton)
-							.OnClicked(this, &SFancyPreview3DPanel::HandleToggleLoopClicked)
-							[
-								SNew(STextBlock)
-								.Text(this, &SFancyPreview3DPanel::GetLoopButtonText)
-							]
-						]
-
-						+ SHorizontalBox::Slot()
-						.FillWidth(1.0f)
-						.VAlign(VAlign_Center)
-						.HAlign(HAlign_Right)
-						[
-							SNew(STextBlock)
-							.Text(this, &SFancyPreview3DPanel::GetAnimationTimeText)
-							.ColorAndOpacity(this, &SFancyPreview3DPanel::GetTextMutedColor)
-						]
-					]
-
-					+ SVerticalBox::Slot()
-					.AutoHeight()
-					[
-						SNew(SSlider)
-						.Value(this, &SFancyPreview3DPanel::GetScrubNormalizedValue)
-						.OnValueChanged(this, &SFancyPreview3DPanel::HandleScrubValueChanged)
-					]
-				]
-			];
-	}
-	else if (ViewportWidget.IsValid() && ViewportWidget->HasActiveNiagara())
-	{
-		RootBox->AddSlot()
-			.AutoHeight()
-			.Padding(0.0f, 6.0f, 0.0f, 0.0f)
-			[
-				SAssignNew(PlaybackControlsHost, SBox)
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.Padding(0.0f, 0.0f, 0.0f, 4.0f)
 				[
 					SNew(SHorizontalBox)
 
@@ -636,13 +585,64 @@ void SFancyPreview3DPanel::RebuildContent()
 
 					+ SHorizontalBox::Slot()
 					.AutoWidth()
+					.Padding(0.0f, 0.0f, 6.0f, 0.0f)
 					[
 						SNew(SButton)
-						.OnClicked(this, &SFancyPreview3DPanel::HandleReplayNiagaraClicked)
+						.OnClicked(this, &SFancyPreview3DPanel::HandleToggleLoopClicked)
 						[
 							SNew(STextBlock)
-							.Text(LOCTEXT("ReplayVfxBtn", "Replay"))
+							.Text(this, &SFancyPreview3DPanel::GetLoopButtonText)
 						]
+					]
+
+					+ SHorizontalBox::Slot()
+					.FillWidth(1.0f)
+					.VAlign(VAlign_Center)
+					.HAlign(HAlign_Right)
+					[
+						SNew(STextBlock)
+						.Text(this, &SFancyPreview3DPanel::GetAnimationTimeText)
+						.ColorAndOpacity(this, &SFancyPreview3DPanel::GetTextMutedColor)
+					]
+				]
+
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				[
+					SNew(SSlider)
+					.Value(this, &SFancyPreview3DPanel::GetScrubNormalizedValue)
+					.OnValueChanged(this, &SFancyPreview3DPanel::HandleScrubValueChanged)
+				]
+			];
+	}
+	else if (ViewportWidget.IsValid() && ViewportWidget->HasActiveNiagara())
+	{
+		RootBox->AddSlot()
+			.AutoHeight()
+			.Padding(0.0f, 6.0f, 0.0f, 0.0f)
+			[
+				SNew(SHorizontalBox)
+
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				.Padding(0.0f, 0.0f, 4.0f, 0.0f)
+				[
+					SNew(SButton)
+					.OnClicked(this, &SFancyPreview3DPanel::HandleTogglePlaybackClicked)
+					[
+						SNew(STextBlock)
+						.Text(this, &SFancyPreview3DPanel::GetPlayPauseButtonText)
+					]
+				]
+
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				[
+					SNew(SButton)
+					.OnClicked(this, &SFancyPreview3DPanel::HandleReplayNiagaraClicked)
+					[
+						SNew(STextBlock)
+						.Text(LOCTEXT("ReplayVfxBtn", "Replay"))
 					]
 				]
 			];
@@ -653,13 +653,10 @@ void SFancyPreview3DPanel::RebuildContent()
 		.AutoHeight()
 		.Padding(0.0f, 4.0f, 0.0f, 0.0f)
 		[
-			SAssignNew(MetadataHost, SBox)
-			[
-				SNew(STextBlock)
-				.AutoWrapText(true)
-				.Text(FText::FromString(BuildMetadataText(SelectedItem)))
-				.ColorAndOpacity(this, &SFancyPreview3DPanel::GetTextMutedColor)
-			]
+			SNew(STextBlock)
+			.AutoWrapText(true)
+			.Text(FText::FromString(BuildMetadataText(SelectedItem)))
+			.ColorAndOpacity(this, &SFancyPreview3DPanel::GetTextMutedColor)
 		];
 
 	ContentHost->SetContent(RootBox);
@@ -749,7 +746,25 @@ void SFancyPreview3DPanel::ApplySelectedItemToViewport()
 
 USkeletalMesh* SFancyPreview3DPanel::FindCompanionSkeletalMesh(const FFancyResolvedPreview3DItem& AnimItem) const
 {
-	// 1순위: 같은 출처(선택 항목 또는 루트)의 이미 로드된 SkeletalMesh
+	const UAnimationAsset* AnimAsset = Cast<UAnimationAsset>(AnimItem.LoadedAsset.Get());
+	const USkeleton* AnimSkeleton = (AnimAsset != nullptr) ? AnimAsset->GetSkeleton() : nullptr;
+	if (AnimSkeleton == nullptr)
+	{
+		return nullptr;
+	}
+
+	auto IsCompatibleMesh = [AnimSkeleton](const USkeletalMesh* CandidateMesh) -> bool
+	{
+		if (IsValid(CandidateMesh) == false)
+		{
+			return false;
+		}
+		const USkeleton* MeshSkeleton = CandidateMesh->GetSkeleton();
+		// 스켈레톤이 호환되는 메시만 짝 메시로 선택한다(Skeleton.h:706). 호환 메시가 없으면 Animation/Skeleton PreviewMesh로 폴백.
+		return MeshSkeleton != nullptr && AnimSkeleton->IsCompatibleForEditor(MeshSkeleton);
+	};
+
+	// 1순위: 같은 출처(선택 항목 또는 루트)의 호환 SkeletalMesh
 	for (const FFancyResolvedPreview3DItem& Candidate : PreviewItems)
 	{
 		if (Candidate.Spec.ResourceKind == EFancyPreviewResourceKind::SkeletalMesh
@@ -757,19 +772,25 @@ USkeletalMesh* SFancyPreview3DPanel::FindCompanionSkeletalMesh(const FFancyResol
 		{
 			if (USkeletalMesh* SkelMesh = Cast<USkeletalMesh>(Candidate.LoadedAsset.Get()))
 			{
-				return SkelMesh;
+				if (IsCompatibleMesh(SkelMesh))
+				{
+					return SkelMesh;
+				}
 			}
 		}
 	}
 
-	// 2순위: 전체 프리뷰 항목 중 이미 로드된 SkeletalMesh
+	// 2순위: 전체 프리뷰 항목 중 호환 SkeletalMesh
 	for (const FFancyResolvedPreview3DItem& Candidate : PreviewItems)
 	{
 		if (Candidate.Spec.ResourceKind == EFancyPreviewResourceKind::SkeletalMesh)
 		{
 			if (USkeletalMesh* SkelMesh = Cast<USkeletalMesh>(Candidate.LoadedAsset.Get()))
 			{
-				return SkelMesh;
+				if (IsCompatibleMesh(SkelMesh))
+				{
+					return SkelMesh;
+				}
 			}
 		}
 	}
@@ -779,7 +800,17 @@ USkeletalMesh* SFancyPreview3DPanel::FindCompanionSkeletalMesh(const FFancyResol
 
 void SFancyPreview3DPanel::HandleTargetChanged(UObject* NewTarget)
 {
+	// 숨김 중 대상이 바뀌어도 이전 대상의 3D 에셋·액터를 계속 붙잡지 않도록 즉시 비운다.
 	SelectedItemIndex = INDEX_NONE;
+	FailedSoftPaths.Reset();
+	bHasAppliedPreview = false;
+	AppliedPrimaryObject.Reset();
+	AppliedCompanionMesh.Reset();
+	if (ViewportWidget.IsValid())
+	{
+		ViewportWidget->SetViewportActive(false);
+		ViewportWidget->ClearPreviewContent();
+	}
 	RefreshItems();
 }
 
@@ -831,7 +862,7 @@ FReply SFancyPreview3DPanel::HandleToggleFloorClicked()
 {
 	if (ViewportWidget.IsValid())
 	{
-		ViewportWidget->SetFloorVisible(ViewportWidget->IsFloorVisible() == false);
+		ViewportWidget->SetFloorVisible(ViewportWidget->GetIsFloorVisible() == false);
 	}
 	return FReply::Handled();
 }
@@ -862,7 +893,8 @@ FReply SFancyPreview3DPanel::HandleLoadSelectedClicked()
 {
 	if (PreviewItems.IsValidIndex(SelectedItemIndex))
 	{
-		LoadSoftItemAt(SelectedItemIndex);
+		// 사용자가 명시적으로 Load 버튼을 눌렀을 때는 이전 실패 캐시를 무시하고 재시도한다.
+		LoadSoftItemAt(SelectedItemIndex, /*bForceRetry*/ true);
 		RebuildContent();
 	}
 	return FReply::Handled();
@@ -872,7 +904,7 @@ FReply SFancyPreview3DPanel::HandleTogglePlaybackClicked()
 {
 	if (ViewportWidget.IsValid())
 	{
-		ViewportWidget->SetPlaybackPlaying(ViewportWidget->IsPlaybackPlaying() == false);
+		ViewportWidget->SetPlaybackPlaying(ViewportWidget->GetIsPlaybackPlaying() == false);
 	}
 	return FReply::Handled();
 }
@@ -881,7 +913,7 @@ FReply SFancyPreview3DPanel::HandleToggleLoopClicked()
 {
 	if (ViewportWidget.IsValid())
 	{
-		ViewportWidget->SetAnimationLooping(ViewportWidget->IsAnimationLooping() == false);
+		ViewportWidget->SetAnimationLooping(ViewportWidget->GetIsAnimationLooping() == false);
 	}
 	return FReply::Handled();
 }
@@ -933,19 +965,19 @@ FText SFancyPreview3DPanel::GetAnimationTimeText() const
 
 FText SFancyPreview3DPanel::GetPlayPauseButtonText() const
 {
-	const bool bPlaying = ViewportWidget.IsValid() && ViewportWidget->IsPlaybackPlaying();
+	const bool bPlaying = ViewportWidget.IsValid() && ViewportWidget->GetIsPlaybackPlaying();
 	return bPlaying ? LOCTEXT("PauseBtn", "Pause") : LOCTEXT("PlayBtn", "Play");
 }
 
 FText SFancyPreview3DPanel::GetLoopButtonText() const
 {
-	const bool bLoop = ViewportWidget.IsValid() && ViewportWidget->IsAnimationLooping();
+	const bool bLoop = ViewportWidget.IsValid() && ViewportWidget->GetIsAnimationLooping();
 	return bLoop ? LOCTEXT("LoopOnBtn", "Loop: On") : LOCTEXT("LoopOffBtn", "Loop: Off");
 }
 
 FText SFancyPreview3DPanel::GetFloorButtonText() const
 {
-	const bool bFloor = ViewportWidget.IsValid() == false || ViewportWidget->IsFloorVisible();
+	const bool bFloor = ViewportWidget.IsValid() == false || ViewportWidget->GetIsFloorVisible();
 	return bFloor ? LOCTEXT("FloorOnBtn", "Floor: On") : LOCTEXT("FloorOffBtn", "Floor: Off");
 }
 

@@ -133,6 +133,10 @@ UObject* FFancyDetailsContext::ResolveEditableTarget(UObject* InObject, UBluepri
 
 void FFancyDetailsContext::SetTargetObject(UObject* NewTarget)
 {
+	// 대상 전환 시작 시점에 창이 활성 프리뷰 패널들을 먼저 숨김으로 전환하도록 알려,
+	// OnTargetChangedEvent 단계에서 곧 비활성이 될 패널이 Soft 에셋을 미리 로드하는 경로를 차단한다.
+	OnTargetChangingEvent.Broadcast();
+
 	UBlueprint* ResolvedBP = nullptr;
 	UObject* EditableTarget = ResolveEditableTarget(NewTarget, ResolvedBP);
 

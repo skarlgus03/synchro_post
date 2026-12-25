@@ -92,6 +92,8 @@ private:
 	EVisibility GetPreviewModeSwitcherVisibility() const;
 	EVisibility GetValidationBannerVisibility() const;
 
+	void HandleTargetChanging();
+	void HandleTargetChanged(UObject* NewTarget);
 	void HandleLayoutChanged();
 	void HandleValidationUpdated(const FFancyValidationSummary& Summary);
 	void HandleThemeChanged(const FFancyThemeData& NewTheme);
@@ -130,9 +132,12 @@ private:
 	bool bHasUserPreviewOverride = false;
 	bool bUserPreviewExpanded = true;
 	bool bHasUserPreviewModeOverride = false;
+	bool bIsSwitchingTarget = false;
 	bool bLastHasPreviewItems = false;
 
 	FTSTicker::FDelegateHandle ValidationTickerHandle;
+	FDelegateHandle TargetChangingHandle;
+	FDelegateHandle TargetChangedHandle;
 	FDelegateHandle LayoutChangedHandle;
 	FDelegateHandle ValidationUpdatedHandle;
 	FDelegateHandle ThemeChangedHandle;

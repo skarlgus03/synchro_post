@@ -4,6 +4,7 @@
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Animation/AnimationAsset.h"
+#include "Animation/DebugSkelMeshComponent.h"
 #include "Animation/Skeleton.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -12,6 +13,7 @@
 #include "Engine/World.h"
 #include "FXSystemComponent.h"
 #include "GameFramework/Actor.h"
+#include "Slate/SceneViewport.h"
 #include "UObject/Package.h"
 #include "UObject/UnrealType.h"
 
@@ -134,12 +136,41 @@ namespace SFancyPreview3DViewportPrivate
 		NiagaraComp->ProcessEvent(Func, ParamsBuffer.GetData());
 		return true;
 	}
+
+	/**
+	 * 몽타주 노티파이 등이 메시에 부착한 자식 컴포넌트(Niagara/Particle FX 등)를 재귀적으로 정식 파기해
+	 * 다음 프리뷰 항목에 잔류하지 않도록 차단한다.
+	 */
+	void DestroyAttachedChildComponents(USceneComponent* RootComp)
+	{
+		if (IsValid(RootComp) == false)
+		{
+			return;
+		}
+
+		TArray<USceneComponent*> AttachedChildren;
+		RootComp->GetChildrenComponents(/*bIncludeAllDescendants*/ true, AttachedChildren);
+		for (int32 Idx = AttachedChildren.Num() - 1; Idx >= 0; --Idx)
+		{
+			USceneComponent* Child = AttachedChildren[Idx];
+			if (IsValid(Child) == false)
+			{
+				continue;
+			}
+			if (UFXSystemComponent* FXChild = Cast<UFXSystemComponent>(Child))
+			{
+				FXChild->DeactivateImmediate();
+			}
+			Child->DestroyComponent();
+		}
+	}
 }
 
 FFancyPreview3DViewportClient::FFancyPreview3DViewportClient(
 	FAdvancedPreviewScene* InPreviewScene,
-	const TWeakPtr<SEditorViewport>& InEditorViewportWidget)
-	: FEditorViewportClient(nullptr, InPreviewScene, InEditorViewportWidget)
+	const TWeakPtr<SFancyPreview3DViewport>& InOwnerViewport)
+	: FEditorViewportClient(nullptr, InPreviewScene, InOwnerViewport)
+	, OwnerViewport(InOwnerViewport)
 {
 	DrawHelper.bDrawGrid = false;
 	SetViewModes(VMI_Lit, VMI_Lit);
@@ -164,6 +195,10 @@ void FFancyPreview3DViewportClient::Tick(float DeltaSeconds)
 		{
 			World->Tick(LEVELTICK_All, DeltaSeconds);
 		}
+		if (TSharedPtr<SFancyPreview3DViewport> Owner = OwnerViewport.Pin())
+		{
+			Owner->SyncPlaybackCompletionState();
+		}
 	}
 }
 
@@ -171,17 +206,23 @@ SFancyPreview3DViewport::SFancyPreview3DViewport() = default;
 
 SFancyPreview3DViewport::~SFancyPreview3DViewport()
 {
-	// 핵심: FEditorViewportClient가 FPreviewScene* raw 포인터를 들고 있으므로(EditorViewportClient.h:2212)
-	// 반드시 [스폰된 Actor/Component 정리 → ViewportClient/Client 해제 → PreviewScene 해제] 역순을 지킨다.
+	// 핵심: UE 5.9의 FViewport는 클라이언트를 TStrongPtrVariant로 강참조한다(UnrealClient.h:802).
+	// 따라서 SceneViewport->SetViewportClient(nullptr)로 강참조를 먼저 끊은 뒤 Client를 해제해야
+	// FEditorViewportClient가 PreviewScene보다 먼저 소멸되는 역순이 실제로 보장된다.
 	ClearPreviewContent();
 
 	if (ViewportClient.IsValid())
 	{
 		ViewportClient->SetAllowWorldTick(false);
 		ViewportClient->Viewport = nullptr;
-		ViewportClient.Reset();
 	}
 
+	if (SceneViewport.IsValid())
+	{
+		SceneViewport->SetViewportClient(nullptr);
+	}
+
+	ViewportClient.Reset();
 	if (Client.IsValid())
 	{
 		Client->Viewport = nullptr;
@@ -221,7 +262,7 @@ TSharedRef<FEditorViewportClient> SFancyPreview3DViewport::MakeEditorViewportCli
 {
 	ViewportClient = MakeShared<FFancyPreview3DViewportClient>(
 		PreviewScene.Get(),
-		StaticCastSharedRef<SEditorViewport>(AsShared()));
+		StaticCastSharedRef<SFancyPreview3DViewport>(AsShared()));
 	return ViewportClient.ToSharedRef();
 }
 
@@ -230,15 +271,12 @@ void SFancyPreview3DViewport::ClearPreviewContent()
 	if (IsValid(PreviewNiagaraComp))
 	{
 		PreviewNiagaraComp->DeactivateImmediate();
+		SFancyPreview3DViewportPrivate::DestroyAttachedChildComponents(PreviewNiagaraComp);
 		if (PreviewScene.IsValid())
 		{
 			PreviewScene->RemoveComponent(PreviewNiagaraComp);
 		}
-		if (PreviewNiagaraComp->IsRegistered())
-		{
-			PreviewNiagaraComp->UnregisterComponent();
-		}
-		PreviewNiagaraComp->MarkAsGarbage();
+		PreviewNiagaraComp->DestroyComponent();
 	}
 	PreviewNiagaraComp = nullptr;
 	ActiveNiagaraAsset = nullptr;
@@ -246,30 +284,24 @@ void SFancyPreview3DViewport::ClearPreviewContent()
 	if (IsValid(PreviewSkeletalMeshComp))
 	{
 		PreviewSkeletalMeshComp->Stop();
+		SFancyPreview3DViewportPrivate::DestroyAttachedChildComponents(PreviewSkeletalMeshComp);
 		if (PreviewScene.IsValid())
 		{
 			PreviewScene->RemoveComponent(PreviewSkeletalMeshComp);
 		}
-		if (PreviewSkeletalMeshComp->IsRegistered())
-		{
-			PreviewSkeletalMeshComp->UnregisterComponent();
-		}
-		PreviewSkeletalMeshComp->MarkAsGarbage();
+		PreviewSkeletalMeshComp->DestroyComponent();
 	}
 	PreviewSkeletalMeshComp = nullptr;
 	ActiveAnimationAsset = nullptr;
 
 	if (IsValid(PreviewStaticMeshComp))
 	{
+		SFancyPreview3DViewportPrivate::DestroyAttachedChildComponents(PreviewStaticMeshComp);
 		if (PreviewScene.IsValid())
 		{
 			PreviewScene->RemoveComponent(PreviewStaticMeshComp);
 		}
-		if (PreviewStaticMeshComp->IsRegistered())
-		{
-			PreviewStaticMeshComp->UnregisterComponent();
-		}
-		PreviewStaticMeshComp->MarkAsGarbage();
+		PreviewStaticMeshComp->DestroyComponent();
 	}
 	PreviewStaticMeshComp = nullptr;
 
@@ -320,7 +352,8 @@ bool SFancyPreview3DViewport::ShowSkeletalMesh(USkeletalMesh* Mesh, UAnimationAs
 		return false;
 	}
 
-	PreviewSkeletalMeshComp = NewObject<USkeletalMeshComponent>(GetTransientPackage(), NAME_None, RF_Transient);
+	// UDebugSkelMeshComponent를 사용해야 UAnimNotify::ShouldFireInEditor() 설정이 엔진에서 존중된다(AnimInstance.cpp:2232).
+	PreviewSkeletalMeshComp = NewObject<UDebugSkelMeshComponent>(GetTransientPackage(), NAME_None, RF_Transient);
 	PreviewSkeletalMeshComp->SetSkeletalMesh(Mesh);
 	PreviewSkeletalMeshComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	PreviewSkeletalMeshComp->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
@@ -460,9 +493,8 @@ bool SFancyPreview3DViewport::ShowNiagaraSystem(UObject* NiagaraSystemAsset)
 		return false;
 	}
 
-	UClass* NiagaraCompClass = FindFirstObject<UClass>(
-		TEXT("/Script/Niagara.NiagaraComponent"),
-		EFindFirstObjectOptions::NativeFirst);
+	// FindFirstObject는 전체 경로가 아닌 객체 이름을 기대하므로(UObjectGlobals.cpp:759-784) FindObject → LoadObject 순으로 조회한다.
+	UClass* NiagaraCompClass = FindObject<UClass>(nullptr, TEXT("/Script/Niagara.NiagaraComponent"));
 	if (NiagaraCompClass == nullptr)
 	{
 		NiagaraCompClass = LoadObject<UClass>(nullptr, TEXT("/Script/Niagara.NiagaraComponent"));
@@ -518,6 +550,15 @@ void SFancyPreview3DViewport::SetPlaybackPlaying(bool bDoPlay)
 	{
 		if (UAnimSingleNodeInstance* SingleNode = PreviewSkeletalMeshComp->GetSingleNodeInstance())
 		{
+			// 비-루프 AnimSequence가 끝에 도달한 상태에서 다시 Play를 누르면 0초로 되감고 재생한다(AnimSingleNodeInstance.cpp:285-302).
+			if (bPlaybackPlaying && bAnimationLooping == false && Cast<UAnimMontage>(ActiveAnimationAsset) == nullptr)
+			{
+				const float Length = SingleNode->GetLength();
+				if (Length > KINDA_SMALL_NUMBER && SingleNode->GetCurrentTime() >= Length - KINDA_SMALL_NUMBER)
+				{
+					SingleNode->SetPosition(0.0f, /*bFireNotifies*/ false);
+				}
+			}
 			SingleNode->SetPlaying(bPlaybackPlaying);
 		}
 	}
@@ -528,6 +569,38 @@ void SFancyPreview3DViewport::SetPlaybackPlaying(bool bDoPlay)
 	}
 
 	UpdateRealtimeTickState();
+}
+
+void SFancyPreview3DViewport::SyncPlaybackCompletionState()
+{
+	if (bPlaybackPlaying == false || bAnimationLooping || HasActiveAnimation() == false)
+	{
+		return;
+	}
+
+	UAnimSingleNodeInstance* SingleNode = PreviewSkeletalMeshComp->GetSingleNodeInstance();
+	if (SingleNode == nullptr)
+	{
+		return;
+	}
+
+	bool bReachedEnd = false;
+	if (Cast<UAnimMontage>(ActiveAnimationAsset) != nullptr)
+	{
+		bReachedEnd = (SingleNode->GetActiveMontageInstance() == nullptr);
+	}
+	else
+	{
+		const float Length = SingleNode->GetLength();
+		bReachedEnd = (Length > KINDA_SMALL_NUMBER && SingleNode->GetCurrentTime() >= Length - KINDA_SMALL_NUMBER);
+	}
+
+	if (bReachedEnd)
+	{
+		bPlaybackPlaying = false;
+		SingleNode->SetPlaying(false);
+		UpdateRealtimeTickState();
+	}
 }
 
 void SFancyPreview3DViewport::SetAnimationLooping(bool bDoLoop)

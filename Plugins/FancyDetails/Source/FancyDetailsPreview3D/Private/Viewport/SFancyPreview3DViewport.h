@@ -7,6 +7,7 @@
 
 class AActor;
 class FAdvancedPreviewScene;
+class SFancyPreview3DViewport;
 class UAnimationAsset;
 class UFXSystemComponent;
 class USkeletalMesh;
@@ -24,7 +25,7 @@ class FFancyPreview3DViewportClient : public FEditorViewportClient
 public:
 	FFancyPreview3DViewportClient(
 		FAdvancedPreviewScene* InPreviewScene,
-		const TWeakPtr<SEditorViewport>& InEditorViewportWidget);
+		const TWeakPtr<SFancyPreview3DViewport>& InOwnerViewport);
 
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -33,6 +34,7 @@ public:
 
 	// ======================================== PROPERTIES ========================================
 private:
+	TWeakPtr<SFancyPreview3DViewport> OwnerViewport;
 	bool bAllowWorldTick = false;
 };
 
@@ -70,13 +72,13 @@ public:
 
 	/** 뷰포트 활성 상태(패널 표시 여부). false면 실시간 틱과 월드 틱을 즉시 끈다. */
 	void SetViewportActive(bool bIsActive);
-	bool IsViewportActive() const { return bViewportActive; }
+	bool GetIsViewportActive() const { return bViewportActive; }
 
 	void SetPlaybackPlaying(bool bDoPlay);
-	bool IsPlaybackPlaying() const { return bPlaybackPlaying; }
+	bool GetIsPlaybackPlaying() const { return bPlaybackPlaying; }
 
 	void SetAnimationLooping(bool bDoLoop);
-	bool IsAnimationLooping() const { return bAnimationLooping; }
+	bool GetIsAnimationLooping() const { return bAnimationLooping; }
 
 	void SetAnimationTime(float NewTimeSeconds);
 	float GetAnimationTime() const;
@@ -88,7 +90,10 @@ public:
 
 	void ResetCamera();
 	void SetFloorVisible(bool bDoShow);
-	bool IsFloorVisible() const { return bFloorVisible; }
+	bool GetIsFloorVisible() const { return bFloorVisible; }
+
+	/** 비-루프 애니메이션이 끝에 도달했을 때 재생 상태와 유휴 틱을 동기화한다. */
+	void SyncPlaybackCompletionState();
 
 	const FString& GetStatusMessage() const { return StatusMessage; }
 	bool HasPreviewScene() const { return PreviewScene.IsValid(); }

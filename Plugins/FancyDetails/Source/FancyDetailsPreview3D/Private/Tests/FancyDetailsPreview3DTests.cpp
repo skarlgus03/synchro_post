@@ -3,13 +3,20 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimSequence.h"
 #include "Animation/AnimSingleNodeInstance.h"
+#include "Animation/DebugSkelMeshComponent.h"
 #include "Animation/Skeleton.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Core/FancyDetailsContext.h"
 #include "Core/FancyPanelRegistry.h"
 #include "Core/FancyPropertyAnalyzer.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "FXSystemAsset.h"
+#include "FXSystemComponent.h"
 #include "Misc/AutomationTest.h"
 #include "Panels/SFancyPreview3DPanel.h"
 #include "Tests/FancyDetailsPreview3DTestTypes.h"
@@ -120,6 +127,56 @@ bool FFancyPreview3DAutoDetectAndSelectionTest::RunTest(const FString& Parameter
 	});
 	TestFalse(TEXT("HiddenPropertyPaths 지정 필드는 ResolvePreview3DItems에서 제외"), bHasSecondaryAfterHide);
 
+	// 부모 구조체 경로("Visual")를 hiddenProperties에 지정하면 하위 2D/3D 필드(Visual.NestedMesh, Visual.NestedIcon)도 제외
+	UFancyTestHiddenNestedAsset* NestedAsset = NewObject<UFancyTestHiddenNestedAsset>(
+		GetTransientPackage(),
+		NAME_None,
+		RF_Transient | RF_Transactional);
+	NestedAsset->Visual.NestedMesh = PrimaryMesh;
+	NestedAsset->Visual.NestedIcon = UTexture2D::CreateTransient(16, 16, PF_B8G8R8A8, FName(TEXT("T_NestedHidden")));
+	NestedAsset->RootMesh = SecondaryMesh;
+
+	FFancyLayoutModel NestedModel = FFancyPropertyAnalyzer::AnalyzeObject(NestedAsset);
+	NestedModel.HiddenPropertyPaths.AddUnique(TEXT("Visual"));
+
+	TArray<FFancyResolvedPreview3DItem> NestedResolved3D;
+	FFancyPropertyAnalyzer::ResolvePreview3DItems(NestedAsset, NestedModel, NAME_None, INDEX_NONE, NestedResolved3D);
+	TestEqual(TEXT("부모 Visual 숨김 시 RootMesh 1개만 남음"), NestedResolved3D.Num(), 1);
+	if (NestedResolved3D.Num() == 1)
+	{
+		TestEqual(TEXT("남은 3D 항목이 RootMesh"), NestedResolved3D[0].Spec.PropertyChain.ToPathString(), FString(TEXT("RootMesh")));
+	}
+
+	TArray<FFancyResolvedPreview2DItem> NestedResolved2D;
+	FFancyPropertyAnalyzer::ResolvePreview2DItems(NestedAsset, NestedModel, NAME_None, INDEX_NONE, NestedResolved2D);
+	TestEqual(TEXT("부모 Visual 숨김 시 하위 2D NestedIcon도 제외"), NestedResolved2D.Num(), 0);
+
+	// 스켈레톤이 다른 SkeletalMesh는 애니메이션의 짝 메시로 선택되지 않아야 함
+	USkeleton* CharSkeleton = NewObject<USkeleton>(GetTransientPackage(), NAME_None, RF_Transient);
+	USkeleton* WeaponSkeleton = NewObject<USkeleton>(GetTransientPackage(), NAME_None, RF_Transient);
+	USkeletalMesh* WeaponMesh = NewObject<USkeletalMesh>(GetTransientPackage(), NAME_None, RF_Transient);
+	WeaponMesh->SetSkeleton(WeaponSkeleton);
+	UAnimSequence* CharAnim = NewObject<UAnimSequence>(GetTransientPackage(), NAME_None, RF_Transient);
+	CharAnim->SetSkeleton(CharSkeleton);
+
+	UFancyTestSkeletonMismatchAsset* MismatchAsset = NewObject<UFancyTestSkeletonMismatchAsset>(
+		GetTransientPackage(),
+		NAME_None,
+		RF_Transient | RF_Transactional);
+	MismatchAsset->CharacterAnim = CharAnim;
+	MismatchAsset->WeaponMesh = WeaponMesh;
+
+	TSharedRef<FFancyDetailsContext> MismatchContext = MakeShared<FFancyDetailsContext>();
+	MismatchContext->SetTargetObject(MismatchAsset);
+	TSharedRef<SFancyPreview3DPanel> MismatchPanel = SNew(SFancyPreview3DPanel)
+		.Context(MismatchContext);
+	MismatchPanel->SetPanelShown(true);
+	if (TSharedPtr<SFancyPreview3DViewport> MismatchViewport = MismatchPanel->GetViewportWidget())
+	{
+		TestTrue(TEXT("호환되지 않는 무기 메시를 캐릭터 애니메이션에 붙이지 않음"), MismatchViewport->GetActiveSkeletalMeshComponent() == nullptr);
+		TestFalse(TEXT("매칭 메시 부재 안내 메시지 표시"), MismatchViewport->GetStatusMessage().IsEmpty());
+	}
+
 	return true;
 }
 
@@ -162,6 +219,7 @@ bool FFancyPreview3DSoftOnDemandLoadTest::RunTest(const FString& Parameters)
 	}
 	else
 	{
+		AddWarning(TEXT("AssetRegistry에서 미로드 UStaticMesh 2개를 찾지 못해 실제 디스크 온디맨드 로드 검증을 대체 경로로 수행합니다."));
 		SoftAsset->FirstSoftMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/__FancyNonExistent__/SM_Fake1.SM_Fake1")));
 		SoftAsset->SecondSoftMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/__FancyNonExistent__/SM_Fake2.SM_Fake2")));
 	}
@@ -205,6 +263,18 @@ bool FFancyPreview3DSoftOnDemandLoadTest::RunTest(const FString& Parameters)
 			TestEqual(TEXT("동일 에셋 RefreshItems 시 기존 StaticMeshComponent 인스턴스 유지"), Viewport->GetActiveStaticMeshComponent(), CompBeforeRefresh);
 		}
 	}
+
+	// 6) 깨진 Soft 경로 로드 실패 시 FailedSoftPaths에 캐시되어 불필요한 반복 TryLoad를 방지하는지 확인
+	UFancyTestSoft3DAsset* BrokenSoftAsset = NewObject<UFancyTestSoft3DAsset>(
+		GetTransientPackage(),
+		NAME_None,
+		RF_Transient | RF_Transactional);
+	BrokenSoftAsset->FirstSoftMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/__FancyNonExistent__/SM_Broken.SM_Broken")));
+
+	Context->SetTargetObject(BrokenSoftAsset);
+	Panel->SetPanelShown(true);
+	TestEqual(TEXT("깨진 Soft 경로 실패 캐시 등록"), Panel->GetFailedSoftPathCount(), 1);
+	TestFalse(TEXT("캐시된 실패 경로는 자동 LoadSoftItemAt 재시도 생략"), Panel->LoadSoftItemAt(0, /*bForceRetry*/ false));
 
 	return true;
 }
@@ -283,10 +353,11 @@ bool FFancyPreview3DSceneLifecycleStressTest::RunTest(const FString& Parameters)
 	// 3) FFancyPanelRegistry("Preview3D") 팩토리 등록·제어 인터페이스 반환 검증
 	TestTrue(TEXT("PanelRegistry에 Preview3D 팩토리 등록됨"), FFancyPanelRegistry::Get().HasPanelFactory(FName(TEXT("Preview3D"))));
 
-	// 4) 실제 프로젝트에 UAnimMontage가 있으면 재생·틱 전진·스크럽·일시정지 회귀 검증
+	// 4) 실제 프로젝트에 UAnimMontage가 있으면 UDebugSkelMeshComponent·재생·틱 전진·스크럽·부착 자식 FX 정리 검증
 	FAssetRegistryModule& AssetRegistryModule = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry"));
 	TArray<FAssetData> MontageAssets;
 	AssetRegistryModule.Get().GetAssetsByClass(UAnimMontage::StaticClass()->GetClassPathName(), MontageAssets, /*bSearchSubClasses*/ false);
+	bool bTestedRealMontage = false;
 	for (const FAssetData& MontageData : MontageAssets)
 	{
 		UAnimMontage* Montage = Cast<UAnimMontage>(MontageData.GetAsset());
@@ -301,12 +372,14 @@ bool FFancyPreview3DSceneLifecycleStressTest::RunTest(const FString& Parameters)
 		}
 		if (Montage != nullptr && Montage->GetPlayLength() > 0.1f && ResolvedPreviewMesh != nullptr)
 		{
+			bTestedRealMontage = true;
 			TSharedRef<SFancyPreview3DViewport> AnimViewport = SNew(SFancyPreview3DViewport);
 			AnimViewport->SetViewportActive(true);
 			if (TestTrue(TEXT("AnimMontage ShowAnimationAsset 성공"), AnimViewport->ShowAnimationAsset(Montage)))
 			{
 				USkeletalMeshComponent* SkelComp = AnimViewport->GetActiveSkeletalMeshComponent();
 				TestTrue(TEXT("SkeletalMeshComp 등록 완료"), SkelComp != nullptr && SkelComp->IsRegistered());
+				TestTrue(TEXT("UDebugSkelMeshComponent 사용으로 ShouldFireInEditor 존중"), SkelComp != nullptr && SkelComp->IsA<UDebugSkelMeshComponent>());
 				TestTrue(TEXT("bUpdateAnimationInEditor 활성화"), SkelComp != nullptr && SkelComp->GetUpdateAnimationInEditor());
 				if (SkelComp != nullptr)
 				{
@@ -332,10 +405,80 @@ bool FFancyPreview3DSceneLifecycleStressTest::RunTest(const FString& Parameters)
 				AnimViewport->SetPlaybackPlaying(false);
 				AnimViewport->SetAnimationTime(TargetScrubTime);
 				TestTrue(TEXT("Montage 스크럽 시간 반영"), FMath::IsNearlyEqual(AnimViewport->GetAnimationTime(), TargetScrubTime, 0.02f));
+
+				// 노티파이가 부착한 자식 FX 컴포넌트가 ClearPreviewContent에서 정식 파기되는지 확인
+				if (SkelComp != nullptr && SkelComp->GetWorld() != nullptr)
+				{
+					UStaticMeshComponent* AttachedNotifyDummy = NewObject<UStaticMeshComponent>(GetTransientPackage(), NAME_None, RF_Transient);
+					AttachedNotifyDummy->SetupAttachment(SkelComp);
+					AttachedNotifyDummy->RegisterComponentWithWorld(SkelComp->GetWorld());
+					TWeakObjectPtr<UStaticMeshComponent> WeakChild = AttachedNotifyDummy;
+
+					AnimViewport->ClearPreviewContent();
+					TestFalse(TEXT("ClearPreviewContent 후 메시에 부착된 자식 컴포넌트 정식 파기"), WeakChild.IsValid());
+				}
 			}
 			AnimViewport->SetViewportActive(false);
 			break;
 		}
+	}
+	if (bTestedRealMontage == false)
+	{
+		AddWarning(TEXT("PreviewMesh가 설정된 UAnimMontage 에셋을 찾지 못해 실제 몽타주 재생 회귀 검증을 건너뛰었습니다."));
+	}
+
+	// 5) Niagara 리플렉션 계약(SetAsset/SetForceSolo/SetPaused/ResetSystem) 및 실제 NiagaraSystem 표시 경로 검증
+	UClass* NiagaraCompClass = FindObject<UClass>(nullptr, TEXT("/Script/Niagara.NiagaraComponent"));
+	if (NiagaraCompClass == nullptr)
+	{
+		NiagaraCompClass = LoadObject<UClass>(nullptr, TEXT("/Script/Niagara.NiagaraComponent"));
+	}
+	if (NiagaraCompClass != nullptr)
+	{
+		TestTrue(TEXT("UNiagaraComponent::SetAsset UFUNCTION 존재"), NiagaraCompClass->FindFunctionByName(FName(TEXT("SetAsset"))) != nullptr);
+		TestTrue(TEXT("UNiagaraComponent::SetForceSolo UFUNCTION 존재"), NiagaraCompClass->FindFunctionByName(FName(TEXT("SetForceSolo"))) != nullptr);
+		TestTrue(TEXT("UNiagaraComponent::SetPaused UFUNCTION 존재"), NiagaraCompClass->FindFunctionByName(FName(TEXT("SetPaused"))) != nullptr);
+		TestTrue(TEXT("UNiagaraComponent::ResetSystem UFUNCTION 존재"), NiagaraCompClass->FindFunctionByName(FName(TEXT("ResetSystem"))) != nullptr);
+
+		UClass* NiagaraSystemClass = FindObject<UClass>(nullptr, TEXT("/Script/Niagara.NiagaraSystem"));
+		if (NiagaraSystemClass == nullptr)
+		{
+			NiagaraSystemClass = LoadObject<UClass>(nullptr, TEXT("/Script/Niagara.NiagaraSystem"));
+		}
+
+		bool bTestedRealNiagara = false;
+		if (NiagaraSystemClass != nullptr)
+		{
+			TArray<FAssetData> NiagaraAssets;
+			AssetRegistryModule.Get().GetAssetsByClass(NiagaraSystemClass->GetClassPathName(), NiagaraAssets, /*bSearchSubClasses*/ false);
+			for (const FAssetData& NiagaraData : NiagaraAssets)
+			{
+				if (UObject* NiagaraAsset = NiagaraData.GetAsset())
+				{
+					bTestedRealNiagara = true;
+					TSharedRef<SFancyPreview3DViewport> VfxViewport = SNew(SFancyPreview3DViewport);
+					VfxViewport->SetViewportActive(true);
+					TestTrue(TEXT("NiagaraSystem ShowNiagaraSystem 성공"), VfxViewport->ShowNiagaraSystem(NiagaraAsset));
+					TestTrue(TEXT("NiagaraComp 활성"), VfxViewport->HasActiveNiagara());
+					VfxViewport->SetPlaybackPlaying(false);
+					TestFalse(TEXT("Niagara 일시정지 반영"), VfxViewport->GetIsPlaybackPlaying());
+					VfxViewport->ReplayNiagara();
+					TestTrue(TEXT("Niagara Replay 후 재생 상태"), VfxViewport->GetIsPlaybackPlaying());
+					VfxViewport->ClearPreviewContent();
+					TestFalse(TEXT("Niagara Clear 후 비활성"), VfxViewport->HasActiveNiagara());
+					VfxViewport->SetViewportActive(false);
+					break;
+				}
+			}
+		}
+		if (bTestedRealNiagara == false)
+		{
+			AddWarning(TEXT("프로젝트에서 UNiagaraSystem 에셋을 찾지 못해 실제 Niagara 표시 경로 검증을 건너뛰었습니다."));
+		}
+	}
+	else
+	{
+		AddWarning(TEXT("Niagara 플러그인이 비활성 환경이라 Niagara 리플렉션 계약 검증을 건너뛰었습니다."));
 	}
 
 	return true;
