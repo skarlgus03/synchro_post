@@ -1,104 +1,54 @@
 ﻿#include "Skill/Step_PresentResult.h"
-#include "Interfaces/Damageable.h"
+#include "Skill/CombatPresentation.h"
 #include "Unit/SkillComponent.h"
-#include "Types/SPGameplayTags.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "SynchroPost.h"
 
-namespace Step_PresentResultPrivate
+void UStep_PresentResult::Start()
 {
-	// Total을 Count 토막으로 나눈 Index번째. 나머지는 마지막 토막에 → 합이 정확히 Total
-	int32 SplitPiece(int32 Total, int32 Count, int32 Index)
-	{
-		const int32 Base = Total / Count;   // 0 쪽으로 버림 → 음수(피해)도 대칭
-		return (Index == Count - 1) ? Total - Base * (Count - 1) : Base;
-	}
-}
-
-void UStep_PresentResult::Start(const FPresentationContext& InCtx)
-{
-	Ctx = InCtx;
-	BuildPlan();
+	MyPieces = GetPresentation()->GetClaimedPieces(this);
+	AssignTracks();
 
 	// 트랙 없음, 또는 트랙이 맡은 조각이 없음(빗나감·전부 면역) → 기다릴 이유 없음
 	if (AllTracksDone())
 	{
-		FlushRemaining(/*bWarn*/ Tracks.Num() > 0);
-		Complete();
+		Complete(/*bWarn*/ Tracks.Num() > 0);
 		return;
 	}
 
-	USkillComponent* SkillComp = Ctx.OwnerComp.Get();
+	USkillComponent* SkillComp = GetCueSource();
 	if (SkillComp == nullptr)
 	{
-		UE_LOG(LogSP, Warning, TEXT("[SP] 결과 표시: 큐를 받을 SkillComponent 없음 → 한 번에 표시"));
-		FlushRemaining(false);
-		Complete();
+		UE_LOG(LogSP, Warning, TEXT("[SP] 결과 표시: 큐를 받을 연출 주체 없음 → 한 번에 표시"));
+		Complete(false);
 		return;
 	}
 
 	BoundSkillComp = SkillComp;
 	CueHandle = SkillComp->OnSkillCueEvent.AddUObject(this, &UStep_PresentResult::HandleSkillCue);
 
-	if (UWorld* World = GetContextWorld())
+	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().SetTimer(TimeoutHandle, this, &UStep_PresentResult::HandleTimeout, MaxWaitSeconds, false);
 	}
 }
 
-void UStep_PresentResult::BuildPlan()
+void UStep_PresentResult::AssignTracks()
 {
-	Pieces.Reset();
 	TrackPlays.Reset();
 	TrackPlays.SetNum(Tracks.Num());
-	RawHealth.Reset();
 
-	const TArray<FCombatEventTarget>& Targets = Ctx.Payload.Targets;
-	for (int32 TargetIndex = 0; TargetIndex < Targets.Num(); ++TargetIndex)
+	const TArray<FPresentationResults::FPiece>& Pieces = GetPresentation()->GetResults().GetPieces();
+	for (const int32 PieceIndex : MyPieces)
 	{
-		const FCombatEventTarget& Target = Targets[TargetIndex];
-		RawHealth.Add(Target.HealthBeforeChange);
-
-		TArray<FSPHealthActionData> Hits = Target.Hits;
-		// Hits 없이 체력만 바뀐 결과(다른 경로)는 변화량을 타격 하나로 취급
-		if (Hits.Num() == 0 && Target.HealthAfterChange != Target.HealthBeforeChange)
+		const int32 TrackIndex = Tracks.IndexOfByPredicate([&Pieces, PieceIndex](const FResultTrack& Track)
 		{
-			FSPHealthActionData& Fallback = Hits.AddDefaulted_GetRef();
-			Fallback = Target.ActionData;
-			Fallback.Parts.Reset();
-			Fallback.Amount = FMath::Abs(Target.HealthAfterChange - Target.HealthBeforeChange);
-		}
-
-		for (FSPHealthActionData& Hit : Hits)
+			return Track.HitFilter.IsEmpty() || Pieces[PieceIndex].Tags.HasAny(Track.HitFilter);
+		});
+		if (TrackIndex != INDEX_NONE)
 		{
-			Hit.EnsureParts();
-			const bool bHeal = Hit.ActionTypeTags.HasTag(SPTags::Action::Heal);
-
-			for (const FDamagePart& Part : Hit.Parts)
-			{
-				if (Part.Amount == 0)
-				{
-					continue;   // 면역 등 — 지금은 표시하지 않음
-				}
-
-				FPiecePlay Piece;
-				Piece.TargetIndex = TargetIndex;
-				Piece.Signed = bHeal ? Part.Amount : -Part.Amount;
-				Piece.Tags = Part.Tags;
-				Piece.bCritical = Hit.bIsCriticalHit;   // 치명타는 타격 단위
-				const int32 PieceIndex = Pieces.Add(Piece);
-
-				// 위 트랙부터 먼저 가져간다. 아무도 안 가져가면 끝날 때 몰아서 표시
-				const int32 TrackIndex = Tracks.IndexOfByPredicate([&Part](const FResultTrack& Track)
-					{
-						return Track.HitFilter.IsEmpty() || Part.Tags.HasAny(Track.HitFilter);
-					});
-				if (TrackIndex != INDEX_NONE)
-				{
-					TrackPlays[TrackIndex].PieceIndices.Add(PieceIndex);
-				}
-			}
+			TrackPlays[TrackIndex].PieceIndices.Add(PieceIndex);
 		}
 	}
 }
@@ -133,16 +83,14 @@ void UStep_PresentResult::HandleSkillCue(FGameplayTag CueTag)
 
 		for (const int32 PieceIndex : TrackPlay.PieceIndices)
 		{
-			FPiecePlay& Piece = Pieces[PieceIndex];
-			ShowAmount(Piece, Step_PresentResultPrivate::SplitPiece(Piece.Signed, Track.CueCount, TrackPlay.Received));
+			GetPresentation()->GetResults().ShowPart(PieceIndex, TrackPlay.Received, Track.CueCount);
 		}
 		++TrackPlay.Received;
 	}
 
 	if (AllTracksDone())
 	{
-		FlushRemaining(/*bWarn*/ true);   // 트랙이 안 맡은 조각이 남았으면 경고와 함께 표시
-		Complete();
+		Complete(/*bWarn*/ true);
 	}
 }
 
@@ -153,64 +101,24 @@ void UStep_PresentResult::HandleTimeout()
 		return;
 	}
 	UE_LOG(LogSP, Warning, TEXT("[SP] 결과 표시: %.1f초 안에 큐가 다 오지 않음 → 남은 토막 몰아서 표시"), MaxWaitSeconds);
-	FlushRemaining(true);
-	Complete();
+	Complete(true);
 }
 
-void UStep_PresentResult::ShowAmount(FPiecePlay& Piece, int32 Amount)
+void UStep_PresentResult::Complete(bool bWarn)
 {
-	if (Amount == 0)
+	Unbind();
+
+	FPresentationResults& Results = GetPresentation()->GetResults();
+	for (const int32 PieceIndex : MyPieces)
 	{
-		return;
-	}
-	Piece.Shown += Amount;
-
-	const FCombatEventTarget& Target = Ctx.Payload.Targets[Piece.TargetIndex];
-	int32& Raw = RawHealth[Piece.TargetIndex];
-	Raw += Amount;
-
-	// 숫자는 계산값 그대로, 체력바는 서버의 전~후 범위 안으로 (오버킬·과치유여도 끝은 서버 값)
-	const int32 Lo = FMath::Min(Target.HealthBeforeChange, Target.HealthAfterChange);
-	const int32 Hi = FMath::Max(Target.HealthBeforeChange, Target.HealthAfterChange);
-	const int32 BarHealth = FMath::Clamp(Raw, Lo, Hi);
-
-	AActor* Actor = Target.Target.Get();
-	if (Actor && Actor->Implements<UDamageable>())
-	{
-		IDamageable::Execute_ApplyVisualDamage(Actor, Amount, BarHealth, Piece.bCritical, Piece.Tags);
-	}
-}
-
-void UStep_PresentResult::FlushRemaining(bool bWarn)
-{
-	for (FPiecePlay& Piece : Pieces)
-	{
-		const int32 Remaining = Piece.Signed - Piece.Shown;
-		if (Remaining == 0)
-		{
-			continue;
-		}
-		if (bWarn)
+		const FPresentationResults::FPiece& Piece = Results.GetPieces()[PieceIndex];
+		if (bWarn && Piece.bShown == false && Piece.Amount != 0)
 		{
 			UE_LOG(LogSP, Warning, TEXT("[SP] 결과 표시: 표시 안 된 조각 %d (%s) → 몰아서 표시. 트랙 필터·큐 확인"),
-				Remaining, *Piece.Tags.ToStringSimple());
+				Piece.Amount - Piece.ShownAmount, *Piece.Tags.ToStringSimple());
 		}
-		ShowAmount(Piece, Remaining);
+		Results.ShowRemaining(PieceIndex);
 	}
-}
-
-void UStep_PresentResult::Abort()
-{
-	if (IsFinished() == false)
-	{
-		FlushRemaining(false);   // 스킵·타임아웃이어도 체력바는 서버 값으로 끝나게
-	}
-	Unbind();
-}
-
-void UStep_PresentResult::Complete()
-{
-	Unbind();
 	Finish();
 }
 
@@ -223,7 +131,7 @@ void UStep_PresentResult::Unbind()
 	CueHandle.Reset();
 	BoundSkillComp.Reset();
 
-	if (UWorld* World = GetContextWorld())
+	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(TimeoutHandle);
 	}

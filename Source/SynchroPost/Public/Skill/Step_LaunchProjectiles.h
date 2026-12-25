@@ -14,22 +14,30 @@ class SYNCHROPOST_API UStep_LaunchProjectiles : public UPresentationStep
 
 	// ========================================= FUNCTIONS ========================================
 public:
-	virtual void Start(const FPresentationContext& InCtx) override;
 	virtual void Abort() override;
+	virtual const TArray<FName>* GetResultNames() const override { return &EffectNames; }
+	virtual bool HasBackgroundWork() const override { return PendingArrivals > 0; }
+
+protected:
+	virtual void Start() override;
 
 private:
 	void LaunchOne(int32 Index);
-	void HandleArrival(const FCombatEventTarget& ArrivedResult);
+	void HandleArrival(int32 Index);
 
 	// ======================================== PROPERTIES ========================================
 public:
+	// 도착할 때 보여줄 Effect 줄의 이름. 비우면 다른 Step이 맡지 않은 나머지 전부
+	UPROPERTY(EditAnywhere, Category = "Projectile")
+	TArray<FName> EffectNames;
+
 	UPROPERTY(EditAnywhere, Category = "Projectile")
 	TSubclassOf<AProjectileActor> ProjectileClass;
 
 	UPROPERTY(EditAnywhere, Category = "Projectile")
 	TSoftObjectPtr<UNiagaraSystem> ImpactEffect;
 
-	/** 비어있으면 캐스터 위치에서 발사 */
+	/** 비어있으면 연출 주체 위치에서 발사. 주체가 없으면 기준 칸 */
 	UPROPERTY(EditAnywhere, Category = "Projectile")
 	FName MuzzleSocketName = NAME_None;
 
@@ -46,9 +54,8 @@ public:
 	bool bWaitForAllArrivals = true;
 
 private:
-	UPROPERTY()
-	TArray<FCombatEventTarget> MyTargets;
-
+	TArray<int32> MyPieces;
+	TArray<TWeakObjectPtr<AProjectileActor>> FlyingProjectiles;
 	TArray<FTimerHandle> ShotTimers;
 	int32 PendingArrivals = 0;
 };

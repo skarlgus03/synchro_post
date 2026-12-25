@@ -1,39 +1,35 @@
 ﻿#include "Skill/Step_LaunchProjectiles.h"
+#include "Skill/CombatPresentation.h"
 #include "Skill/ProjectileActor.h"
 #include "Unit/Unit.h"
-#include "Framework/GridManager.h"
-#include "Components/SkeletalMeshComponent.h"
 #include "TimerManager.h"
 #include "Engine/World.h"
 #include "SynchroPost.h"
 
-void UStep_LaunchProjectiles::Start(const FPresentationContext& InCtx)
+namespace Step_LaunchProjectilesPrivate
 {
-	Ctx = InCtx;
+	const FVector ChestOffset(0.f, 0.f, 60.f);
+}
 
-	// 캐스터와 투사체 클래스가 없으면 발사할 수 없다. (발사 실패로 간주)
-	UWorld* World = GetContextWorld();
-	if (World == nullptr || Ctx.Caster.IsValid() == false || ProjectileClass == nullptr)
+void UStep_LaunchProjectiles::Start()
+{
+	MyPieces = GetPresentation()->GetClaimedPieces(this);
+
+	// 쏠 수 없으면 맡은 결과는 대본이 끝날 때 표시한다
+	UWorld* World = GetWorld();
+	const int32 ShotCount = GetPayload().Targets.Num();
+	if (World == nullptr || ProjectileClass == nullptr || ShotCount == 0)
 	{
-		UE_LOG(LogSP, Verbose, TEXT("[SP] 투사체 발사: 캐스터 또는 투사체 클래스 없음"));
+		UE_LOG(LogSP, Verbose, TEXT("[SP] 투사체 발사: 투사체 클래스 또는 대상 없음"));
 		Finish();
 		return;
 	}
 
-	// 타겟이 없으면 발사할 필요가 없다. (발사 실패로 간주)
-	MyTargets = Ctx.Payload.Targets;
-	if (MyTargets.IsEmpty())
-	{
-		Finish();
-		return;
-	}
-
-	// 발사할 투사체 수를 카운트하고, 발사 시작
-	PendingArrivals = MyTargets.Num();
+	PendingArrivals = ShotCount;
 	UE_LOG(LogSP, Verbose, TEXT("[SP] 투사체 %d발 발사"), PendingArrivals);
 
 	// IntervalBetweenShots이 0이면 동시 발사, 0보다 크면 순차 발사
-	for (int32 i = 0; i < MyTargets.Num(); ++i)
+	for (int32 i = 0; i < ShotCount; ++i)
 	{
 		if (IntervalBetweenShots <= 0.f || i == 0)
 		{
@@ -55,73 +51,67 @@ void UStep_LaunchProjectiles::Start(const FPresentationContext& InCtx)
 
 void UStep_LaunchProjectiles::LaunchOne(int32 Index)
 {
-	// Index가 유효하지 않으면 발사할 수 없다. (발사 실패로 간주)
-	if (MyTargets.IsValidIndex(Index) == false)
-	{
-		return;
-	}
+	const FAffectedTarget& Target = GetPayload().Targets[Index];
+	AUnit* Subject = GetSubject();
 
-	AUnit* Caster = Ctx.Caster.Get();
-	UWorld* World = GetContextWorld();
-	UGridManager* GridManager = World ? World->GetSubsystem<UGridManager>() : nullptr;
-
-	// 발사 실패해도 결과는 표시하고 카운트를 깎는다. 안 그러면 대본이 멈춘다.
-	if (Caster == nullptr || World == nullptr || GridManager == nullptr)
-	{
-		UE_LOG(LogSP, Warning, TEXT("[SP] 투사체 발사 실패 - 즉시 결과 표시로 대체"));
-		HandleArrival(MyTargets[Index]);
-		return;
-	}
-	
-	// 발사 위치 결정
-	USkeletalMeshComponent* MeshComp = Caster->GetMesh();
-
-	FVector SpawnLocation = Caster->GetActorLocation();
+	FVector SpawnLocation = Subject != nullptr
+		? Subject->GetActorLocation()
+		: GetTileLocation(GetPayload().OriginCoordinate) + Step_LaunchProjectilesPrivate::ChestOffset;
 	FVector MuzzleLocation;
-	if (Caster->FindSocketLocation(MuzzleSocketName, MuzzleLocation))
+	if (Subject != nullptr && Subject->FindSocketLocation(MuzzleSocketName, MuzzleLocation))
 	{
 		SpawnLocation = MuzzleLocation;
 	}
 
-	const AActor* TargetActor = MyTargets[Index].Target.Get();
-	const FVector Destination = TargetActor
-		? TargetActor->GetActorLocation() + FVector(0.f, 0.f, 60.f)   // 가슴 높이
-		: GridManager->GetTileWorldLocation(MyTargets[Index].Coordinate);
+	const FVector Destination = IsValid(Target.Actor)
+		? Target.Actor->GetActorLocation() + Step_LaunchProjectilesPrivate::ChestOffset
+		: GetTileLocation(Target.Coordinate);
 
 	FActorSpawnParameters SpawnParams;
-	SpawnParams.Owner = Caster;
-	
-	// 투사체 생성
-	AProjectileActor* Projectile = World->SpawnActor<AProjectileActor>(
+	SpawnParams.Owner = Subject;
+	AProjectileActor* Projectile = GetWorld()->SpawnActor<AProjectileActor>(
 		ProjectileClass, SpawnLocation, (Destination - SpawnLocation).Rotation(), SpawnParams);
 
+	// 발사 실패해도 결과는 표시하고 카운트를 깎는다. 안 그러면 대본이 멈춘다.
 	if (Projectile == nullptr)
 	{
-		HandleArrival(MyTargets[Index]);
+		UE_LOG(LogSP, Warning, TEXT("[SP] 투사체 발사 실패 - 즉시 결과 표시로 대체"));
+		HandleArrival(Index);
 		return;
 	}
 
 	// 구독을 먼저, Initialize(타이머 시작)를 나중에.
-	Projectile->OnArrivedEvent.AddUObject(this, &UStep_LaunchProjectiles::HandleArrival);
-	Projectile->Initialize(MyTargets[Index], Destination, ImpactEffect, Caster, ProjectileSpeed);
+	FlyingProjectiles.Add(Projectile);
+	Projectile->OnArrivedEvent.AddUObject(this, &UStep_LaunchProjectiles::HandleArrival, Index);
+	Projectile->Initialize(Destination, ImpactEffect, ProjectileSpeed);
 }
 
-void UStep_LaunchProjectiles::HandleArrival(const FCombatEventTarget& ArrivedResult)
+void UStep_LaunchProjectiles::HandleArrival(int32 Index)
 {
-	// Abort 이후에 뒤늦게 도착한 투사체는 무시
-	if (IsFinished())
-	{
-		return;
-	}
-
-	// 이 투사체가 담당한 타겟만 표시한다.
-	// 거리가 달라 도착 시각이 제각각이어도 각자 자기 시점에 터진다.
-	PresentTargetResult(ArrivedResult);
-
 	--PendingArrivals;
 	UE_LOG(LogSP, Verbose, TEXT("[SP] 투사체 도착 (남은 %d)"), PendingArrivals);
 
-	if (PendingArrivals <= 0 && bWaitForAllArrivals)
+	// 이 투사체의 대상만 표시한다. 거리가 달라 도착 시각이 제각각이어도 각자 자기 시점에 터진다.
+	// 투사체가 안 가는 대상의 결과(흡혈로 회복한 시전자 등)는 마지막 도착 때 표시한다.
+	const AActor* Target = GetPayload().Targets[Index].Actor.Get();
+	FPresentationResults& Results = GetPresentation()->GetResults();
+	for (const int32 PieceIndex : MyPieces)
+	{
+		if (PendingArrivals <= 0 || Results.GetRecord(Results.GetPieces()[PieceIndex]).Target.Get() == Target)
+		{
+			Results.ShowRemaining(PieceIndex);
+		}
+	}
+
+	if (PendingArrivals > 0)
+	{
+		return;
+	}
+	if (IsFinished())
+	{
+		GetPresentation()->NotifyBackgroundWorkFinished();
+	}
+	else
 	{
 		Finish();
 	}
@@ -129,7 +119,7 @@ void UStep_LaunchProjectiles::HandleArrival(const FCombatEventTarget& ArrivedRes
 
 void UStep_LaunchProjectiles::Abort()
 {
-	if (UWorld* World = GetContextWorld())
+	if (UWorld* World = GetWorld())
 	{
 		for (FTimerHandle& Handle : ShotTimers)
 		{
@@ -137,4 +127,16 @@ void UStep_LaunchProjectiles::Abort()
 		}
 	}
 	ShotTimers.Reset();
+
+	// 남은 결과는 대본이 바로 보여주므로 날아가던 것이 뒤늦게 터지면 안 된다
+	for (const TWeakObjectPtr<AProjectileActor>& Projectile : FlyingProjectiles)
+	{
+		if (Projectile.IsValid())
+		{
+			Projectile->OnArrivedEvent.RemoveAll(this);
+			Projectile->Destroy();
+		}
+	}
+	FlyingProjectiles.Reset();
+	PendingArrivals = 0;
 }

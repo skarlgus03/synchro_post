@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "GameplayTagContainer.h"
+#include "StructUtils/InstancedStruct.h"
 #include "Types/SPStateStructure.h"
 #include "StateComponent.generated.h"
 
@@ -47,6 +48,9 @@ public:
 
 	// 상태이상 추가하는 함수. 새로 걸렸거나 갱신되었으면 true를 반환함. 
 	bool ApplyStatusEffect(const UStatusEffectDataAsset* Effect, int32 Duration, AActor* Source);
+
+	// 이 유닛의 상태이상이 낸 결과 하나를 연출 큐에 넣는다
+	void S_PushStateEvent(const UStatusEffectDataAsset* StateData, FInstancedStruct RecordData);
 
 	UFUNCTION()
 	void HandleUnitTurnStart(AUnit* Unit);

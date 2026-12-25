@@ -2,15 +2,17 @@
 
 #include "CoreMinimal.h"
 #include "UObject/Object.h"
+#include "Skill/PresentationResults.h"
 #include "Skill/PresentationStep.h"
 #include "CombatPresentation.generated.h"
 
 /**
- * 스킬 연출 대본.
+ * 연출 대본. 스킬·상태이상·설치물이 같이 쓴다.
  * Step 배열을 위에서부터 하나씩 실행하고, 전부 끝나면 OnFinished를 알린다.
- * 로직 판단은 전혀 하지 않는다 - '순서'만 책임진다.
+ * 결과(피해·상태)를 어느 Step이 보여줄지 시작할 때 나누고, 끝날 때 남은 것이 없게 한다.
  *
  * DA에 붙어있는 인스턴스는 '템플릿'이다. 실행할 때 반드시 복제해서 쓸 것.
+ * 월드는 Outer로 찾으므로 월드가 있는 객체(이벤트 큐) 아래에 복제한다.
  */
 UCLASS(EditInlineNew, DefaultToInstanced, BlueprintType)
 class SYNCHROPOST_API UCombatPresentation : public UObject
@@ -24,14 +26,25 @@ public:
 
 	// ========================================= FUNCTIONS ========================================
 public:
-	// 연출 시작. Ctx를 복사하고, Step 배열을 위에서부터 순차적으로 실행한다.
-	void Play(const FPresentationContext& InCtx);
-	// 연출 중단(스킵 / 타임아웃) 시 정리. 현재 스텝의 Abort()를 호출한다.
+	void Play(const FEffectEventPayload& InPayload);
+
+	// 연출 중단(타임아웃). 실행한 Step을 전부 정리하고 남은 결과를 한꺼번에 보여준다. 완료는 알리지 않는다
 	void Abort();
 
+	const FEffectEventPayload& GetPayload() const { return Payload; }
+	FPresentationResults& GetResults() { return Results; }
+
+	// 이 Step이 맡은 결과 (Results의 조각 번호)
+	TArray<int32> GetClaimedPieces(const UPresentationStep* Step) const;
+
+	// 끝난 뒤에도 남아 있던 Step의 일(기다리지 않는 투사체)이 끝났을 때 그 Step이 부른다
+	void NotifyBackgroundWorkFinished();
+
 private:
+	void ClaimResults();
 	void Advance();
-	void FinishPresentation();
+	void TryFinish();
+	void ShowUnclaimedResults(bool bWarn);
 
 	// ======================================== PROPERTIES ========================================
 public:
@@ -39,8 +52,17 @@ public:
 	TArray<TObjectPtr<UPresentationStep>> Steps;
 
 private:
-	UPROPERTY()
-	FPresentationContext Ctx;
+	UPROPERTY(Transient)
+	FEffectEventPayload Payload;
+
+	// 이번에 실제로 실행할 Step
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UPresentationStep>> PlayingSteps;
+
+	FPresentationResults Results;
+
+	// 조각마다 맡은 Step (PlayingSteps 인덱스). 아무도 안 맡았으면 INDEX_NONE
+	TArray<int32> StepIndexByPiece;
 
 	int32 CurrentIndex = INDEX_NONE;
 

@@ -1,15 +1,13 @@
 ﻿#include "Skill/PresentationStep.h"
+#include "Skill/CombatPresentation.h"
 #include "Unit/Unit.h"
-#include "Interfaces/Damageable.h"
 #include "Framework/GridManager.h"
-#include "GameFramework\Character.h"
-#include "Components/SkeletalMeshComponent.h"
-#include "SynchroPost.h"
+#include "Engine/World.h"
 
-void UPresentationStep::Start(const FPresentationContext& InCtx)
+void UPresentationStep::Begin(UCombatPresentation* InPresentation)
 {
-	Ctx = InCtx;
-	Finish();
+	Presentation = InPresentation;
+	Start();
 }
 
 void UPresentationStep::Finish()
@@ -22,63 +20,38 @@ void UPresentationStep::Finish()
 	OnStepFinishedEvent.ExecuteIfBound();
 }
 
-UWorld* UPresentationStep::GetContextWorld() const
+const FEffectEventPayload& UPresentationStep::GetPayload() const
 {
-	const AUnit* Caster = Ctx.Caster.Get();
-	return Caster ? Caster->GetWorld() : nullptr;
+	check(Presentation != nullptr);   // Begin 뒤에만 부른다
+	return Presentation->GetPayload();
 }
 
-void UPresentationStep::PresentTargetResult(const FCombatEventTarget& TargetData) const
+USkillComponent* UPresentationStep::GetCueSource() const
 {
-	AActor* TargetActor = TargetData.Target.Get();
-	if (TargetActor == nullptr || TargetActor->Implements<UDamageable>() == false)
-	{
-		return;
-	}
-
-	if (TargetData.ActionData.Amount == 0)
-	{
-		return;
-	}
-
-	const int32 DisplayAmount = TargetData.HealthAfterChange - TargetData.HealthBeforeChange;
-	UE_LOG(LogSP, Verbose, TEXT("[SP] 결과표시 %s : HP %d -> %d (%d)"),
-		*GetNameSafe(TargetActor),
-		TargetData.HealthBeforeChange, TargetData.HealthAfterChange, DisplayAmount);
-
-	IDamageable::Execute_ApplyVisualDamage(
-		TargetActor,
-		DisplayAmount,
-		TargetData.HealthAfterChange,
-		TargetData.ActionData.bIsCriticalHit,
-		TargetData.ActionData.ActionTypeTags);
-
+	const AUnit* Subject = GetSubject();
+	return Subject != nullptr ? Subject->GetSkillComponent() : nullptr;
 }
 
-FVector UPresentationStep::ResolveTargetLocation(const FCombatEventTarget& TargetData, FName InSocketName, const FVector& InOffset) const
+FVector UPresentationStep::GetTileLocation(const FIntPoint& Coordinate) const
 {
-	FVector Base = FVector::ZeroVector;
+	const UWorld* World = GetWorld();
+	const UGridManager* GridManager = World != nullptr ? World->GetSubsystem<UGridManager>() : nullptr;
+	return GridManager != nullptr ? GridManager->GetTileWorldLocation(Coordinate) : FVector::ZeroVector;
+}
 
-	if (const AActor* TargetActor = TargetData.Target.Get())
+FVector UPresentationStep::ResolveTargetLocation(const FAffectedTarget& Target, FName InSocketName, const FVector& InOffset) const
+{
+	const AActor* TargetActor = Target.Actor.Get();
+	if (IsValid(TargetActor) == false)
 	{
-		Base = TargetActor->GetActorLocation();
-
-		if (const AUnit* TargetUnit = Cast<AUnit>(TargetActor))
-		{
-			FVector SocketLocation;
-			if (TargetUnit->FindSocketLocation(InSocketName, SocketLocation))
-			{
-				Base = SocketLocation;
-			}
-		}
-	}
-	else if (UWorld* World = GetContextWorld())
-	{
-		if (UGridManager* GridManager = World->GetSubsystem<UGridManager>())
-		{
-			Base = GridManager->GetTileWorldLocation(TargetData.Coordinate);
-		}
+		return GetTileLocation(Target.Coordinate) + InOffset;
 	}
 
-	return Base + InOffset;
+	FVector SocketLocation;
+	const AUnit* TargetUnit = Cast<AUnit>(TargetActor);
+	if (TargetUnit != nullptr && TargetUnit->FindSocketLocation(InSocketName, SocketLocation))
+	{
+		return SocketLocation + InOffset;
+	}
+	return TargetActor->GetActorLocation() + InOffset;
 }

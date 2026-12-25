@@ -203,35 +203,6 @@ struct FStatModifierEntry
 };
 
 
-USTRUCT(BlueprintType)
-struct FCombatEventTarget
-{
-	GENERATED_BODY()
-
-	UPROPERTY(BlueprintReadWrite, Category = "Combat Event")
-	FIntPoint Coordinate = FIntPoint::ZeroValue;
-
-	UPROPERTY(BlueprintReadWrite, Category = "Combat Event")
-	TWeakObjectPtr<AActor> Target;
-
-	UPROPERTY(BlueprintReadWrite, Category = "Combat Event")
-	FSPHealthActionData ActionData;
-
-	UPROPERTY(BlueprintReadWrite, Category = "Combat Event")
-	int32 HealthBeforeChange = 0;
-
-	UPROPERTY(BlueprintReadWrite, Category = "Combat Event")
-	int32 HealthAfterChange = 0;
-
-	// 타격마다 하나 
-	UPROPERTY(BlueprintReadWrite, Category = "Combat Event")
-	TArray<FSPHealthActionData> Hits;
-
-	// 이번 스킬에서 부여·갱신·중첩에 성공한 상태. 이후 제거해도 기록은 유지한다.
-	UPROPERTY(BlueprintReadWrite, Category = "Combat Event")
-	FGameplayTagContainer AppliedStateTags;
-};
-
 // 명령 블록 사유를 나타내는 열거형
 UENUM(BlueprintType)
 enum class ECommandBlockReason : uint8

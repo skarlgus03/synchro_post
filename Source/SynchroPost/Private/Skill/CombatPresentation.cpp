@@ -1,18 +1,66 @@
 ﻿#include "Skill/CombatPresentation.h"
 #include "SynchroPost.h"
 
-void UCombatPresentation::Play(const FPresentationContext& InCtx)
+void UCombatPresentation::Play(const FEffectEventPayload& InPayload)
 {
-	UE_LOG(LogSP, Verbose, TEXT("[SP] 2. Presentation::Play (Steps=%d)"), Steps.Num());
+	UE_LOG(LogSP, Verbose, TEXT("[SP] 대본 시작: %s (Steps=%d)"), *GetNameSafe(InPayload.SourceAsset), Steps.Num());
 
+	Payload = InPayload;
+	Results.Build(Payload.Records);
 
-	Ctx = InCtx;
-	CurrentIndex = INDEX_NONE;
-	bFinished = false;
-	bIsAdvancing = false;
-	bAdvanceRequested = false;
+	// 에디터에서 비워둔 슬롯은 건너뛴다
+	PlayingSteps = Steps;
+	PlayingSteps.Remove(nullptr);
+	ClaimResults();
 
 	Advance();
+}
+
+void UCombatPresentation::ClaimResults()
+{
+	const TArray<FPresentationResults::FPiece>& Pieces = Results.GetPieces();
+	StepIndexByPiece.Init(INDEX_NONE, Pieces.Num());
+
+	int32 RestStepIndex = INDEX_NONE;
+	for (int32 StepIndex = 0; StepIndex < PlayingSteps.Num(); ++StepIndex)
+	{
+		const TArray<FName>* Names = PlayingSteps[StepIndex]->GetResultNames();
+		if (Names == nullptr)
+		{
+			continue;
+		}
+		if (Names->IsEmpty())
+		{
+			RestStepIndex = RestStepIndex == INDEX_NONE ? StepIndex : RestStepIndex;
+			continue;
+		}
+		for (int32 PieceIndex = 0; PieceIndex < Pieces.Num(); ++PieceIndex)
+		{
+			if (StepIndexByPiece[PieceIndex] == INDEX_NONE && Names->Contains(Results.GetRecord(Pieces[PieceIndex]).EffectName))
+			{
+				StepIndexByPiece[PieceIndex] = StepIndex;
+			}
+		}
+	}
+
+	for (int32& StepIndex : StepIndexByPiece)
+	{
+		StepIndex = StepIndex == INDEX_NONE ? RestStepIndex : StepIndex;
+	}
+}
+
+TArray<int32> UCombatPresentation::GetClaimedPieces(const UPresentationStep* Step) const
+{
+	TArray<int32> PieceIndices;
+	for (int32 PieceIndex = 0; PieceIndex < StepIndexByPiece.Num(); ++PieceIndex)
+	{
+		const int32 StepIndex = StepIndexByPiece[PieceIndex];
+		if (StepIndex != INDEX_NONE && PlayingSteps[StepIndex] == Step)
+		{
+			PieceIndices.Add(PieceIndex);
+		}
+	}
+	return PieceIndices;
 }
 
 void UCombatPresentation::Advance()
@@ -31,56 +79,89 @@ void UCombatPresentation::Advance()
 		bAdvanceRequested = false;
 
 		// 직전 스텝의 바인딩을 해제
-		if (Steps.IsValidIndex(CurrentIndex) && Steps[CurrentIndex])
+		if (PlayingSteps.IsValidIndex(CurrentIndex))
 		{
-			Steps[CurrentIndex]->OnStepFinishedEvent.Unbind();
+			PlayingSteps[CurrentIndex]->OnStepFinishedEvent.Unbind();
 		}
 
-		// 인덱스를 1더하고 다음 유효 스텝 찾기 (에디터에서 비워둔 슬롯은 건너뜀)
-		do
-		{
-			++CurrentIndex;
-		} while (Steps.IsValidIndex(CurrentIndex) && Steps[CurrentIndex] == nullptr);
-
-		// 대본 배열을 전부 소진했으면, 연출을 종료함.
-		if (Steps.IsValidIndex(CurrentIndex) == false)
+		++CurrentIndex;
+		if (PlayingSteps.IsValidIndex(CurrentIndex) == false)
 		{
 			bIsAdvancing = false;
-			FinishPresentation();
+			TryFinish();
 			return;
 		}
 
-		UPresentationStep* Step = Steps[CurrentIndex];
+		UPresentationStep* Step = PlayingSteps[CurrentIndex];
 		Step->OnStepFinishedEvent.BindUObject(this, &UCombatPresentation::Advance);
 
-		UE_LOG(LogSP, Verbose, TEXT("[SP] 3. Step[%d] 시작: %s"), CurrentIndex, *GetNameSafe(Step));
-		Step->Start(Ctx);
+		UE_LOG(LogSP, Verbose, TEXT("[SP] Step[%d] 시작: %s"), CurrentIndex, *GetNameSafe(Step));
+		Step->Begin(this);
 	} while (bAdvanceRequested);
 
 	bIsAdvancing = false;
 }
 
-void UCombatPresentation::Abort()
+void UCombatPresentation::NotifyBackgroundWorkFinished()
 {
-	// 현재 스탭이 있으면 Abort()를 호출하고 바인딩 해제
-	if (Steps.IsValidIndex(CurrentIndex) && Steps[CurrentIndex])
+	if (CurrentIndex >= PlayingSteps.Num())
 	{
-		Steps[CurrentIndex]->OnStepFinishedEvent.Unbind();
-		Steps[CurrentIndex]->Abort();
+		TryFinish();
 	}
-	// 연출을 종료함. CurrentIndex를 Steps.Num()으로 설정하면 Advance()가 더 이상 진행되지 않는다.
-	CurrentIndex = Steps.Num();
-	FinishPresentation();
 }
 
-void UCombatPresentation::FinishPresentation()
+void UCombatPresentation::TryFinish()
+{
+	const bool bStillPlaying = PlayingSteps.ContainsByPredicate([](const UPresentationStep* Step)
+	{
+		return Step->HasBackgroundWork();
+	});
+	if (bFinished || bStillPlaying)
+	{
+		return;
+	}
+	bFinished = true;
+
+	// 대본이 비어 있으면 결과만 보여주는 것이 정상이다
+	ShowUnclaimedResults(/*bWarn*/ PlayingSteps.Num() > 0);
+
+	UE_LOG(LogSP, Verbose, TEXT("[SP] 대본 종료"));
+	OnFinishedEvent.ExecuteIfBound();
+}
+
+void UCombatPresentation::Abort()
 {
 	if (bFinished)
 	{
 		return;
 	}
-	UE_LOG(LogSP, Verbose, TEXT("[SP] 4. Presentation 종료"));
-
 	bFinished = true;
-	OnFinishedEvent.ExecuteIfBound();
+	OnFinishedEvent.Unbind();
+
+	const int32 StartedCount = FMath::Min(CurrentIndex + 1, PlayingSteps.Num());
+	for (int32 StepIndex = 0; StepIndex < StartedCount; ++StepIndex)
+	{
+		PlayingSteps[StepIndex]->OnStepFinishedEvent.Unbind();
+		PlayingSteps[StepIndex]->Abort();
+	}
+	ShowUnclaimedResults(/*bWarn*/ false);
+}
+
+void UCombatPresentation::ShowUnclaimedResults(bool bWarn)
+{
+	for (int32 PieceIndex = 0; PieceIndex < Results.GetPieces().Num(); ++PieceIndex)
+	{
+		const FPresentationResults::FPiece& Piece = Results.GetPieces()[PieceIndex];
+		if (Piece.bShown)
+		{
+			continue;
+		}
+		// 상태 변화는 아직 화면에 그리는 것이 없어 경고하지 않는다
+		if (bWarn && Piece.Amount != 0)
+		{
+			UE_LOG(LogSP, Warning, TEXT("[SP] 대본이 보여주지 않은 결과 → 끝에 표시 | 출처=%s Effect=%s 양=%d"),
+				*GetNameSafe(Payload.SourceAsset), *Results.GetRecord(Piece).EffectName.ToString(), Piece.Amount - Piece.ShownAmount);
+		}
+		Results.ShowRemaining(PieceIndex);
+	}
 }

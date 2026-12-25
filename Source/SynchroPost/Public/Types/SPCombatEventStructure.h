@@ -9,7 +9,6 @@
 #include "SPCombatEventStructure.generated.h"
 
 class AUnit;
-class USkillDataAsset;
 
 // 이동 중 한 번에 걸은 구간. 도중에 GridTrigger가 발동하면 거기서 끊긴다
 USTRUCT(BlueprintType)
@@ -75,24 +74,52 @@ struct FStateRecord
 	int32 StacksAfter = 0;
 };
 
+/*
+* 스킬·상태이상·설치물이 한 일. 큐가 출처 DA의 대본으로 재생하고, 대본이 없으면 결과만 바로 보여준다.
+* 연출은 여기 있는 것만 읽는다 (연출 시점의 게임 상태는 이미 더 진행됐을 수 있다)
+*/
 USTRUCT(BlueprintType)
-struct FSkillEventPayload
+struct FEffectEventPayload
 {
 	GENERATED_BODY()
 
+	// 스킬 DA, 상태이상 DA 등
 	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	FGameplayTag SkillTag;
+	TObjectPtr<const UObject> SourceAsset;
+
+	// 출처 DA의 몇 번째 본체인가. 스킬은 항상 0
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	int32 BodyIndex = 0;
+
+	// 모션과 애님 큐를 맡는 유닛. 스킬 = 시전자, 상태이상 = 걸린 유닛, 주인 없는 함정 = 없음
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	TWeakObjectPtr<AUnit> Subject;
+
+	// 피해·처치가 누구 것인가. 없을 수 있다
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	TWeakObjectPtr<AActor> Instigator;
+
+	// 기준 칸. 스킬이면 시전자가 섰던 칸
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	FIntPoint OriginCoordinate = FIntPoint::ZeroValue;
+
+	// false면 조준 없이 발동했다 (AimCoordinate를 읽지 않는다)
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	bool bHasAim = false;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	FSkillExecutionContext Context;
+	FIntPoint AimCoordinate = FIntPoint::ZeroValue;
+
+	// 서버가 시전할 때 참이었다고 표시한 이름들. TODO(Effect 3): 스킬이 채운다
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	TArray<FName> CastMarks;
+
+	// 맞은 대상 전부. 확률·조건에서 떨어져 기록이 없는 대상에게도 투사체와 이펙트는 나간다
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	TArray<FAffectedTarget> Targets;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	TArray<FCombatEventTarget> Targets;
-
-	// 실제로 나간 스킬. 연출은 슬롯으로 다시 고르지 않고 이걸로 인스턴스를 찾는다
-	// (연출 시점엔 폼·스택이 바뀌어 슬롯의 스킬이 달라져 있을 수 있다)
-	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	TObjectPtr<USkillDataAsset> SkillAsset;
+	TArray<FEffectRecord> Records;
 };
 
 USTRUCT(BlueprintType)
@@ -130,18 +157,6 @@ struct FUnitRevivedPayload
 
 	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
 	FIntPoint RevivalCoordinate = FIntPoint::ZeroValue;
-};
-
-USTRUCT(BlueprintType)
-struct FItemUsePayload
-{
-	GENERATED_BODY()
-
-	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	FGameplayTag ItemTag;
-
-	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	TArray<FCombatEventTarget> Targets;
 };
 
 USTRUCT(BlueprintType)
@@ -211,36 +226,6 @@ struct FStateSyncPayload
 
 	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
 	TArray<FStateSyncEntry> Entries;
-};
-
-USTRUCT(BlueprintType)
-struct FDoTDamagePayload
-{
-	GENERATED_BODY()
-
-	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	FGameplayTag EffectTag;
-
-	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	int32 Amount = 0;
-
-	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	int32 HealthAfterChange = 0;
-
-	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	bool bIsCriticalHit = false;
-
-	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	FGameplayTagContainer ActionTypeTags;
-};
-
-USTRUCT(BlueprintType)
-struct FStatusExpiredPayload
-{
-	GENERATED_BODY()
-
-	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	FGameplayTag EffectTag;
 };
 
 USTRUCT(BlueprintType)

@@ -1,7 +1,7 @@
 ﻿#include "Framework/CombatEventComponent.h"
 #include "Unit/Unit.h"
-#include "Skill/SkillBase.h"
-#include "Unit/SkillComponent.h"
+#include "Skill/CombatPresentation.h"
+#include "Skill/SkillDataAsset.h"
 #include "SynchroPost.h"
 #include "Framework/RunProgressComponent.h"
 #include "Framework/SPGameState.h"
@@ -10,7 +10,6 @@
 #include "GameFramework/PlayerState.h"
 #include "HAL/IConsoleManager.h"
 #include "Interfaces/StateSyncable.h"
-#include "Interfaces/Damageable.h"
 
 static TAutoConsoleVariable<float> CVarPresentationTimeoutOverride(
 	TEXT("sp.CombatEvent.TimeoutOverride"),
@@ -30,6 +29,13 @@ namespace CombatEventPrivate
 	{
 		const float Override = CVarPresentationTimeoutOverride.GetValueOnGameThread();
 		return Override > 0.f ? Override : Default;
+	}
+
+	// 대본을 가진 DA 종류가 늘면 여기에 추가한다 (TODO(Effect 5): 상태이상, TODO(Effect 6): 설치물)
+	const UCombatPresentation* FindPresentation(const FEffectEventPayload& Payload)
+	{
+		const USkillDataAsset* SkillAsset = Cast<USkillDataAsset>(Payload.SourceAsset);
+		return SkillAsset != nullptr ? SkillAsset->Presentation : nullptr;
 	}
 }
 
@@ -227,33 +233,15 @@ void UCombatEventComponent::ProcessNextQueuedEvent()
 
 	// 이벤트 종류를 고르기만 한다. 보여주는 방법은 각 Present 함수가 맡는다
 	// 새 이벤트 종류를 추가하면 여기와 FinalizeEvent 둘 다 분기를 넣는다 (끝난 모습이 없으면 Finalize는 생략 가능)
-	if (bDebugSkipPresentation && (Event.Payload.GetPtr<FSkillEventPayload>() || Event.Payload.GetPtr<FUnitsDiedPayload>()
-		|| Event.Payload.GetPtr<FUnitRevivedPayload>() || Event.Payload.GetPtr<FMoveEventPayload>()
-		|| Event.Payload.GetPtr<FDoTDamagePayload>() || Event.Payload.GetPtr<FStatusExpiredPayload>()))
+	if (bDebugSkipPresentation && (Event.Payload.GetPtr<FEffectEventPayload>() || Event.Payload.GetPtr<FUnitsDiedPayload>()
+		|| Event.Payload.GetPtr<FUnitRevivedPayload>() || Event.Payload.GetPtr<FMoveEventPayload>()))
 	{
 		UE_LOG(LogSP, Log, TEXT("[Q] 디버그: #%d 연출 건너뜀"), Event.Serial);
 		NotifyPresentationFinished(Event.Serial);
 	}
-	else if (const FDoTDamagePayload* Damage = Event.Payload.GetPtr<FDoTDamagePayload>())
+	else if (const FEffectEventPayload* EffectPayload = Event.Payload.GetPtr<FEffectEventPayload>())
 	{
-		if (AUnit* Unit = Event.Source.Get())
-		{
-			IDamageable::Execute_ApplyVisualDamage(Unit, Damage->Amount, Damage->HealthAfterChange,
-				Damage->bIsCriticalHit, Damage->ActionTypeTags);
-		}
-		NotifyPresentationFinished(Event.Serial);
-	}
-	else if (const FStatusExpiredPayload* Expired = Event.Payload.GetPtr<FStatusExpiredPayload>())
-	{
-		if (AUnit* Unit = Event.Source.Get())
-		{
-			OnStatusExpiredPresentedEvent.Broadcast(Unit, Expired->EffectTag);
-		}
-		NotifyPresentationFinished(Event.Serial);
-	}
-	else if (const FSkillEventPayload* SkillPayload = Event.Payload.GetPtr<FSkillEventPayload>())
-	{
-		PresentSkill(Event, *SkillPayload);
+		PresentEffect(Event, *EffectPayload);
 	}
 	else if (const FUnitsDiedPayload* DeathsPayload = Event.Payload.GetPtr<FUnitsDiedPayload>())
 	{
@@ -299,18 +287,12 @@ void UCombatEventComponent::ForceFinishPresentation()
 // ProcessNextQueuedEvent의 분기와 짝. 새 이벤트 종류를 추가하면 여기도 확인할 것
 void UCombatEventComponent::FinalizeEvent(const FCombatEvent& Event)
 {
-	if (const FDoTDamagePayload* Damage = Event.Payload.GetPtr<FDoTDamagePayload>())
+	if (Event.Payload.GetPtr<FEffectEventPayload>())
 	{
-		if (AUnit* Unit = Event.Source.Get())
+		if (ActivePresentation != nullptr)
 		{
-			Unit->FinalizePresentedHealth(Damage->HealthAfterChange);
-		}
-	}
-	else if (const FSkillEventPayload* SkillPayload = Event.Payload.GetPtr<FSkillEventPayload>())
-	{
-		if (USkillBase* Skill = FindSkillForEvent(Event, *SkillPayload))
-		{
-			Skill->FinalizeSkillEffect(Event);
+			ActivePresentation->Abort();
+			ActivePresentation = nullptr;
 		}
 	}
 	else if (const FUnitsDiedPayload* DeathsPayload = Event.Payload.GetPtr<FUnitsDiedPayload>())
@@ -401,23 +383,6 @@ void UCombatEventComponent::PushStateSync()
 	FCombatEvent Event;
 	Event.Payload = FInstancedStruct::Make(Payload);
 	PushEvent(Event);
-}
-
-USkillBase* UCombatEventComponent::FindSkillForEvent(const FCombatEvent& Event, const FSkillEventPayload& Payload) const
-{
-	AUnit* Caster = Event.Source.Get();
-	USkillComponent* SkillComp = Caster ? Caster->GetSkillComponent() : nullptr;
-	if (SkillComp == nullptr)
-	{
-		return nullptr;
-	}
-	if (Payload.SkillAsset)
-	{
-		return SkillComp->GetOrCreateInstance(Payload.SkillAsset);
-	}
-	UE_LOG(LogSP, Warning, TEXT("[Q] 스킬 페이로드에 SkillAsset 없음 → 슬롯 태그로 찾음 (%s)"),
-		*Payload.SkillTag.ToString());
-	return SkillComp->FindSkillByTag(Payload.SkillTag);
 }
 
 void UCombatEventComponent::NotifyPresentationFinished(int32 Serial)
@@ -592,16 +557,30 @@ void UCombatEventComponent::SetProcessing(bool bNewProcessing)
 	}
 }
 
-void UCombatEventComponent::PresentSkill(const FCombatEvent& Event, const FSkillEventPayload& Payload)
+void UCombatEventComponent::PresentEffect(const FCombatEvent& Event, const FEffectEventPayload& Payload)
 {
-	if (USkillBase* Skill = FindSkillForEvent(Event, Payload))
+	AUnit* Subject = Payload.Subject.Get();
+	// 자기 칸을 조준한 스킬(자기 중심 광역기)은 돌지 않는다
+	if (Subject != nullptr && Payload.bHasAim && Payload.AimCoordinate != Payload.OriginCoordinate)
 	{
-		Skill->PresentSkillEffect(Event);
+		Subject->PresentFace(Payload.OriginCoordinate, Payload.AimCoordinate);
 	}
-	else
-	{
-		NotifyPresentationFinished(Event.Serial);
-	}
+
+	// DA의 대본은 모두가 공유하는 템플릿이라 복제해서 튼다. 대본이 없으면 빈 대본 = 결과만 바로 보여준다
+	const UCombatPresentation* Template = CombatEventPrivate::FindPresentation(Payload);
+	ActivePresentation = Template != nullptr
+		? DuplicateObject<UCombatPresentation>(Template, this)
+		: NewObject<UCombatPresentation>(this);
+	ActivePresentation->OnFinishedEvent.BindUObject(this, &UCombatEventComponent::HandleEffectPresented, Event.Serial);
+
+	// 바로 끝나면 이 안에서 다음 이벤트까지 시작된다. 뒤에 아무것도 하지 말 것
+	ActivePresentation->Play(Payload);
+}
+
+void UCombatEventComponent::HandleEffectPresented(int32 Serial)
+{
+	ActivePresentation = nullptr;
+	NotifyPresentationFinished(Serial);
 }
 
 void UCombatEventComponent::PresentDeaths(const FCombatEvent& Event, const FUnitsDiedPayload& Payload)

@@ -591,14 +591,6 @@ void AUnit::FinalizeMoveSegment(const TArray<FIntPoint>& Waypoints)
 	}
 }
 
-void AUnit::FinalizePresentedHealth(int32 NewHealth)
-{
-	if (HealthBarWidgetComponent)
-	{
-		HealthBarWidgetComponent->SetPresentedHealth(NewHealth);
-	}
-}
-
 FInstancedStruct AUnit::CaptureSyncState_Implementation() const
 {
 	FUnitSyncState State;

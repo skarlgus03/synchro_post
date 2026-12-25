@@ -1,5 +1,4 @@
-﻿
-#pragma once
+﻿#pragma once
 
 #include "CoreMinimal.h"
 #include "Skill/PresentationStep.h"
@@ -32,8 +31,10 @@ class SYNCHROPOST_API UStep_PlayMontage : public UPresentationStep
 
 	// ========================================= FUNCTIONS ========================================
 public:
-	virtual void Start(const FPresentationContext& InCtx) override;
 	virtual void Abort() override;
+
+protected:
+	virtual void Start() override;
 
 private:
 	UFUNCTION()

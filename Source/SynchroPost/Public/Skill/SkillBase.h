@@ -11,7 +11,6 @@
 class AUnit;
 class USkillDataAsset;
 class USkillComponent;
-class UCombatPresentation;
 
 UCLASS(Abstract, BlueprintType, EditInlineNew, Blueprintable)
 class SYNCHROPOST_API USkillBase : public UObject
@@ -38,23 +37,6 @@ public:
 	void InitializeSkill(USkillDataAsset* InSkillDataAsset);
 
 	void SetOwnerComponent(USkillComponent* InOwnerComp) { OwnerComp = InOwnerComp; }
-
-	// === 이벤트 관련 ===
-
-	// 컴뱃 이벤트를 푸시한다.
-	UFUNCTION(BlueprintCallable , Category = "Skill")
-	void PushSkillCombatEvent(const FSkillExecutionContext& Context, const TArray<FCombatEventTarget>& Targets) ;
-
-	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Skill")
-	void PresentSkillEffect(const FCombatEvent& Event);
-	virtual void PresentSkillEffect_Implementation(const FCombatEvent& Event);
-
-	// 타임아웃으로 잘린 스킬 연출을 마무리한다: 대본을 멈추고, 대상 체력바를 결과 값으로 맞춘다. 완료 통보는 하지 않는다
-	void FinalizeSkillEffect(const FCombatEvent& Event);
-
-	// Serial = 연출을 시작한 이벤트의 번호 (FCombatEvent::Serial)
-	UFUNCTION(BlueprintCallable, Category = "Skill")
-	void NotifySkillEffectPresentationFinished(int32 Serial) const;
 
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Skill")
 	void ExecuteSkill(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context);
@@ -112,9 +94,6 @@ protected:
 	// 이 칸이 마스크를 만족하는가. 빈 칸은 EmptyTile 비트로 판단
 	bool IsTileAllowed(const FIntPoint& Coord, int32 Mask, const FSkillExecutionContext& Context) const;
 
-private:
-	void HandlePresentationFinished(int32 Serial);
-
 	// ======================================== PROPERTIES ========================================
 protected:
 	UPROPERTY(BlueprintReadOnly, Category = "Skill")
@@ -125,7 +104,4 @@ protected:
 
 	UPROPERTY(BlueprintReadOnly)
 	TObjectPtr<USkillComponent> OwnerComp;
-
-	UPROPERTY()
-	TObjectPtr<UCombatPresentation> ActivePresentation;
 };

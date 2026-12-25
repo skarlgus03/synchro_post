@@ -12,8 +12,10 @@ class SYNCHROPOST_API UStep_Wait : public UPresentationStep
 
 	// ========================================= FUNCTIONS ========================================
 public:
-	virtual void Start(const FPresentationContext& InCtx) override;
 	virtual void Abort() override;
+
+protected:
+	virtual void Start() override;
 
 	// ======================================== PROPERTIES ========================================
 public:

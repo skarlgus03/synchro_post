@@ -5,31 +5,8 @@
 #include "Types/SPCombatEventStructure.h"
 #include "PresentationStep.generated.h"
 
-class AUnit;
+class UCombatPresentation;
 class USkillComponent;
-
-/*
-* 연출 스텝이 실행될 때 필요한 정보 묶음.
-* Presentation이 만들어서 모든 Step 에 그대로 넘긴다
-*/
-
-USTRUCT(BlueprintType)
-struct FPresentationContext
-{
-	GENERATED_BODY()
-
-	// 스킬 시전자
-	UPROPERTY(BlueprintReadOnly, Category = "Presentation")
-	TWeakObjectPtr<AUnit> Caster;
-
-	// AnimNotify 큐 라우팅 용
-	UPROPERTY(BlueprintReadOnly, Category = "Presentation")
-	TWeakObjectPtr<USkillComponent> OwnerComp;
-
-	// 서버가 이미 계산한 결과. 읽기 전용으로 사용. (타겟 좌표, 피해량 등)
-	UPROPERTY(BlueprintReadOnly, Category = "Presentation")
-	FSkillEventPayload Payload;
-};
 
 /**
  * 연출 대본의 한 줄.
@@ -51,37 +28,50 @@ public:
 
 	// ========================================= FUNCTIONS ========================================
 public:
+	void Begin(UCombatPresentation* InPresentation);
+
+	/** 연출 중단(타임아웃) 시 정리. 이미 끝난 Step에도 불린다. 남은 결과는 대본이 보여준다 */
+	virtual void Abort() {}
+
+	// 결과를 보여주는 Step이면 맡을 EffectName 목록. 빈 목록 = 다른 Step이 맡지 않은 나머지 전부. 결과와 무관한 Step은 nullptr
+	virtual const TArray<FName>* GetResultNames() const { return nullptr; }
+
+	// Finish() 뒤에도 아직 보여줄 것이 남았나 (기다리지 않는 투사체). 대본은 이것까지 끝나야 끝난다
+	virtual bool HasBackgroundWork() const { return false; }
+
+protected:
 	/**
 	 * 스텝 시작. 자식 클래스가 오버라이드한다.
 	 * 기본 구현이 '즉시 종료'인 이유 - 잘못 만든 스텝 하나가 연출 큐 전체를
 	 * 멈추게 하면 턴제에서는 게임이 그대로 정지한다. PURE_VIRTUAL을 쓰지 않는다.
 	 */
-	virtual void Start(const FPresentationContext& InCtx);
+	virtual void Start() { Finish(); }
 
-	/** 연출 중단(스킵 / 타임아웃) 시 정리 */
-	virtual void Abort() {}
-
-protected:
 	/** "나 끝났어". 두 번 불려도 한 번만 통과시킨다. */
 	void Finish();
 
-	/** Caster를 통해 월드를 얻는다. UObject라 GetWorld()를 믿을 수 없다. */
-	UWorld* GetContextWorld() const;
-
 	bool IsFinished() const { return bFinished; }
 
-	void PresentTargetResult(const FCombatEventTarget& TargetData) const;
+	UCombatPresentation* GetPresentation() const { return Presentation; }
+	const FEffectEventPayload& GetPayload() const;
+
+	// 연출 주체. 없을 수 있다 (주인 없는 함정)
+	AUnit* GetSubject() const { return GetPayload().Subject.Get(); }
+
+	// 애님 큐를 받을 곳. 주체가 없으면 nullptr
+	USkillComponent* GetCueSource() const;
+
+	FVector GetTileLocation(const FIntPoint& Coordinate) const;
 
 	// 타겟의 월드 위치. 유닛이 있으면 액터 위치. 없으면 타일 바닥
-	FVector ResolveTargetLocation(const FCombatEventTarget& TargetData,
+	FVector ResolveTargetLocation(const FAffectedTarget& Target,
 		FName InSocketName = NAME_None,
 		const FVector& InOffset = FVector::ZeroVector) const;
 
 	// ======================================== PROPERTIES ========================================
-protected:
-	UPROPERTY()
-	FPresentationContext Ctx;
-
 private:
+	UPROPERTY(Transient)
+	TObjectPtr<UCombatPresentation> Presentation;
+
 	bool bFinished = false;
 };

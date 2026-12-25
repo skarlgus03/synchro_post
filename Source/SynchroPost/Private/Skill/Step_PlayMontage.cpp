@@ -3,18 +3,16 @@
 #include "Unit/SkillComponent.h"
 #include "SynchroPost.h"
 
-void UStep_PlayMontage::Start(const FPresentationContext& InCtx)
+void UStep_PlayMontage::Start()
 {
-	Ctx = InCtx;
-
-	AUnit* Caster = Ctx.Caster.Get();
-	if (Caster == nullptr || Montage == nullptr)
+	AUnit* Subject = GetSubject();
+	if (Subject == nullptr || Montage == nullptr)
 	{
 		Finish();
 		return;
 	}
 
-	USkeletalMeshComponent* MeshComp = Caster->FindComponentByClass<USkeletalMeshComponent>();
+	USkeletalMeshComponent* MeshComp = Subject->FindComponentByClass<USkeletalMeshComponent>();
 	UAnimInstance* AnimInst = MeshComp ? MeshComp->GetAnimInstance() : nullptr;
 	if (AnimInst == nullptr)
 	{
@@ -52,7 +50,7 @@ void UStep_PlayMontage::Start(const FPresentationContext& InCtx)
 
 	if (EndCondition == ESkillStepMontageEnd::CueReceived)
 	{
-		USkillComponent* SkillComp = Ctx.OwnerComp.Get();
+		USkillComponent* SkillComp = GetCueSource();
 		if (SkillComp == nullptr || WaitCueTag.IsValid() == false)
 		{
 			UE_LOG(LogSP, Warning, TEXT("[SP] PlayMontage: 큐 대기 불가 - 몽타주 종료로 대체"));
