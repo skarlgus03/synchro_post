@@ -61,6 +61,9 @@ struct SYNCHROPOST_API FEffectExecution
 	// 파라미터 이름이 있으면 그 값, 없는 이름이면 경고하고 칸에 적힌 값
 	int32 ResolveNumber(const FEffectNumber& Number) const;
 
+	// 연출에 보낼 내용. 연출 주체와 조준한 칸은 출처마다 달라 출처가 채운다
+	FEffectEventPayload MakeEventPayload() const;
+
 	const AActor* GetOwnerActor(ECombatValueOwner Owner, const AActor* Target) const
 	{
 		return Owner == ECombatValueOwner::Instigator ? Instigator : Target;
@@ -72,8 +75,4 @@ namespace EffectRecords
 {
 	// EffectName이 비어 있으면 모든 줄을 센다
 	SYNCHROPOST_API int32 CountResults(const TArray<FEffectRecord>& Records, FName EffectName, EEffectResultCount CountType);
-
-	// TODO(Effect 2): 연출이 기록을 직접 읽게 되면 지운다.
-	// 대상마다 결과 하나로 합친다. 적용된 줄이 없는 대상도 들어간다 (투사체·이펙트가 나가야 하므로)
-	SYNCHROPOST_API TArray<FCombatEventTarget> BuildEventTargets(const TArray<FAffectedTarget>& Targets, const TArray<FEffectRecord>& Records);
 }

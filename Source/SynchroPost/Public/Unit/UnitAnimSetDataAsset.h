@@ -24,8 +24,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Montage")
 	TObjectPtr<UAnimMontage> DeathMontage;
 
+	// 맞을 때 하나를 무작위로 고른다. 둘 이상이면 같은 것이 연달아 나오지 않는다. 비우면 모션 없음
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Montage")
-	TObjectPtr<UAnimMontage> HitMontage;
+	TArray<TObjectPtr<UAnimMontage>> HitMontages;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Montage")
 	TObjectPtr<UAnimMontage> ReviveMontage;

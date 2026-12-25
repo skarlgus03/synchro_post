@@ -1,9 +1,8 @@
-﻿
-#include "StatusEffect/StatusEffect_DoT.h"
+﻿#include "StatusEffect/StatusEffect_DoT.h"
 #include "Unit/StateComponent.h"
 #include "Unit/Unit.h"
 #include "Interfaces/Damageable.h"
-#include "Framework/CombatEventComponent.h"
+#include "Types/SPCombatEventStructure.h"
 
 void UStatusEffect_DoT::InitializeDoT(AUnit* InSource, int32 InDamagePerTurn, const FGameplayTagContainer& InActionTypeTagss)
 {
@@ -25,19 +24,9 @@ void UStatusEffect_DoT::OnTurnEnd_Implementation(const FStateTagEntry& Entry)
 	ActionData.Amount = DamagePerTurn;
 	ActionData.ActionTypeTags = ActionTypeTags;
 
-	const FSPHealthActionData Result = IDamageable::Execute_ApplyHealthChange(OwnerUnit, ActionData);
-	if (UCombatEventComponent* EventComp = OwnerUnit->GetCombatEventComponent())
-	{
-		FDoTDamagePayload Damage;
-		Damage.EffectTag = Entry.GetTag();
-		Damage.Amount = Result.Amount;
-		Damage.HealthAfterChange = IDamageable::Execute_GetCurrentHealth(OwnerUnit);
-		Damage.bIsCriticalHit = Result.bIsCriticalHit;
-		Damage.ActionTypeTags = Result.ActionTypeTags;
-
-		FCombatEvent Event;
-		Event.Source = OwnerUnit;
-		Event.Payload = FInstancedStruct::Make(Damage);
-		EventComp->PushEvent(Event);
-	}
+	FHealthRecord Record;
+	Record.HealthBefore = IDamageable::Execute_GetCurrentHealth(OwnerUnit);
+	Record.ActionData = IDamageable::Execute_ApplyHealthChange(OwnerUnit, ActionData);
+	Record.HealthAfter = IDamageable::Execute_GetCurrentHealth(OwnerUnit);
+	OwnerComp->S_PushStateEvent(Entry.DataAsset, FInstancedStruct::Make(Record));
 }

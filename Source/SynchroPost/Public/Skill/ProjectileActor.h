@@ -2,15 +2,13 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "Types/SynchroPostTypes.h"
 #include "ProjectileActor.generated.h"
 
 class UNiagaraComponent;
 class UNiagaraSystem;
 class UProjectileMovementComponent;
-class AUnit;
 
-DECLARE_MULTICAST_DELEGATE_OneParam(FOnProjectileArrived, const FCombatEventTarget& /*Result*/);
+DECLARE_MULTICAST_DELEGATE(FOnProjectileArrived);
 
 UCLASS()
 class SYNCHROPOST_API AProjectileActor : public AActor
@@ -26,7 +24,7 @@ public:
 public:
 	AProjectileActor();
 
-	void Initialize(const FCombatEventTarget& InTargetData, const FVector& DestinationLocation, TSoftObjectPtr<UNiagaraSystem> InImpactEffect, AUnit* InOwningCaster, float Speed = 2000.f);
+	void Initialize(const FVector& DestinationLocation, TSoftObjectPtr<UNiagaraSystem> InImpactEffect, float Speed = 2000.f);
 
 protected:
 	UFUNCTION()
@@ -40,8 +38,6 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Projectile")
 	TObjectPtr<UProjectileMovementComponent> ProjectileMovement;
 
-	FCombatEventTarget CachedTargetData;
 	TSoftObjectPtr<UNiagaraSystem> ImpactEffect;
 	FTimerHandle ArrivalTimerHandle;
-	TWeakObjectPtr<AUnit> OwningCaster;
 };

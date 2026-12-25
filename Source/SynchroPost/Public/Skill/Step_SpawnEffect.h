@@ -1,7 +1,7 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
-#include "Skill/SkillStep.h"
+#include "Skill/PresentationStep.h"
 #include "Step_SpawnEffect.generated.h"
 
 class UNiagaraSystem;
@@ -10,14 +10,17 @@ class UNiagaraSystem;
 * 타겟 위치에 일회성 나이아가라 이펙트를 생성한다.
 */
 UCLASS(DisplayName = "이펙트 생성")
-class SYNCHROPOST_API UStep_SpawnEffect : public USkillStep
+class SYNCHROPOST_API UStep_SpawnEffect : public UPresentationStep
 {
 	GENERATED_BODY()
 
 	// ========================================= FUNCTIONS ========================================
 public:
-	virtual void Start(const FSkillPresentationContext& InCtx) override;
 	virtual void Abort() override;
+	virtual float GetExpectedSeconds() const override { return WaitSeconds; }
+
+protected:
+	virtual void Start() override;
 
 private:
 	void HandleWaitFinished() { Finish(); }

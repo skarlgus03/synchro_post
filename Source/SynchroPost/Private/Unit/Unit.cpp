@@ -468,11 +468,6 @@ void AUnit::ApplyVisualDamage_Implementation(int32 DisplayAmount, int32 NewTarge
 	{
 		HealthBarWidgetComponent->NotifyHealthPresented(DisplayAmount, NewTargetHealth, bIsCritical, TypeTags);
 	}
-
-	if (DisplayAmount < 0)
-	{
-		PresentHit();
-	}
 }
 
 int32 AUnit::GetCurrentHealth_Implementation() const
@@ -588,14 +583,6 @@ void AUnit::FinalizeMoveSegment(const TArray<FIntPoint>& Waypoints)
 	{
 		PresentationBehavior->FinalizeMoveSegment(this, Waypoints);
 		RefreshTickEnabled();
-	}
-}
-
-void AUnit::FinalizePresentedHealth(int32 NewHealth)
-{
-	if (HealthBarWidgetComponent)
-	{
-		HealthBarWidgetComponent->SetPresentedHealth(NewHealth);
 	}
 }
 

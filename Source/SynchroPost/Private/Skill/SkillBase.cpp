@@ -5,7 +5,6 @@
 #include "Framework/CombatEventComponent.h"
 #include "LevelSequence.h"
 #include "Framework/GridManager.h"
-#include "Skill/SkillPresentation.h"
 #include "Unit/StatComponent.h"
 #include "SynchroPost.h"
 #include "Math/GridMath.h"
@@ -63,86 +62,6 @@ void USkillBase::InitializeSkill(USkillDataAsset* InSkillDataAsset)
 
 }
 
-void USkillBase::PushSkillCombatEvent(const FSkillExecutionContext& Context, const TArray<FCombatEventTarget>& Targets) 
-{
-	AUnit* Caster = GetOwnerUnit();
-
-	if (Caster == nullptr)
-	{
-		return;
-	}
-
-	UCombatEventComponent* EventComp = Caster->GetCombatEventComponent();
-	if (EventComp == nullptr)
-	{
-		return;
-	}
-
-	FSkillEventPayload SkillPayload;
-	SkillPayload.SkillTag = Context.SkillSlotTag;
-	SkillPayload.Targets = Targets;
-	SkillPayload.Context = Context;
-	SkillPayload.SkillAsset = SkillDataAsset;
-
-	FCombatEvent Event;
-	Event.Source = Caster;
-	Event.Payload = FInstancedStruct::Make(SkillPayload);
-
-	EventComp->PushEvent(Event);
-}
-
-void USkillBase::PresentSkillEffect_Implementation(const FCombatEvent& Event)
-{
-	UE_LOG(LogSP, Verbose, TEXT("[SP] 1. PresentSkillEffect 진입"));
-
-
-	// 이전 연출이 남아있으면 정리
-	if (ActivePresentation)
-	{
-		ActivePresentation->OnFinishedEvent.Unbind();
-		ActivePresentation->Abort();
-		ActivePresentation = nullptr;
-	}
-	const FSkillEventPayload* SkillPayload = Event.Payload.GetPtr<FSkillEventPayload>();
-	USkillPresentation* Template = SkillDataAsset ? SkillDataAsset->Presentation.Get() : nullptr;
-
-	if (SkillPayload == nullptr || Template == nullptr)
-	{
-		// 대본이 없어도 큐는 계속 흘러가야 한다. 여기서 안 알리면 게임이 멈춘다.
-		UE_LOG(LogTemp, Warning, TEXT("[Skill] 연출 대본 없음: %s"), *GetNameSafe(SkillDataAsset));
-		NotifySkillEffectPresentationFinished(Event.Serial);
-		return;
-	}
-
-	if (AUnit* Caster = Event.Source.Get())
-	{
-		const FSkillExecutionContext& Ctx = SkillPayload->Context;
-		// 자기 칸을 조준한 스킬(자기 중심 광역기)은 돌지 않는다
-		if (Ctx.AimCoordinate != Ctx.CasterCoordinate)
-		{
-			Caster->PresentFace(Ctx.CasterCoordinate, Ctx.AimCoordinate);
-		}
-	}
-
-	// ── 대본 재생 ────────────────────────────────────────────────
-	// DA에 붙어있는 건 모든 유닛이 공유하는 '템플릿'이다.
-	// 복제하지 않으면 두 유닛이 같은 스킬을 쓸 때 서로의 진행 상태를 짓밟는다.
-	ActivePresentation = DuplicateObject<USkillPresentation>(Template, this);
-	if (ActivePresentation == nullptr)
-	{
-		NotifySkillEffectPresentationFinished(Event.Serial);
-		return;
-	}
-
-	FSkillPresentationContext PresentCtx;
-	PresentCtx.Caster = Event.Source;
-	PresentCtx.OwnerComp = OwnerComp;
-	PresentCtx.Payload = *SkillPayload;
-
-	ActivePresentation->OnFinishedEvent.BindUObject(this, &USkillBase::HandlePresentationFinished, Event.Serial);
-	ActivePresentation->Play(PresentCtx);
-}
-
 void USkillBase::ApplyEffectToTargets_Implementation(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context)
 {
 	FEffectExecution Execution;
@@ -166,7 +85,22 @@ void USkillBase::ApplyEffectToTargets_Implementation(const FSkillTargetData& Tar
 	}
 
 	// 스킬 1회 = 이벤트 1개. 체력을 안 바꾼 스킬도 보낸다 (시전 연출이 재생돼야 하므로)
-	PushSkillCombatEvent(Context, EffectRecords::BuildEventTargets(Execution.Targets, Execution.Records));
+	AUnit* Caster = GetOwnerUnit();
+	UCombatEventComponent* EventComp = Caster != nullptr ? Caster->GetCombatEventComponent() : nullptr;
+	if (EventComp == nullptr)
+	{
+		return;
+	}
+
+	FEffectEventPayload Payload = Execution.MakeEventPayload();
+	Payload.Subject = Caster;
+	Payload.bHasAim = true;
+	Payload.AimCoordinate = Context.AimCoordinate;
+
+	FCombatEvent Event;
+	Event.Source = Caster;
+	Event.Payload = FInstancedStruct::Make(Payload);
+	EventComp->PushEvent(Event);
 }
 
 bool USkillBase::IsTileAllowed(const FIntPoint& Coord, int32 Mask, const FSkillExecutionContext& Context) const
@@ -181,66 +115,6 @@ bool USkillBase::IsTileAllowed(const FIntPoint& Coord, int32 Mask, const FSkillE
 	const ETargetRelation Relation = SkillTargetRules::GetRelation(
 		GridManager->GetOccupantAt(Coord), GetOwnerUnit(), Context.CasterFaction);
 	return SkillTargetRules::Allows(Mask, Relation);
-}
-
-void USkillBase::FinalizeSkillEffect(const FCombatEvent& Event)
-{
-	// 완료 델리게이트를 먼저 끊는다 — Abort가 FinishPresentation으로 완료를 부르기 때문
-	if (ActivePresentation)
-	{
-		ActivePresentation->OnFinishedEvent.Unbind();
-		ActivePresentation->Abort();
-		ActivePresentation = nullptr;
-	}
-
-	// 결과 표시 단계에 닿기 전에 잘렸으면 체력바가 그대로다. 숫자 없이 결과 값으로만 맞춘다
-	// (이미 표시됐으면 같은 값이라 변화 없음)
-	const FSkillEventPayload* SkillPayload = Event.Payload.GetPtr<FSkillEventPayload>();
-	if (SkillPayload == nullptr)
-	{
-		return;
-	}
-	for (const FCombatEventTarget& Target : SkillPayload->Targets)
-	{
-		AUnit* Unit = Cast<AUnit>(Target.Target.Get());
-		if (Unit && Target.HealthAfterChange != Target.HealthBeforeChange)
-		{
-			Unit->FinalizePresentedHealth(Target.HealthAfterChange);
-		}
-	}
-}
-
-void USkillBase::HandlePresentationFinished(int32 Serial)
-{
-	ActivePresentation = nullptr;
-
-	UE_LOG(LogSP, Verbose, TEXT("[SP] 5. 큐에 완료 통보 #%d"), Serial);
-	
-	NotifySkillEffectPresentationFinished(Serial);
-}
-
-void USkillBase::NotifySkillEffectPresentationFinished(int32 Serial) const
-{
-	
-	AUnit* Caster = GetOwnerUnit();
-	if (Caster == nullptr)
-	{
-		UE_LOG(LogSP, Error,
-			TEXT("[SP] 완료 통보 실패: 시전자 없음 | OwnerComp=%s Skill=%s → 큐가 타임아웃까지 멈춘다"),
-			*GetNameSafe(OwnerComp), *GetNameSafe(SkillDataAsset));
-		return;
-	}
-
-	UCombatEventComponent* EventComp = Caster->GetCombatEventComponent();
-	if (EventComp == nullptr)
-	{
-		UE_LOG(LogSP, Error,
-			TEXT("[SP] 완료 통보 실패: CombatEventComponent 없음 | Caster=%s Skill=%s → 큐가 타임아웃까지 멈춘다"),
-			*GetNameSafe(Caster), *GetNameSafe(SkillDataAsset));
-		return;
-	}
-
-	EventComp->NotifyPresentationFinished(Serial);
 }
 
 void USkillBase::ExecuteSkill_Implementation(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context)

@@ -1,5 +1,6 @@
 ﻿#include "Skill/SkillDataAsset.h"
 #include "Skill/CombatEffect.h"
+#include "Skill/CombatPresentation.h"
 
 #if WITH_EDITOR
 #include "Misc/DataValidation.h"
@@ -30,6 +31,23 @@ EDataValidationResult USkillDataAsset::IsDataValid(FDataValidationContext& Conte
 		{
 			Context.AddError(FText::Format(LOCTEXT("DuplicateEffectName", "EffectName이 겹친다: {0}"),
 				FText::FromName(Effect->GetEffectName())));
+			Result = EDataValidationResult::Invalid;
+		}
+	}
+
+	if (Presentation != nullptr)
+	{
+		TArray<FText> Errors;
+		for (const UPresentationStep* Step : Presentation->Steps)
+		{
+			if (Step != nullptr)
+			{
+				Step->CollectErrors(UsedNames, Errors);
+			}
+		}
+		for (const FText& Error : Errors)
+		{
+			Context.AddError(Error);
 			Result = EDataValidationResult::Invalid;
 		}
 	}

@@ -83,4 +83,8 @@ private:
 	float SecondsPerTile = 0.25f; // 한 타일 이동에 걸리는 시간
 
 	FTimerHandle DeathTimerHandle;
+
+	// 조각이 여럿인 타격은 한 프레임에 여러 번 부른다. 모션은 한 번만
+	uint64 LastHitFrame = 0;
+	int32 LastHitMontageIndex = INDEX_NONE;
 };

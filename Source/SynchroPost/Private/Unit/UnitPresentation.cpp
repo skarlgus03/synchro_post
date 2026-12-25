@@ -170,10 +170,26 @@ void UUnitPresentation::PresentRevive_Implementation(AUnit* Owner)
 
 void UUnitPresentation::PresentHit_Implementation(AUnit* Owner)
 {
-	UE_LOG(LogTemp, Warning, TEXT("[UUnitPresentation] PresentHit: %s"), *GetNameSafe(Owner));
-	// fire-and-forget. 큐를 점유하지 않으므로 완료 통보 없음.
 	const UUnitAnimSetDataAsset* AnimSet = Owner ? Owner->GetAnimSet() : nullptr;
-	PlayMontageOn(Owner, AnimSet ? AnimSet->HitMontage : nullptr);
+	if (AnimSet == nullptr || AnimSet->HitMontages.IsEmpty() || LastHitFrame == GFrameCounter)
+	{
+		return;
+	}
+	LastHitFrame = GFrameCounter;
+
+	// 직전 것을 뺀 나머지에서 고른다
+	const int32 Count = AnimSet->HitMontages.Num();
+	int32 Index = 0;
+	if (Count > 1)
+	{
+		Index = AnimSet->HitMontages.IsValidIndex(LastHitMontageIndex)
+			? (LastHitMontageIndex + 1 + FMath::RandHelper(Count - 1)) % Count
+			: FMath::RandHelper(Count);
+	}
+	LastHitMontageIndex = Index;
+
+	// fire-and-forget. 큐를 점유하지 않으므로 완료 통보 없음.
+	PlayMontageOn(Owner, AnimSet->HitMontages[Index]);
 }
 
 void UUnitPresentation::PresentMoveSegment_Implementation(AUnit* Owner, const TArray<FIntPoint>& Waypoints)

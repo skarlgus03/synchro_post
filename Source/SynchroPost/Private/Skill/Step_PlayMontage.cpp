@@ -3,18 +3,16 @@
 #include "Unit/SkillComponent.h"
 #include "SynchroPost.h"
 
-void UStep_PlayMontage::Start(const FSkillPresentationContext& InCtx)
+void UStep_PlayMontage::Start()
 {
-	Ctx = InCtx;
-
-	AUnit* Caster = Ctx.Caster.Get();
-	if (Caster == nullptr || Montage == nullptr)
+	AUnit* Subject = GetSubject();
+	if (Subject == nullptr || Montage == nullptr)
 	{
 		Finish();
 		return;
 	}
 
-	USkeletalMeshComponent* MeshComp = Caster->FindComponentByClass<USkeletalMeshComponent>();
+	USkeletalMeshComponent* MeshComp = Subject->FindComponentByClass<USkeletalMeshComponent>();
 	UAnimInstance* AnimInst = MeshComp ? MeshComp->GetAnimInstance() : nullptr;
 	if (AnimInst == nullptr)
 	{
@@ -25,10 +23,12 @@ void UStep_PlayMontage::Start(const FSkillPresentationContext& InCtx)
 	if (Duration <= 0.f)
 	{
 		// 재생 실패. 연출을 멈추는 대신 그냥 다음 줄로 넘긴다.
-		UE_LOG(LogTemp, Warning, TEXT("[SkillStep] 몽타주 재생 실패: %s"), *GetNameSafe(Montage));
+		UE_LOG(LogTemp, Warning, TEXT("[SP] 몽타주 재생 실패: %s"), *GetNameSafe(Montage));
 		Finish();
 		return;
 	}
+
+	ExpectedSeconds = Duration;
 
 	if (StartSection.IsNone() == false)
 	{
@@ -52,7 +52,7 @@ void UStep_PlayMontage::Start(const FSkillPresentationContext& InCtx)
 
 	if (EndCondition == ESkillStepMontageEnd::CueReceived)
 	{
-		USkillComponent* SkillComp = Ctx.OwnerComp.Get();
+		USkillComponent* SkillComp = GetCueSource();
 		if (SkillComp == nullptr || WaitCueTag.IsValid() == false)
 		{
 			UE_LOG(LogSP, Warning, TEXT("[SP] PlayMontage: 큐 대기 불가 - 몽타주 종료로 대체"));

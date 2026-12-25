@@ -2,11 +2,9 @@
 #include "TimerManager.h"
 #include "Engine/World.h"
 
-void UStep_Wait::Start(const FSkillPresentationContext& InCtx)
+void UStep_Wait::Start()
 {
-	Ctx = InCtx;
-
-	UWorld* World = GetContextWorld();
+	UWorld* World = GetWorld();
 	if (World == nullptr || Seconds <= 0.f)
 	{
 		Finish();
@@ -21,7 +19,7 @@ void UStep_Wait::Start(const FSkillPresentationContext& InCtx)
 
 void UStep_Wait::Abort()
 {
-	if (UWorld* World = GetContextWorld())
+	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(TimerHandle);
 	}

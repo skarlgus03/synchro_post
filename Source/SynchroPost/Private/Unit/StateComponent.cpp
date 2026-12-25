@@ -165,17 +165,42 @@ void UStateComponent::ReduceDurationByOneTurn()
 	for (const FStateTagEntry& ExpiredEntry : Expired)
 	{
 		RemoveStatusEffect(ExpiredEntry);
-		if (UCombatEventComponent* EventComp = UCombatEventComponent::Get(this))
-		{
-			FStatusExpiredPayload ExpiredEffect;
-			ExpiredEffect.EffectTag = ExpiredEntry.GetTag();
-			FCombatEvent Event;
-			Event.Source = OwnerUnit;
-			Event.Payload = FInstancedStruct::Make(ExpiredEffect);
-			EventComp->PushEvent(Event);
-		}
+
+		FStateRecord Record;
+		Record.StateTag = ExpiredEntry.GetTag();
+		Record.StacksAfter = GetStatusEffectCount(Record.StateTag);
+		Record.StacksBefore = Record.StacksAfter + ExpiredEntry.StackCount;
+		S_PushStateEvent(ExpiredEntry.DataAsset, FInstancedStruct::Make(Record));
 	}
 
+}
+
+void UStateComponent::S_PushStateEvent(const UStatusEffectDataAsset* StateData, FInstancedStruct RecordData)
+{
+	UCombatEventComponent* EventComp = UCombatEventComponent::Get(this);
+	if (GetOwnerRole() != ROLE_Authority || EventComp == nullptr || OwnerUnit == nullptr)
+	{
+		return;
+	}
+
+	FEffectEventPayload Payload;
+	Payload.SourceAsset = StateData;
+	Payload.Subject = OwnerUnit;
+	Payload.OriginCoordinate = OwnerUnit->GetGridPosition();
+
+	FAffectedTarget& Target = Payload.Targets.AddDefaulted_GetRef();
+	Target.Actor = OwnerUnit;
+	Target.Coordinate = Payload.OriginCoordinate;
+
+	FEffectRecord& Record = Payload.Records.AddDefaulted_GetRef();
+	Record.Target = OwnerUnit;
+	Record.Coordinate = Payload.OriginCoordinate;
+	Record.Data = MoveTemp(RecordData);
+
+	FCombatEvent Event;
+	Event.Source = OwnerUnit;
+	Event.Payload = FInstancedStruct::Make(Payload);
+	EventComp->PushEvent(Event);
 }
 
 void UStateComponent::OnRep_StateTags()

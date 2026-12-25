@@ -1,8 +1,6 @@
-﻿
-#include "Skill/ProjectileActor.h"
+﻿#include "Skill/ProjectileActor.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
-#include "Unit/Unit.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 
 AProjectileActor::AProjectileActor()
@@ -20,9 +18,8 @@ AProjectileActor::AProjectileActor()
 	ProjectileMovement->ProjectileGravityScale = 0.f;
 }
 
-void AProjectileActor::Initialize(const FCombatEventTarget& InTargetData, const FVector& DestinationLocation, TSoftObjectPtr<UNiagaraSystem> InImpactEffect,AUnit* InOwningCaster, float Speed)
+void AProjectileActor::Initialize(const FVector& DestinationLocation, TSoftObjectPtr<UNiagaraSystem> InImpactEffect, float Speed)
 {
-	CachedTargetData = InTargetData;
 	ImpactEffect = InImpactEffect;
 
 	const FVector Direction = (DestinationLocation - GetActorLocation()).GetSafeNormal();
@@ -32,8 +29,6 @@ void AProjectileActor::Initialize(const FCombatEventTarget& InTargetData, const 
 
 	const float Distance = FVector::Dist(GetActorLocation(), DestinationLocation);
 	const float TravelDuration = Speed > 0.f ? Distance / Speed : 0.f;
-
-	OwningCaster = InOwningCaster;
 
 	GetWorldTimerManager().SetTimer(ArrivalTimerHandle, this, &AProjectileActor::OnArrival, TravelDuration, false);
 }
@@ -46,9 +41,7 @@ void AProjectileActor::OnArrival()
 	}
 
 	// 데미지 표시는 Step이 한다. 투사체는 "도착했다"만 알린다.
-	OnArrivedEvent.Broadcast(CachedTargetData);
+	OnArrivedEvent.Broadcast();
 
 	Destroy();
 }
-
-

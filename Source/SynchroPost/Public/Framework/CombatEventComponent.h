@@ -8,10 +8,11 @@
 
 
 class APlayerState;
+class UCombatPresentation;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPresentingChanged, bool, bPresenting);
 DECLARE_MULTICAST_DELEGATE(FOnCombatActionFinished);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnStatusExpiredPresented, AUnit*, Unit, FGameplayTag, EffectTag);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FOnStatePresented, AUnit*, Unit, FGameplayTag, StateTag, int32, StacksBefore, int32, StacksAfter);
 
 UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
 class SYNCHROPOST_API UCombatEventComponent : public UActorComponent
@@ -24,9 +25,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Combat Event")
 	FOnPresentingChanged OnPresentingChangedEvent;
 
-	// 연출 전용. 상태 목록은 서버에서 이미 갱신했다.
+	// 연출 전용: 상태가 걸리거나 풀린 결과를 보여줄 차례. 상태 목록은 서버에서 이미 갱신했다. 지속 시간만 갱신했으면 전후가 같다
 	UPROPERTY(BlueprintAssignable, Category = "Combat Event")
-	FOnStatusExpiredPresented OnStatusExpiredPresentedEvent;
+	FOnStatePresented OnStatePresentedEvent;
 
 	// 서버: 가장 바깥 행동이 끝나고 보류된 여파까지 전부 보낸 직후
 	FOnCombatActionFinished OnActionFinishedEvent;
@@ -122,19 +123,17 @@ protected:
 	// 잘린 연출을 "끝났어야 할 모습"으로 즉시 맞춘다 (페이로드 기준). 완료 통보는 하지 않는다
 	void FinalizeEvent(const FCombatEvent& Event);
 
-	// 이벤트의 스킬 인스턴스를 찾는다 (재생·Finalize 공통)
-	class USkillBase* FindSkillForEvent(const FCombatEvent& Event, const FSkillEventPayload& Payload) const;
-
 	void SetProcessing(bool bNewProcessing);
 
 	// ── 이벤트 종류별 연출 ──────────────────────────────
 	// 규칙: 연출을 시작했으면 끝날 때 NotifyPresentationFinished가 불려야 하고,
 	//       시작할 수 없으면(대상 없음 등) 그 자리에서 바로 부른다. 안 그러면 큐가 타임아웃까지 멈춘다.
-	void PresentSkill(const FCombatEvent& Event, const FSkillEventPayload& Payload);
+	void PresentEffect(const FCombatEvent& Event, const FEffectEventPayload& Payload);
+	void HandleEffectPresented(int32 Serial);
+	void HandlePresentationWaitStarted(float ExpectedSeconds, int32 Serial);
 	void PresentDeaths(const FCombatEvent& Event, const FUnitsDiedPayload& Payload);
 	void PresentRevive(const FCombatEvent& Event);
 	void PresentMove(const FCombatEvent& Event, const FMoveEventPayload& Payload);
-	void PresentTrigger(const FCombatEvent& Event, const FTriggerEventPayload& Payload);
 	void PresentCombatEnd(const FCombatEvent& Event, const FCombatEndPayload& Payload);
 	void PresentStateSync(const FCombatEvent& Event, const FStateSyncPayload& Payload);
 
@@ -165,6 +164,9 @@ protected:
 	// 연출이 끝나지 않고 너무 오래 걸리면 강제로 끝내기 위한 타이머
 	static constexpr float PresentationTimeoutSeconds = 8.f;
 
+	// 대본의 시간 제한은 Step마다 다시 센다 = 예상 시간 + 이만큼 (기본보다 짧아지지 않는다)
+	static constexpr float StepTimeoutMarginSeconds = 2.f;
+
 	int32 ActionDepth = 0;
 
 	// 서버에서만 사용되는 펜딩 리액션 배열
@@ -194,6 +196,10 @@ protected:
 	// 지금 재생 중인 이벤트. 타임아웃 때 Finalize에 쓴다
 	UPROPERTY()
 	FCombatEvent PresentingEvent;
+
+	// 지금 재생 중인 대본 (DA의 대본을 복제한 것)
+	UPROPERTY(Transient)
+	TObjectPtr<UCombatPresentation> ActivePresentation;
 };
 
 /*

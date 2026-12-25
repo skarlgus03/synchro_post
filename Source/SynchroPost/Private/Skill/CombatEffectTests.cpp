@@ -297,15 +297,8 @@ bool FCombatEffectHealthTest::RunTest(const FString& Parameters)
 		AddError(TEXT("Second record is not a health record"));
 	}
 
-	const TArray<FCombatEventTarget> EventTargets = EffectRecords::BuildEventTargets(Execution.Targets, Execution.Records);
-	if (TestEqual(TEXT("Enemy and caster"), EventTargets.Num(), 2))
-	{
-		TestEqual(TEXT("Both hits kept"), EventTargets[0].Hits.Num(), 2);
-		TestEqual(TEXT("Health before first hit"), EventTargets[0].HealthBeforeChange, 60);
-		TestEqual(TEXT("Health after last hit"), EventTargets[0].HealthAfterChange, 0);
-		TestEqual(TEXT("Amounts merged"), EventTargets[0].ActionData.Amount, 100);
-		TestEqual(TEXT("Caster healed"), EventTargets[1].HealthAfterChange, 40);
-	}
+	const FEffectEventPayload Payload = Execution.MakeEventPayload();
+	TestTrue(TEXT("Records reach the event in order"), Payload.Records.Num() == 3 && Payload.Records[0].EffectName == TEXT("Slash"));
 	return true;
 }
 
@@ -331,14 +324,12 @@ bool FCombatEffectStateTest::RunTest(const FString& Parameters)
 	Apply->Execute(Execution);
 	TestEqual(TEXT("0% never applies"), States->GetStatusEffectCount(Burn), 0);
 
-	TArray<FCombatEventTarget> EventTargets = EffectRecords::BuildEventTargets(Execution.Targets, Execution.Records);
-	TestTrue(TEXT("Missed target is still presented"), EventTargets.Num() == 1 && EventTargets[0].Target.Get() == Test.Enemy);
+	const FEffectEventPayload Missed = Execution.MakeEventPayload();
+	TestTrue(TEXT("Missed target is still presented"), Missed.Records.IsEmpty() && Missed.Targets.Num() == 1 && Missed.Targets[0].Actor == Test.Enemy);
 
 	Apply->Chance = StatMath::PercentScale;
 	Apply->Execute(Execution);
 	TestEqual(TEXT("Three stacks"), States->GetStatusEffectCount(Burn), 3);
-	EventTargets = EffectRecords::BuildEventTargets(Execution.Targets, Execution.Records);
-	TestTrue(TEXT("Applied tag reaches the event"), EventTargets.Num() == 1 && EventTargets[0].AppliedStateTags.HasTagExact(Burn));
 
 	UEffect_RemoveState* Remove = NewObject<UEffect_RemoveState>();
 	Remove->StateTags.AddTag(Burn);
