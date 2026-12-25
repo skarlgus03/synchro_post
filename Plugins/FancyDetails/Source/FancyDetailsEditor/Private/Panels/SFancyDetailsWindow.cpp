@@ -85,6 +85,16 @@ SFancyDetailsWindow::~SFancyDetailsWindow()
 			Context->OnTargetChangedEvent.Remove(TargetChangedHandle);
 			TargetChangedHandle.Reset();
 		}
+		if (SelectionChangingHandle.IsValid())
+		{
+			Context->OnSelectionChangingEvent.Remove(SelectionChangingHandle);
+			SelectionChangingHandle.Reset();
+		}
+		if (SelectionChangedCompletedHandle.IsValid())
+		{
+			Context->OnSelectionChangedCompletedEvent.Remove(SelectionChangedCompletedHandle);
+			SelectionChangedCompletedHandle.Reset();
+		}
 		if (LayoutChangedHandle.IsValid())
 		{
 			Context->OnLayoutChangedEvent.Remove(LayoutChangedHandle);
@@ -118,6 +128,8 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 
 	TargetChangingHandle = Context->OnTargetChangingEvent.AddSP(this, &SFancyDetailsWindow::HandleTargetChanging);
 	TargetChangedHandle = Context->OnTargetChangedEvent.AddSP(this, &SFancyDetailsWindow::HandleTargetChanged);
+	SelectionChangingHandle = Context->OnSelectionChangingEvent.AddSP(this, &SFancyDetailsWindow::HandleSelectionChanging);
+	SelectionChangedCompletedHandle = Context->OnSelectionChangedCompletedEvent.AddSP(this, &SFancyDetailsWindow::HandleSelectionChangedCompleted);
 	LayoutChangedHandle = Context->OnLayoutChangedEvent.AddSP(this, &SFancyDetailsWindow::HandleLayoutChanged);
 	ValidationUpdatedHandle = Context->OnValidationUpdatedEvent.AddSP(this, &SFancyDetailsWindow::HandleValidationUpdated);
 	ThemeChangedHandle = Context->OnThemeChangedEvent.AddSP(this, &SFancyDetailsWindow::HandleThemeChanged);
@@ -274,11 +286,14 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 		]
 	];
 
-	RebuildToolbar();
+	// 초기 워크스페이스 구성 중 Master-Detail 0번 자동 선택이 2D/3D 목록을 반쪽 갱신한 채
+	// Soft 에셋을 선행 로드하지 않도록 배치 브래킷 안에서 구성한 뒤 최종 모드를 1회 확정한다.
+	BeginPreviewSyncBatch(/*bDoResetUserModeOverride*/ true);
 	RebuildValidationBanner();
 	RebuildWorkspace();
-	RebuildPreviewModeSwitcher();
-	SyncPreviewPanelVisibility();
+	RebuildToolbar();
+	bLastHasPreviewItems = HasAnyPreviewItems();
+	EndPreviewSyncBatch();
 }
 
 void SFancyDetailsWindow::PostUndo(bool bSuccess)
@@ -986,12 +1001,13 @@ EVisibility SFancyDetailsWindow::GetValidationBannerVisibility() const
 		: EVisibility::Collapsed;
 }
 
-void SFancyDetailsWindow::HandleTargetChanging()
+void SFancyDetailsWindow::BeginPreviewSyncBatch(bool bDoResetUserModeOverride)
 {
-	// 대상 전환 중(OnTargetChangedEvent → OnLayoutChangedEvent 사이)에는 두 프리뷰 패널을 임시 숨김으로 두고
-	// 중간 OnPreviewItemsUpdatedEvent가 패널을 다시 켜지 못하도록 막아 비활성 모드의 선행 Soft 로드를 차단한다.
-	bIsSwitchingTarget = true;
-	bHasUserPreviewModeOverride = false;
+	++PreviewSyncSuppressDepth;
+	if (bDoResetUserModeOverride)
+	{
+		bHasUserPreviewModeOverride = false;
+	}
 	if (Preview2DControl.IsValid())
 	{
 		Preview2DControl->SetPanelShown(false);
@@ -1002,21 +1018,66 @@ void SFancyDetailsWindow::HandleTargetChanging()
 	}
 }
 
-void SFancyDetailsWindow::HandleTargetChanged(UObject* NewTarget)
+void SFancyDetailsWindow::EndPreviewSyncBatch()
 {
-	// 대상이 nullptr로 비워질 때는 OnLayoutChangedEvent가 오지 않으므로 여기서 전환 상태를 종료한다.
-	if (NewTarget == nullptr)
+	if (PreviewSyncSuppressDepth > 0)
 	{
-		bIsSwitchingTarget = false;
-		RebuildPreviewModeSwitcher();
-		SyncPreviewPanelVisibility();
+		--PreviewSyncSuppressDepth;
+	}
+	if (PreviewSyncSuppressDepth == 0)
+	{
+		FinalizePreviewSyncAndToolbar();
+	}
+}
+
+void SFancyDetailsWindow::FinalizePreviewSyncAndToolbar()
+{
+	RebuildPreviewModeSwitcher();
+	SyncPreviewPanelVisibility();
+
+	const bool bHasItems = HasAnyPreviewItems();
+	if (bHasItems != bLastHasPreviewItems)
+	{
+		bLastHasPreviewItems = bHasItems;
 		RebuildToolbar();
 	}
 }
 
+void SFancyDetailsWindow::HandleTargetChanging()
+{
+	// 대상 전환 중(OnTargetChangedEvent → OnLayoutChangedEvent → RebuildWorkspace 끝)에는
+	// 두 프리뷰 패널을 숨김으로 유지해 비활성 모드의 선행 Soft 로드를 차단한다.
+	BeginPreviewSyncBatch(/*bDoResetUserModeOverride*/ true);
+}
+
+void SFancyDetailsWindow::HandleTargetChanged(UObject* NewTarget)
+{
+	// 대상이 nullptr로 비워질 때는 OnLayoutChangedEvent가 오지 않으므로 여기서 전환 배치를 종료한다.
+	if (NewTarget == nullptr)
+	{
+		EndPreviewSyncBatch();
+	}
+}
+
+void SFancyDetailsWindow::HandleSelectionChanging()
+{
+	// Master-Detail 항목 전환 시에도 2D·3D 두 패널 목록이 모두 갱신된 뒤 모드를 1회 확정한다.
+	BeginPreviewSyncBatch(/*bDoResetUserModeOverride*/ false);
+}
+
+void SFancyDetailsWindow::HandleSelectionChangedCompleted()
+{
+	EndPreviewSyncBatch();
+}
+
 void SFancyDetailsWindow::HandleLayoutChanged()
 {
-	bIsSwitchingTarget = false;
+	const bool bHadOuterBatch = (PreviewSyncSuppressDepth > 0);
+	if (bHadOuterBatch == false)
+	{
+		BeginPreviewSyncBatch(/*bDoResetUserModeOverride*/ false);
+	}
+
 	if (Context.IsValid())
 	{
 		if (bHasUserPreviewOverride)
@@ -1030,11 +1091,11 @@ void SFancyDetailsWindow::HandleLayoutChanged()
 			bPreviewExpanded = Context->GetLayoutModel().bShowPreviewPanel;
 		}
 	}
-	RebuildToolbar();
 	RebuildValidationBanner();
 	RebuildWorkspace();
-	RebuildPreviewModeSwitcher();
-	SyncPreviewPanelVisibility();
+	RebuildToolbar();
+	bLastHasPreviewItems = HasAnyPreviewItems();
+	EndPreviewSyncBatch();
 }
 
 void SFancyDetailsWindow::HandleValidationUpdated(const FFancyValidationSummary& Summary)
@@ -1055,20 +1116,12 @@ void SFancyDetailsWindow::HandleDataEdited()
 
 void SFancyDetailsWindow::HandlePreviewItemsUpdated()
 {
-	if (bIsSwitchingTarget)
+	if (PreviewSyncSuppressDepth > 0)
 	{
 		return;
 	}
 
-	RebuildPreviewModeSwitcher();
-	SyncPreviewPanelVisibility();
-
-	const bool bHasItems = HasAnyPreviewItems();
-	if (bHasItems != bLastHasPreviewItems)
-	{
-		bLastHasPreviewItems = bHasItems;
-		RebuildToolbar();
-	}
+	FinalizePreviewSyncAndToolbar();
 }
 
 void SFancyDetailsWindow::HandleStyleFilesChanged(const FFancyStyleFileChangeBatch& ChangeBatch)

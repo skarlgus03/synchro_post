@@ -76,6 +76,9 @@ private:
 	void RebuildPreviewModeSwitcher();
 	void CancelValidationDebounce();
 	void SyncPreviewPanelVisibility();
+	void BeginPreviewSyncBatch(bool bDoResetUserModeOverride);
+	void EndPreviewSyncBatch();
+	void FinalizePreviewSyncAndToolbar();
 
 	void HandleToggleBrowser();
 	void HandleTogglePreview();
@@ -94,6 +97,8 @@ private:
 
 	void HandleTargetChanging();
 	void HandleTargetChanged(UObject* NewTarget);
+	void HandleSelectionChanging();
+	void HandleSelectionChangedCompleted();
 	void HandleLayoutChanged();
 	void HandleValidationUpdated(const FFancyValidationSummary& Summary);
 	void HandleThemeChanged(const FFancyThemeData& NewTheme);
@@ -127,17 +132,19 @@ private:
 
 	int32 ActiveTabIndex = 0;
 	int32 ActivePreviewModeIndex = 0;
+	int32 PreviewSyncSuppressDepth = 0;
 	bool bBrowserExpanded = false;
 	bool bPreviewExpanded = true;
 	bool bHasUserPreviewOverride = false;
 	bool bUserPreviewExpanded = true;
 	bool bHasUserPreviewModeOverride = false;
-	bool bIsSwitchingTarget = false;
 	bool bLastHasPreviewItems = false;
 
 	FTSTicker::FDelegateHandle ValidationTickerHandle;
 	FDelegateHandle TargetChangingHandle;
 	FDelegateHandle TargetChangedHandle;
+	FDelegateHandle SelectionChangingHandle;
+	FDelegateHandle SelectionChangedCompletedHandle;
 	FDelegateHandle LayoutChangedHandle;
 	FDelegateHandle ValidationUpdatedHandle;
 	FDelegateHandle ThemeChangedHandle;

@@ -382,3 +382,32 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Visual")
 	TSoftObjectPtr<UStaticMesh> SoftModel;
 };
+
+USTRUCT()
+struct FFancyTestMixed2DSoft3DEntry
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Entry")
+	FString DisplayName = TEXT("MixedEntry");
+
+	UPROPERTY(EditAnywhere, Category = "Entry")
+	TObjectPtr<UTexture2D> EntryIcon = nullptr;
+
+	UPROPERTY(EditAnywhere, Category = "Entry")
+	TSoftObjectPtr<UStaticMesh> EntrySoftMesh;
+};
+
+/**
+ * 루트 프리뷰 0개 + 배열 항목에 2D + Soft 3D(FancyPreview 없음)가 공존할 때
+ * 초기 열기 및 Master-Detail 항목 선택 전환에서 비활성 3D Soft 미로드 회귀 검증용 DA.
+ */
+UCLASS(Transient, HideDropdown)
+class UFancyTestContainerMixed2DSoft3DAsset : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, Category = "Entries", meta = (FancyMasterTitle = "DisplayName"))
+	TArray<FFancyTestMixed2DSoft3DEntry> Entries;
+};

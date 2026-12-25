@@ -50,6 +50,7 @@ public:
 	void RegisterPanelFactory(FName PanelType, FOnCreateFancyPanel Factory);
 	void UnregisterPanelFactory(FName PanelType);
 	bool HasPanelFactory(FName PanelType) const;
+	const FOnCreateFancyPanel* FindPanelFactory(FName PanelType) const;
 
 	TSharedPtr<SWidget> CreatePanel(const FFancyPanelBuildArgs& Args) const;
 

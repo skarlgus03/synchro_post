@@ -15,6 +15,7 @@
 #include "GameFramework/Actor.h"
 #include "Slate/SceneViewport.h"
 #include "UObject/Package.h"
+#include "UObject/UObjectIterator.h"
 #include "UObject/UnrealType.h"
 
 namespace SFancyPreview3DViewportPrivate
@@ -164,6 +165,37 @@ namespace SFancyPreview3DViewportPrivate
 			Child->DestroyComponent();
 		}
 	}
+
+	/**
+	 * 메시에 붙지 않고 프리뷰 월드에 직접 스폰된 노티파이 FX(SpawnSystemAtLocation)나
+	 * 메시 등록 해제 도중 NotifyEnd가 새로 만든 FX 컴포넌트까지 모두 정식 파기한다.
+	 */
+	void CleanupStrayWorldFXComponents(UWorld* PreviewWorld)
+	{
+		if (IsValid(PreviewWorld) == false)
+		{
+			return;
+		}
+
+		TArray<UFXSystemComponent*> StrayFXComps;
+		for (TObjectIterator<UFXSystemComponent> It; It; ++It)
+		{
+			UFXSystemComponent* FXComp = *It;
+			if (IsValid(FXComp) && FXComp->GetWorld() == PreviewWorld)
+			{
+				StrayFXComps.Add(FXComp);
+			}
+		}
+
+		for (UFXSystemComponent* FXComp : StrayFXComps)
+		{
+			if (IsValid(FXComp))
+			{
+				FXComp->DeactivateImmediate();
+				FXComp->DestroyComponent();
+			}
+		}
+	}
 }
 
 FFancyPreview3DViewportClient::FFancyPreview3DViewportClient(
@@ -283,12 +315,14 @@ void SFancyPreview3DViewport::ClearPreviewContent()
 
 	if (IsValid(PreviewSkeletalMeshComp))
 	{
+		// 메시를 먼저 정지·등록 해제해야 등록 해제 도중 NotifyEnd(AnimInstance.cpp:538-566)가
+		// 새로 붙이거나 월드에 스폰한 FX 컴포넌트까지 뒤이어 누락 없이 정리할 수 있다.
 		PreviewSkeletalMeshComp->Stop();
-		SFancyPreview3DViewportPrivate::DestroyAttachedChildComponents(PreviewSkeletalMeshComp);
 		if (PreviewScene.IsValid())
 		{
 			PreviewScene->RemoveComponent(PreviewSkeletalMeshComp);
 		}
+		SFancyPreview3DViewportPrivate::DestroyAttachedChildComponents(PreviewSkeletalMeshComp);
 		PreviewSkeletalMeshComp->DestroyComponent();
 	}
 	PreviewSkeletalMeshComp = nullptr;
@@ -316,6 +350,12 @@ void SFancyPreview3DViewport::ClearPreviewContent()
 		}
 	}
 	PreviewActor = nullptr;
+
+	// 메시에 붙지 않고 월드에 직접 스폰된 노티파이 FX(SpawnSystemAtLocation 등)까지 전부 정리한다.
+	if (PreviewScene.IsValid())
+	{
+		SFancyPreview3DViewportPrivate::CleanupStrayWorldFXComponents(PreviewScene->GetWorld());
+	}
 
 	StatusMessage.Reset();
 	UpdateRealtimeTickState();
@@ -366,6 +406,7 @@ bool SFancyPreview3DViewport::ShowSkeletalMesh(USkeletalMesh* Mesh, UAnimationAs
 	{
 		ActiveAnimationAsset = OptionalAnim;
 		bPlaybackPlaying = true;
+		bPlaybackCompleted = false;
 
 		// SetAnimationMode를 먼저 호출한 뒤 OverrideAnimationData를 부르면 bNeedChange==false로 InitAnim이 스킵된다
 		// (SkeletalMeshComponent.cpp:4258-4268). OverrideAnimationData 단독 호출 + SingleNode 직접 설정으로 확정한다.
@@ -550,14 +591,28 @@ void SFancyPreview3DViewport::SetPlaybackPlaying(bool bDoPlay)
 	{
 		if (UAnimSingleNodeInstance* SingleNode = PreviewSkeletalMeshComp->GetSingleNodeInstance())
 		{
-			// 비-루프 AnimSequence가 끝에 도달한 상태에서 다시 Play를 누르면 0초로 되감고 재생한다(AnimSingleNodeInstance.cpp:285-302).
-			if (bPlaybackPlaying && bAnimationLooping == false && Cast<UAnimMontage>(ActiveAnimationAsset) == nullptr)
+			if (bPlaybackPlaying && bAnimationLooping == false)
 			{
-				const float Length = SingleNode->GetLength();
-				if (Length > KINDA_SMALL_NUMBER && SingleNode->GetCurrentTime() >= Length - KINDA_SMALL_NUMBER)
+				if (UAnimMontage* Montage = Cast<UAnimMontage>(ActiveAnimationAsset))
 				{
-					SingleNode->SetPosition(0.0f, /*bFireNotifies*/ false);
+					// 비-루프 몽타주가 끝나서 정지한 상태(AutoBlendOut On/Off 모두)에서 Play를 누르면 0초부터 재시작한다.
+					if (bPlaybackCompleted || SingleNode->GetActiveMontageInstance() == nullptr)
+					{
+						SingleNode->RestartMontage(Montage);
+						SingleNode->SetMontageLoop(Montage, bAnimationLooping);
+						SingleNode->SetPosition(0.0f, /*bFireNotifies*/ false);
+					}
 				}
+				else
+				{
+					// 비-루프 AnimSequence가 끝에 도달한 상태에서 Play를 누르면 0초로 되감고 재생한다(AnimSingleNodeInstance.cpp:285-302).
+					const float Length = SingleNode->GetLength();
+					if (bPlaybackCompleted || (Length > KINDA_SMALL_NUMBER && SingleNode->GetCurrentTime() >= Length - KINDA_SMALL_NUMBER))
+					{
+						SingleNode->SetPosition(0.0f, /*bFireNotifies*/ false);
+					}
+				}
+				bPlaybackCompleted = false;
 			}
 			SingleNode->SetPlaying(bPlaybackPlaying);
 		}
@@ -585,9 +640,21 @@ void SFancyPreview3DViewport::SyncPlaybackCompletionState()
 	}
 
 	bool bReachedEnd = false;
-	if (Cast<UAnimMontage>(ActiveAnimationAsset) != nullptr)
+	if (const UAnimMontage* Montage = Cast<UAnimMontage>(ActiveAnimationAsset))
 	{
-		bReachedEnd = (SingleNode->GetActiveMontageInstance() == nullptr);
+		if (Montage->bEnableAutoBlendOut)
+		{
+			// 자동 블렌드아웃 몽타주는 블렌드아웃 시작 시점에 GetActiveMontageInstance()가 이미 nullptr이 된다
+			// (AnimMontage.h:533-536). 블렌드아웃 종료까지 기다리려면 IsAnyMontagePlaying()(MontageInstances.Num()>0,
+			// AnimInstance.cpp:3772-3775)을 기준으로 판정해야 마지막 구간이 잘리지 않는다.
+			bReachedEnd = (SingleNode->IsAnyMontagePlaying() == false);
+		}
+		else
+		{
+			// 자동 블렌드아웃이 꺼진 몽타주는 끝에 도달해도 인스턴스가 활성으로 남고 bPlaying만 false가 된다(AnimMontage.cpp:2741).
+			const FAnimMontageInstance* ActiveInst = SingleNode->GetActiveMontageInstance();
+			bReachedEnd = (ActiveInst == nullptr || ActiveInst->bPlaying == false);
+		}
 	}
 	else
 	{
@@ -598,6 +665,7 @@ void SFancyPreview3DViewport::SyncPlaybackCompletionState()
 	if (bReachedEnd)
 	{
 		bPlaybackPlaying = false;
+		bPlaybackCompleted = true;
 		SingleNode->SetPlaying(false);
 		UpdateRealtimeTickState();
 	}
@@ -629,6 +697,7 @@ void SFancyPreview3DViewport::SetAnimationTime(float NewTimeSeconds)
 
 	const float Length = GetAnimationLength();
 	const float ClampedTime = (Length > KINDA_SMALL_NUMBER) ? FMath::Clamp(NewTimeSeconds, 0.0f, Length) : 0.0f;
+	bPlaybackCompleted = false;
 
 	// 비-루프 몽타주가 끝난 뒤 스크럽할 때 활성 몽타주 인스턴스가 없으면 재시작해 포즈가 갱신되도록 보장한다.
 	if (UAnimSingleNodeInstance* SingleNode = PreviewSkeletalMeshComp->GetSingleNodeInstance())

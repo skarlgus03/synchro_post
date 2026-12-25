@@ -350,7 +350,9 @@ void FFancyDetailsContext::NotifyContainerSelection(FName ContainerPath, int32 E
 	}
 	SelectedContainerPath = ContainerPath;
 	SelectedElementIndex = ElementIndex;
+	OnSelectionChangingEvent.Broadcast();
 	OnSelectionChangedEvent.Broadcast(SelectedContainerPath, SelectedElementIndex);
+	OnSelectionChangedCompletedEvent.Broadcast();
 }
 
 const FFancyValidationSummary& FFancyDetailsContext::RunValidationNow()
@@ -440,6 +442,8 @@ void FFancyDetailsContext::HandleObjectsReplaced(const TMap<UObject*, UObject*>&
 	{
 		return;
 	}
+
+	TGuardValue<bool> ReplacingGuard(bIsReplacingTargetObject, true);
 
 	TargetObject = Replacement;
 	Replacement->SetFlags(RF_Transactional);

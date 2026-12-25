@@ -406,16 +406,80 @@ bool FFancyPreview3DSceneLifecycleStressTest::RunTest(const FString& Parameters)
 				AnimViewport->SetAnimationTime(TargetScrubTime);
 				TestTrue(TEXT("Montage 스크럽 시간 반영"), FMath::IsNearlyEqual(AnimViewport->GetAnimationTime(), TargetScrubTime, 0.02f));
 
-				// 노티파이가 부착한 자식 FX 컴포넌트가 ClearPreviewContent에서 정식 파기되는지 확인
+				// 노티파이가 부착한 자식 FX 컴포넌트와 월드에 직접 스폰된 독립 FX 컴포넌트가 모두 정식 파기되는지 확인
 				if (SkelComp != nullptr && SkelComp->GetWorld() != nullptr)
 				{
+					UWorld* PreviewWorld = SkelComp->GetWorld();
 					UStaticMeshComponent* AttachedNotifyDummy = NewObject<UStaticMeshComponent>(GetTransientPackage(), NAME_None, RF_Transient);
 					AttachedNotifyDummy->SetupAttachment(SkelComp);
-					AttachedNotifyDummy->RegisterComponentWithWorld(SkelComp->GetWorld());
+					AttachedNotifyDummy->RegisterComponentWithWorld(PreviewWorld);
 					TWeakObjectPtr<UStaticMeshComponent> WeakChild = AttachedNotifyDummy;
+
+					UFancyTestStrayFXComponent* StrayWorldFX = NewObject<UFancyTestStrayFXComponent>(GetTransientPackage(), NAME_None, RF_Transient);
+					StrayWorldFX->RegisterComponentWithWorld(PreviewWorld);
+					TWeakObjectPtr<UFXSystemComponent> WeakStrayFX = StrayWorldFX;
 
 					AnimViewport->ClearPreviewContent();
 					TestFalse(TEXT("ClearPreviewContent 후 메시에 부착된 자식 컴포넌트 정식 파기"), WeakChild.IsValid());
+					TestFalse(TEXT("ClearPreviewContent 후 월드에 직접 스폰된 잔류 FX 컴포넌트 정식 파기"), WeakStrayFX.IsValid());
+				}
+
+				// B 회귀 1: Loop Off + bEnableAutoBlendOut=true 몽타주가 블렌드아웃 시작에서 조기 정지하지 않고 끝까지 완료되는지 확인
+				UAnimMontage* AutoBlendOutMontage = DuplicateObject<UAnimMontage>(Montage, GetTransientPackage());
+				AutoBlendOutMontage->SetFlags(RF_Transient);
+				AutoBlendOutMontage->bEnableAutoBlendOut = true;
+				AutoBlendOutMontage->BlendOut.SetBlendTime(FMath::Min(0.25f, AutoBlendOutMontage->GetPlayLength() * 0.4f));
+				if (TestTrue(TEXT("AutoBlendOut=true 몽타주 표시"), AnimViewport->ShowAnimationAsset(AutoBlendOutMontage, ResolvedPreviewMesh)))
+				{
+					AnimViewport->SetAnimationLooping(false);
+					TSharedPtr<FEditorViewportClient> BaseClientForMontage = AnimViewport->GetViewportClient();
+					USkeletalMeshComponent* MontageComp = AnimViewport->GetActiveSkeletalMeshComponent();
+					UAnimSingleNodeInstance* MontageNode = (MontageComp != nullptr) ? MontageComp->GetSingleNodeInstance() : nullptr;
+
+					bool bObservedBlendOutStillPlaying = false;
+					const int32 MaxTicks = FMath::CeilToInt((AutoBlendOutMontage->GetPlayLength() + 1.0f) / 0.05f);
+					for (int32 TickIdx = 0; TickIdx < MaxTicks && AnimViewport->GetIsPlaybackPlaying(); ++TickIdx)
+					{
+						// USkeletalMeshComponent::ShouldTickPose는 같은 GFrameCounter에서 중복 틱을 스킵한다(SkeletalMeshComponent.cpp:1892).
+						++GFrameCounter;
+						if (BaseClientForMontage.IsValid())
+						{
+							BaseClientForMontage->Tick(0.05f);
+						}
+						if (MontageNode != nullptr
+							&& MontageNode->GetActiveMontageInstance() == nullptr
+							&& MontageNode->IsAnyMontagePlaying()
+							&& AnimViewport->GetIsPlaybackPlaying())
+						{
+							bObservedBlendOutStillPlaying = true;
+						}
+					}
+					TestTrue(TEXT("AutoBlendOut=true 몽타주 블렌드아웃 구간에서도 조기 정지하지 않음"), bObservedBlendOutStillPlaying || (AutoBlendOutMontage->BlendOut.GetBlendTime() <= KINDA_SMALL_NUMBER));
+					TestFalse(TEXT("AutoBlendOut=true 몽타주 완전 종료 후 재생 정지"), AnimViewport->GetIsPlaybackPlaying());
+				}
+
+				// B 회귀 2: Loop Off + bEnableAutoBlendOut=false 몽타주가 끝을 감지해 정지하고 Play 시 0초부터 재시작하는지 확인
+				UAnimMontage* HoldEndMontage = DuplicateObject<UAnimMontage>(Montage, GetTransientPackage());
+				HoldEndMontage->SetFlags(RF_Transient);
+				HoldEndMontage->bEnableAutoBlendOut = false;
+				if (TestTrue(TEXT("AutoBlendOut=false 몽타주 표시"), AnimViewport->ShowAnimationAsset(HoldEndMontage, ResolvedPreviewMesh)))
+				{
+					AnimViewport->SetAnimationLooping(false);
+					TSharedPtr<FEditorViewportClient> BaseClientForHold = AnimViewport->GetViewportClient();
+					const int32 MaxTicks = FMath::CeilToInt((HoldEndMontage->GetPlayLength() + 1.0f) / 0.05f);
+					for (int32 TickIdx = 0; TickIdx < MaxTicks && AnimViewport->GetIsPlaybackPlaying(); ++TickIdx)
+					{
+						++GFrameCounter;
+						if (BaseClientForHold.IsValid())
+						{
+							BaseClientForHold->Tick(0.05f);
+						}
+					}
+					TestFalse(TEXT("AutoBlendOut=false 몽타주 끝 도달 시 재생 정지 감지"), AnimViewport->GetIsPlaybackPlaying());
+
+					AnimViewport->SetPlaybackPlaying(true);
+					TestTrue(TEXT("AutoBlendOut=false 몽타주 Play 재시작 성공"), AnimViewport->GetIsPlaybackPlaying());
+					TestTrue(TEXT("AutoBlendOut=false 몽타주 재시작 후 위치 0초 근처로 복귀"), AnimViewport->GetAnimationTime() < HoldEndMontage->GetPlayLength() * 0.5f);
 				}
 			}
 			AnimViewport->SetViewportActive(false);
@@ -425,6 +489,55 @@ bool FFancyPreview3DSceneLifecycleStressTest::RunTest(const FString& Parameters)
 	if (bTestedRealMontage == false)
 	{
 		AddWarning(TEXT("PreviewMesh가 설정된 UAnimMontage 에셋을 찾지 못해 실제 몽타주 재생 회귀 검증을 건너뛰었습니다."));
+	}
+
+	// 4b) 7번 회귀: Loop Off인 UAnimSequence가 끝 도달 시 정지하고 Play 시 0초로 되감아 재시작하는지 확인
+	TArray<FAssetData> SeqAssets;
+	AssetRegistryModule.Get().GetAssetsByClass(UAnimSequence::StaticClass()->GetClassPathName(), SeqAssets, /*bSearchSubClasses*/ false);
+	bool bTestedRealSequence = false;
+	for (const FAssetData& SeqData : SeqAssets)
+	{
+		UAnimSequence* Seq = Cast<UAnimSequence>(SeqData.GetAsset());
+		USkeletalMesh* SeqMesh = nullptr;
+		if (Seq != nullptr)
+		{
+			SeqMesh = Seq->GetPreviewMesh(false);
+			if (SeqMesh == nullptr && Seq->GetSkeleton() != nullptr)
+			{
+				SeqMesh = Seq->GetSkeleton()->GetPreviewMesh(false);
+			}
+		}
+		if (Seq != nullptr && Seq->GetPlayLength() > 0.1f && SeqMesh != nullptr)
+		{
+			bTestedRealSequence = true;
+			TSharedRef<SFancyPreview3DViewport> SeqViewport = SNew(SFancyPreview3DViewport);
+			SeqViewport->SetViewportActive(true);
+			if (TestTrue(TEXT("AnimSequence 표시 성공"), SeqViewport->ShowAnimationAsset(Seq, SeqMesh)))
+			{
+				SeqViewport->SetAnimationLooping(false);
+				TSharedPtr<FEditorViewportClient> SeqClient = SeqViewport->GetViewportClient();
+				const int32 MaxTicks = FMath::CeilToInt((Seq->GetPlayLength() + 1.0f) / 0.05f);
+				for (int32 TickIdx = 0; TickIdx < MaxTicks && SeqViewport->GetIsPlaybackPlaying(); ++TickIdx)
+				{
+					++GFrameCounter;
+					if (SeqClient.IsValid())
+					{
+						SeqClient->Tick(0.05f);
+					}
+				}
+				TestFalse(TEXT("Loop Off AnimSequence 끝 도달 시 재생 정지"), SeqViewport->GetIsPlaybackPlaying());
+
+				SeqViewport->SetPlaybackPlaying(true);
+				TestTrue(TEXT("Loop Off AnimSequence 끝에서 Play 시 재시작"), SeqViewport->GetIsPlaybackPlaying());
+				TestTrue(TEXT("Loop Off AnimSequence 재시작 시 0초로 되감기"), SeqViewport->GetAnimationTime() < Seq->GetPlayLength() * 0.5f);
+			}
+			SeqViewport->SetViewportActive(false);
+			break;
+		}
+	}
+	if (bTestedRealSequence == false)
+	{
+		AddWarning(TEXT("PreviewMesh가 설정된 UAnimSequence 에셋을 찾지 못해 Loop Off 시퀀스 재시작 검증을 건너뛰었습니다."));
 	}
 
 	// 5) Niagara 리플렉션 계약(SetAsset/SetForceSolo/SetPaused/ResetSystem) 및 실제 NiagaraSystem 표시 경로 검증

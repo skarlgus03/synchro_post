@@ -132,6 +132,7 @@ private:
 
 	bool bViewportActive = false;
 	bool bPlaybackPlaying = true;
+	bool bPlaybackCompleted = false;
 	bool bAnimationLooping = true;
 	bool bFloorVisible = true;
 };

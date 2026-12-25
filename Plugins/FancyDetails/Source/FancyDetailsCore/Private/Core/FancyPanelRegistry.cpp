@@ -25,6 +25,11 @@ bool FFancyPanelRegistry::HasPanelFactory(FName PanelType) const
 	return FactoriesByType.Contains(PanelType);
 }
 
+const FOnCreateFancyPanel* FFancyPanelRegistry::FindPanelFactory(FName PanelType) const
+{
+	return FactoriesByType.Find(PanelType);
+}
+
 TSharedPtr<SWidget> FFancyPanelRegistry::CreatePanel(const FFancyPanelBuildArgs& Args) const
 {
 	if (const FOnCreateFancyPanel* Factory = FactoriesByType.Find(Args.PanelType))

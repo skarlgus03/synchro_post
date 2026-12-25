@@ -9,9 +9,16 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "FXSystemAsset.h"
+#include "FXSystemComponent.h"
 #include "GameFramework/Actor.h"
 
 #include "FancyDetailsPreview3DTestTypes.generated.h"
+
+UCLASS(Transient, HideDropdown)
+class UFancyTestStrayFXComponent : public UFXSystemComponent
+{
+	GENERATED_BODY()
+};
 
 UCLASS(Transient, HideDropdown)
 class AFancyTestPreviewActor : public AActor

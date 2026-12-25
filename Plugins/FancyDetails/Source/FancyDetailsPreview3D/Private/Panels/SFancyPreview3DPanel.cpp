@@ -800,16 +800,21 @@ USkeletalMesh* SFancyPreview3DPanel::FindCompanionSkeletalMesh(const FFancyResol
 
 void SFancyPreview3DPanel::HandleTargetChanged(UObject* NewTarget)
 {
-	// 숨김 중 대상이 바뀌어도 이전 대상의 3D 에셋·액터를 계속 붙잡지 않도록 즉시 비운다.
-	SelectedItemIndex = INDEX_NONE;
-	FailedSoftPaths.Reset();
-	bHasAppliedPreview = false;
-	AppliedPrimaryObject.Reset();
-	AppliedCompanionMesh.Reset();
-	if (ViewportWidget.IsValid())
+	// BP 리컴파일(CDO 교체)에서는 같은 3D 에셋을 보고 있었다면 카메라·재생 위치를 유지하고,
+	// 다른 에셋으로 대상을 바꿀 때만 숨김 중에도 이전 에셋·액터를 즉시 비운다.
+	const bool bIsReplacement = Context.IsValid() && Context->GetIsReplacingTargetObject();
+	if (bIsReplacement == false)
 	{
-		ViewportWidget->SetViewportActive(false);
-		ViewportWidget->ClearPreviewContent();
+		SelectedItemIndex = INDEX_NONE;
+		FailedSoftPaths.Reset();
+		bHasAppliedPreview = false;
+		AppliedPrimaryObject.Reset();
+		AppliedCompanionMesh.Reset();
+		if (ViewportWidget.IsValid())
+		{
+			ViewportWidget->SetViewportActive(false);
+			ViewportWidget->ClearPreviewContent();
+		}
 	}
 	RefreshItems();
 }
