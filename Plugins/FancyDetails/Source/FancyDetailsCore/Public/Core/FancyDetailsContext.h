@@ -35,8 +35,13 @@ class FANCYDETAILSCORE_API FFancyDetailsContext : public TSharedFromThis<FFancyD
 {
 	// ========================================== EVENTS ==========================================
 public:
+	/** SetTargetObject가 새 대상으로 전환하기 직전에 발행된다(활성 프리뷰 패널의 선행 Soft 로드 차단용). */
+	FSimpleMulticastDelegate OnTargetChangingEvent;
 	FOnFancyTargetChanged OnTargetChangedEvent;
+	/** Master-Detail 선택 전환 직전·직후 브래킷 이벤트(2D/3D 동시 갱신 뒤 모드 1회 결정용). */
+	FSimpleMulticastDelegate OnSelectionChangingEvent;
 	FOnFancySelectionChanged OnSelectionChangedEvent;
+	FSimpleMulticastDelegate OnSelectionChangedCompletedEvent;
 	FOnFancyThemeChanged OnThemeChangedEvent;
 	FOnFancyLayoutChanged OnLayoutChangedEvent;
 	FOnFancyValidationUpdated OnValidationUpdatedEvent;
@@ -62,6 +67,8 @@ public:
 
 	bool IsTargetAsset() const;
 	bool IsBlueprintCDOAdapterActive() const { return SourceBlueprint.IsValid(); }
+	/** BP 리컴파일 등으로 대상 객체가 동일 논리 대상으로 교체되는 중인지 여부. */
+	bool GetIsReplacingTargetObject() const { return bIsReplacingTargetObject; }
 
 	/** 편집 완료 시 호출한다. BP CDO 어댑터가 활성화돼 있으면 원본 UBlueprint를 Modified 처리하고 OnDataEditedEvent를 발행한다. */
 	void NotifyTargetEdited();
@@ -115,6 +122,7 @@ private:
 
 	FName SelectedContainerPath = NAME_None;
 	int32 SelectedElementIndex = INDEX_NONE;
+	bool bIsReplacingTargetObject = false;
 
 	FDelegateHandle ObjectsReplacedHandle;
 };

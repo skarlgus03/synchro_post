@@ -61,17 +61,40 @@ SFancyDetailsWindow::~SFancyDetailsWindow()
 		StyleFilesChangedHandle.Reset();
 	}
 
-	if (TSharedPtr<SFancyPreview2DPanel> PreviewPanel = GetPreview2DPanel())
+	if (Preview2DControl.IsValid() && Preview2DItemsUpdatedHandle.IsValid())
 	{
-		if (PreviewItemsUpdatedHandle.IsValid())
-		{
-			PreviewPanel->OnPreviewItemsUpdatedEvent.Remove(PreviewItemsUpdatedHandle);
-			PreviewItemsUpdatedHandle.Reset();
-		}
+		Preview2DControl->OnPreviewItemsUpdated().Remove(Preview2DItemsUpdatedHandle);
+		Preview2DItemsUpdatedHandle.Reset();
+	}
+
+	if (Preview3DControl.IsValid() && Preview3DItemsUpdatedHandle.IsValid())
+	{
+		Preview3DControl->OnPreviewItemsUpdated().Remove(Preview3DItemsUpdatedHandle);
+		Preview3DItemsUpdatedHandle.Reset();
 	}
 
 	if (Context.IsValid())
 	{
+		if (TargetChangingHandle.IsValid())
+		{
+			Context->OnTargetChangingEvent.Remove(TargetChangingHandle);
+			TargetChangingHandle.Reset();
+		}
+		if (TargetChangedHandle.IsValid())
+		{
+			Context->OnTargetChangedEvent.Remove(TargetChangedHandle);
+			TargetChangedHandle.Reset();
+		}
+		if (SelectionChangingHandle.IsValid())
+		{
+			Context->OnSelectionChangingEvent.Remove(SelectionChangingHandle);
+			SelectionChangingHandle.Reset();
+		}
+		if (SelectionChangedCompletedHandle.IsValid())
+		{
+			Context->OnSelectionChangedCompletedEvent.Remove(SelectionChangedCompletedHandle);
+			SelectionChangedCompletedHandle.Reset();
+		}
 		if (LayoutChangedHandle.IsValid())
 		{
 			Context->OnLayoutChangedEvent.Remove(LayoutChangedHandle);
@@ -103,6 +126,10 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 	bBrowserExpanded = Context->GetLayoutModel().bShowAssetBrowser && Context->IsTargetAsset();
 	bPreviewExpanded = Context->GetLayoutModel().bShowPreviewPanel;
 
+	TargetChangingHandle = Context->OnTargetChangingEvent.AddSP(this, &SFancyDetailsWindow::HandleTargetChanging);
+	TargetChangedHandle = Context->OnTargetChangedEvent.AddSP(this, &SFancyDetailsWindow::HandleTargetChanged);
+	SelectionChangingHandle = Context->OnSelectionChangingEvent.AddSP(this, &SFancyDetailsWindow::HandleSelectionChanging);
+	SelectionChangedCompletedHandle = Context->OnSelectionChangedCompletedEvent.AddSP(this, &SFancyDetailsWindow::HandleSelectionChangedCompleted);
 	LayoutChangedHandle = Context->OnLayoutChangedEvent.AddSP(this, &SFancyDetailsWindow::HandleLayoutChanged);
 	ValidationUpdatedHandle = Context->OnValidationUpdatedEvent.AddSP(this, &SFancyDetailsWindow::HandleValidationUpdated);
 	ThemeChangedHandle = Context->OnThemeChangedEvent.AddSP(this, &SFancyDetailsWindow::HandleThemeChanged);
@@ -128,18 +155,39 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 	SAssignNew(AssetBrowserPanel, SFancyAssetBrowserPanel)
 		.Context(Context);
 
-	FFancyPanelBuildArgs PreviewBuildArgs;
-	PreviewBuildArgs.Context = Context;
-	PreviewBuildArgs.PanelType = FName(TEXT("Preview2D"));
-	Preview2DWidget = FFancyPanelRegistry::Get().CreatePanel(PreviewBuildArgs);
+	FFancyPanelBuildArgs Preview2DBuildArgs;
+	Preview2DBuildArgs.Context = Context;
+	Preview2DBuildArgs.PanelType = FName(TEXT("Preview2D"));
+	Preview2DBuildArgs.OutPreviewControl = &Preview2DControl;
+	Preview2DWidget = FFancyPanelRegistry::Get().CreatePanel(Preview2DBuildArgs);
 	if (Preview2DWidget.IsValid() == false)
 	{
-		Preview2DWidget = SNew(SFancyPreview2DPanel)
+		TSharedRef<SFancyPreview2DPanel> Fallback2DPanel = SNew(SFancyPreview2DPanel)
 			.Context(Context);
+		Preview2DWidget = Fallback2DPanel;
+		Preview2DControl = Fallback2DPanel;
 	}
-	if (TSharedPtr<SFancyPreview2DPanel> PreviewPanel = GetPreview2DPanel())
+	if (Preview2DControl.IsValid() == false)
 	{
-		PreviewItemsUpdatedHandle = PreviewPanel->OnPreviewItemsUpdatedEvent.AddSP(this, &SFancyDetailsWindow::HandlePreviewItemsUpdated);
+		Preview2DControl = GetPreview2DPanel();
+	}
+	if (Preview2DControl.IsValid())
+	{
+		Preview2DItemsUpdatedHandle = Preview2DControl->OnPreviewItemsUpdated().AddSP(this, &SFancyDetailsWindow::HandlePreviewItemsUpdated);
+	}
+
+	// FancyDetailsPreview3D 모듈이 로드돼 등록된 경우에만 3D 프리뷰 패널을 생성한다(단방향 모듈 경계 유지).
+	if (FFancyPanelRegistry::Get().HasPanelFactory(FName(TEXT("Preview3D"))))
+	{
+		FFancyPanelBuildArgs Preview3DBuildArgs;
+		Preview3DBuildArgs.Context = Context;
+		Preview3DBuildArgs.PanelType = FName(TEXT("Preview3D"));
+		Preview3DBuildArgs.OutPreviewControl = &Preview3DControl;
+		Preview3DWidget = FFancyPanelRegistry::Get().CreatePanel(Preview3DBuildArgs);
+		if (Preview3DControl.IsValid())
+		{
+			Preview3DItemsUpdatedHandle = Preview3DControl->OnPreviewItemsUpdated().AddSP(this, &SFancyDetailsWindow::HandlePreviewItemsUpdated);
+		}
 	}
 
 	ChildSlot
@@ -205,37 +253,72 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 				.AutoWidth()
 				[
 					SNew(SBox)
-					.WidthOverride(320.0f)
+					.WidthOverride(340.0f)
 					.Visibility(this, &SFancyDetailsWindow::GetPreviewDrawerVisibility)
 					[
-						Preview2DWidget.IsValid() ? Preview2DWidget.ToSharedRef() : SNullWidget::NullWidget
+						SNew(SVerticalBox)
+
+						+ SVerticalBox::Slot()
+						.AutoHeight()
+						[
+							SAssignNew(PreviewModeSwitcherHost, SBox)
+							.Visibility(this, &SFancyDetailsWindow::GetPreviewModeSwitcherVisibility)
+						]
+
+						+ SVerticalBox::Slot()
+						.FillHeight(1.0f)
+						[
+							SAssignNew(PreviewContentSwitcher, SWidgetSwitcher)
+
+							+ SWidgetSwitcher::Slot()
+							[
+								Preview2DWidget.IsValid() ? Preview2DWidget.ToSharedRef() : SNullWidget::NullWidget
+							]
+
+							+ SWidgetSwitcher::Slot()
+							[
+								Preview3DWidget.IsValid() ? Preview3DWidget.ToSharedRef() : SNullWidget::NullWidget
+							]
+						]
 					]
 				]
 			]
 		]
 	];
 
-	RebuildToolbar();
+	// 초기 워크스페이스 구성 중 Master-Detail 0번 자동 선택이 2D/3D 목록을 반쪽 갱신한 채
+	// Soft 에셋을 선행 로드하지 않도록 배치 브래킷 안에서 구성한 뒤 최종 모드를 1회 확정한다.
+	BeginPreviewSyncBatch(/*bDoResetUserModeOverride*/ true);
 	RebuildValidationBanner();
 	RebuildWorkspace();
-	SyncPreviewPanelVisibility();
+	RebuildToolbar();
+	bLastHasPreviewItems = HasAnyPreviewItems();
+	EndPreviewSyncBatch();
 }
 
 void SFancyDetailsWindow::PostUndo(bool bSuccess)
 {
 	ScheduleDebouncedValidation();
-	if (TSharedPtr<SFancyPreview2DPanel> PreviewPanel = GetPreview2DPanel())
+	if (Preview2DControl.IsValid())
 	{
-		PreviewPanel->RefreshItems();
+		Preview2DControl->RefreshItems();
+	}
+	if (Preview3DControl.IsValid())
+	{
+		Preview3DControl->RefreshItems();
 	}
 }
 
 void SFancyDetailsWindow::PostRedo(bool bSuccess)
 {
 	ScheduleDebouncedValidation();
-	if (TSharedPtr<SFancyPreview2DPanel> PreviewPanel = GetPreview2DPanel())
+	if (Preview2DControl.IsValid())
 	{
-		PreviewPanel->RefreshItems();
+		Preview2DControl->RefreshItems();
+	}
+	if (Preview3DControl.IsValid())
+	{
+		Preview3DControl->RefreshItems();
 	}
 }
 
@@ -314,17 +397,28 @@ void SFancyDetailsWindow::SetBrowserExpanded(bool bDoExpand)
 	bBrowserExpanded = bDoExpand;
 }
 
+bool SFancyDetailsWindow::HasAnyPreviewItems() const
+{
+	const bool bHas2D = Preview2DControl.IsValid() && Preview2DControl->HasPreviewItems();
+	const bool bHas3D = Preview3DControl.IsValid() && Preview3DControl->HasPreviewItems();
+	if (bHas2D || bHas3D)
+	{
+		return true;
+	}
+	if (Preview2DControl.IsValid() == false && Preview3DControl.IsValid() == false && Context.IsValid())
+	{
+		return Context->GetLayoutModel().HasAnyPreviewFields();
+	}
+	return false;
+}
+
 bool SFancyDetailsWindow::IsPreviewPanelVisible() const
 {
 	if (bPreviewExpanded == false)
 	{
 		return false;
 	}
-	if (TSharedPtr<SFancyPreview2DPanel> PreviewPanel = GetPreview2DPanel())
-	{
-		return PreviewPanel->HasPreviewItems();
-	}
-	return Preview2DWidget.IsValid() && Context.IsValid() && Context->GetLayoutModel().HasPreview2DFields();
+	return HasAnyPreviewItems();
 }
 
 void SFancyDetailsWindow::SetPreviewExpanded(bool bDoExpand)
@@ -336,6 +430,13 @@ void SFancyDetailsWindow::SetPreviewExpanded(bool bDoExpand)
 	{
 		Context->SetShowPreviewPanel(bDoExpand);
 	}
+	SyncPreviewPanelVisibility();
+}
+
+void SFancyDetailsWindow::SetActivePreviewModeIndex(int32 NewModeIndex)
+{
+	ActivePreviewModeIndex = FMath::Clamp(NewModeIndex, 0, 1);
+	bHasUserPreviewModeOverride = true;
 	SyncPreviewPanelVisibility();
 }
 
@@ -531,6 +632,11 @@ void SFancyDetailsWindow::RebuildWorkspace()
 		}
 	}
 
+	if (bSameTarget == false)
+	{
+		bHasUserPreviewModeOverride = false;
+	}
+
 	LastBuiltTargetObject = Target;
 	SetActiveTabIndex(InitialTabIndex);
 
@@ -598,10 +704,7 @@ void SFancyDetailsWindow::RebuildToolbar()
 	{
 		if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
 		{
-			if (TSharedPtr<SFancyPreview2DPanel> PreviewPanel = Self->GetPreview2DPanel())
-			{
-				return PreviewPanel->HasPreviewItems();
-			}
+			return Self->HasAnyPreviewItems();
 		}
 		return false;
 	};
@@ -704,6 +807,55 @@ void SFancyDetailsWindow::RebuildValidationBanner()
 		]);
 }
 
+void SFancyDetailsWindow::RebuildPreviewModeSwitcher()
+{
+	if (PreviewModeSwitcherHost.IsValid() == false)
+	{
+		return;
+	}
+
+	const int32 Count2D = Preview2DControl.IsValid() ? Preview2DControl->GetPreviewItemCount() : 0;
+	const int32 Count3D = Preview3DControl.IsValid() ? Preview3DControl->GetPreviewItemCount() : 0;
+	const FFancyThemeData Theme = Context.IsValid() ? Context->GetTheme() : FFancyThemeData::MakeDefaultDark();
+
+	PreviewModeSwitcherHost->SetContent(
+		SNew(SBorder)
+		.BorderImage(FAppStyle::GetBrush(TEXT("WhiteBrush")))
+		.BorderBackgroundColor(Theme.PanelBackgroundColor)
+		.Padding(FMargin(6.0f, 4.0f, 6.0f, 2.0f))
+		[
+			SNew(SHorizontalBox)
+
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.0f)
+			.Padding(0.0f, 0.0f, 2.0f, 0.0f)
+			[
+				SNew(SButton)
+				.HAlign(HAlign_Center)
+				.ButtonColorAndOpacity(this, &SFancyDetailsWindow::GetPreviewModeButtonColor, 0)
+				.OnClicked(this, &SFancyDetailsWindow::HandlePreviewModeButtonClicked, 0)
+				[
+					SNew(STextBlock)
+					.Text(FText::Format(LOCTEXT("Preview2DModeFmt", "2D ({0})"), FText::AsNumber(Count2D)))
+				]
+			]
+
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.0f)
+			.Padding(2.0f, 0.0f, 0.0f, 0.0f)
+			[
+				SNew(SButton)
+				.HAlign(HAlign_Center)
+				.ButtonColorAndOpacity(this, &SFancyDetailsWindow::GetPreviewModeButtonColor, 1)
+				.OnClicked(this, &SFancyDetailsWindow::HandlePreviewModeButtonClicked, 1)
+				[
+					SNew(STextBlock)
+					.Text(FText::Format(LOCTEXT("Preview3DModeFmt", "3D ({0})"), FText::AsNumber(Count3D)))
+				]
+			]
+		]);
+}
+
 void SFancyDetailsWindow::CancelValidationDebounce()
 {
 	if (ValidationTickerHandle.IsValid())
@@ -715,9 +867,38 @@ void SFancyDetailsWindow::CancelValidationDebounce()
 
 void SFancyDetailsWindow::SyncPreviewPanelVisibility()
 {
-	if (TSharedPtr<SFancyPreview2DPanel> PreviewPanel = GetPreview2DPanel())
+	const bool bHas2D = Preview2DControl.IsValid() && Preview2DControl->HasPreviewItems();
+	const bool bHas3D = Preview3DControl.IsValid() && Preview3DControl->HasPreviewItems();
+
+	if (bHas2D && bHas3D == false)
 	{
-		PreviewPanel->SetPanelShown(IsPreviewPanelVisible());
+		ActivePreviewModeIndex = 0;
+	}
+	else if (bHas3D && bHas2D == false)
+	{
+		ActivePreviewModeIndex = 1;
+	}
+	else if (bHas2D && bHas3D && bHasUserPreviewModeOverride == false)
+	{
+		const bool b3DPrimary = Preview3DControl->HasPrimaryPreviewItem();
+		const bool b2DPrimary = Preview2DControl->HasPrimaryPreviewItem();
+		ActivePreviewModeIndex = (b3DPrimary && b2DPrimary == false) ? 1 : 0;
+	}
+
+	if (PreviewContentSwitcher.IsValid())
+	{
+		PreviewContentSwitcher->SetActiveWidgetIndex(ActivePreviewModeIndex);
+	}
+
+	// 비활성 모드 패널은 bIsPanelShown=false를 유지해 안 보고 있는 Soft 에셋 및 3D Scene이 불필요하게 로드·생성되지 않게 차단한다.
+	const bool bDrawerVisible = IsPreviewPanelVisible();
+	if (Preview2DControl.IsValid())
+	{
+		Preview2DControl->SetPanelShown(bDrawerVisible && ActivePreviewModeIndex == 0 && bHas2D);
+	}
+	if (Preview3DControl.IsValid())
+	{
+		Preview3DControl->SetPanelShown(bDrawerVisible && ActivePreviewModeIndex == 1 && bHas3D);
 	}
 }
 
@@ -758,6 +939,12 @@ FReply SFancyDetailsWindow::HandleTabButtonClicked(int32 TabIndex)
 	return FReply::Handled();
 }
 
+FReply SFancyDetailsWindow::HandlePreviewModeButtonClicked(int32 ModeIndex)
+{
+	SetActivePreviewModeIndex(ModeIndex);
+	return FReply::Handled();
+}
+
 FSlateColor SFancyDetailsWindow::GetShellBackgroundColor() const
 {
 	if (Context.IsValid())
@@ -776,6 +963,15 @@ FSlateColor SFancyDetailsWindow::GetTabButtonColor(int32 TabIndex) const
 	return FSlateColor::UseStyle();
 }
 
+FSlateColor SFancyDetailsWindow::GetPreviewModeButtonColor(int32 ModeIndex) const
+{
+	if (ActivePreviewModeIndex == ModeIndex && Context.IsValid())
+	{
+		return FSlateColor(Context->GetTheme().AccentColor);
+	}
+	return FSlateColor::UseStyle();
+}
+
 EVisibility SFancyDetailsWindow::GetBrowserDrawerVisibility() const
 {
 	return IsBrowserVisible() ? EVisibility::Visible : EVisibility::Collapsed;
@@ -784,6 +980,13 @@ EVisibility SFancyDetailsWindow::GetBrowserDrawerVisibility() const
 EVisibility SFancyDetailsWindow::GetPreviewDrawerVisibility() const
 {
 	return IsPreviewPanelVisible() ? EVisibility::Visible : EVisibility::Collapsed;
+}
+
+EVisibility SFancyDetailsWindow::GetPreviewModeSwitcherVisibility() const
+{
+	const bool bHas2D = Preview2DControl.IsValid() && Preview2DControl->HasPreviewItems();
+	const bool bHas3D = Preview3DControl.IsValid() && Preview3DControl->HasPreviewItems();
+	return (bHas2D && bHas3D) ? EVisibility::Visible : EVisibility::Collapsed;
 }
 
 EVisibility SFancyDetailsWindow::GetValidationBannerVisibility() const
@@ -798,8 +1001,83 @@ EVisibility SFancyDetailsWindow::GetValidationBannerVisibility() const
 		: EVisibility::Collapsed;
 }
 
+void SFancyDetailsWindow::BeginPreviewSyncBatch(bool bDoResetUserModeOverride)
+{
+	++PreviewSyncSuppressDepth;
+	if (bDoResetUserModeOverride)
+	{
+		bHasUserPreviewModeOverride = false;
+	}
+	if (Preview2DControl.IsValid())
+	{
+		Preview2DControl->SetPanelShown(false);
+	}
+	if (Preview3DControl.IsValid())
+	{
+		Preview3DControl->SetPanelShown(false);
+	}
+}
+
+void SFancyDetailsWindow::EndPreviewSyncBatch()
+{
+	if (PreviewSyncSuppressDepth > 0)
+	{
+		--PreviewSyncSuppressDepth;
+	}
+	if (PreviewSyncSuppressDepth == 0)
+	{
+		FinalizePreviewSyncAndToolbar();
+	}
+}
+
+void SFancyDetailsWindow::FinalizePreviewSyncAndToolbar()
+{
+	RebuildPreviewModeSwitcher();
+	SyncPreviewPanelVisibility();
+
+	const bool bHasItems = HasAnyPreviewItems();
+	if (bHasItems != bLastHasPreviewItems)
+	{
+		bLastHasPreviewItems = bHasItems;
+		RebuildToolbar();
+	}
+}
+
+void SFancyDetailsWindow::HandleTargetChanging()
+{
+	// 대상 전환 중(OnTargetChangedEvent → OnLayoutChangedEvent → RebuildWorkspace 끝)에는
+	// 두 프리뷰 패널을 숨김으로 유지해 비활성 모드의 선행 Soft 로드를 차단한다.
+	BeginPreviewSyncBatch(/*bDoResetUserModeOverride*/ true);
+}
+
+void SFancyDetailsWindow::HandleTargetChanged(UObject* NewTarget)
+{
+	// 대상이 nullptr로 비워질 때는 OnLayoutChangedEvent가 오지 않으므로 여기서 전환 배치를 종료한다.
+	if (NewTarget == nullptr)
+	{
+		EndPreviewSyncBatch();
+	}
+}
+
+void SFancyDetailsWindow::HandleSelectionChanging()
+{
+	// Master-Detail 항목 전환 시에도 2D·3D 두 패널 목록이 모두 갱신된 뒤 모드를 1회 확정한다.
+	BeginPreviewSyncBatch(/*bDoResetUserModeOverride*/ false);
+}
+
+void SFancyDetailsWindow::HandleSelectionChangedCompleted()
+{
+	EndPreviewSyncBatch();
+}
+
 void SFancyDetailsWindow::HandleLayoutChanged()
 {
+	const bool bHadOuterBatch = (PreviewSyncSuppressDepth > 0);
+	if (bHadOuterBatch == false)
+	{
+		BeginPreviewSyncBatch(/*bDoResetUserModeOverride*/ false);
+	}
+
 	if (Context.IsValid())
 	{
 		if (bHasUserPreviewOverride)
@@ -813,10 +1091,11 @@ void SFancyDetailsWindow::HandleLayoutChanged()
 			bPreviewExpanded = Context->GetLayoutModel().bShowPreviewPanel;
 		}
 	}
-	RebuildToolbar();
 	RebuildValidationBanner();
 	RebuildWorkspace();
-	SyncPreviewPanelVisibility();
+	RebuildToolbar();
+	bLastHasPreviewItems = HasAnyPreviewItems();
+	EndPreviewSyncBatch();
 }
 
 void SFancyDetailsWindow::HandleValidationUpdated(const FFancyValidationSummary& Summary)
@@ -827,6 +1106,7 @@ void SFancyDetailsWindow::HandleValidationUpdated(const FFancyValidationSummary&
 void SFancyDetailsWindow::HandleThemeChanged(const FFancyThemeData& NewTheme)
 {
 	RebuildValidationBanner();
+	RebuildPreviewModeSwitcher();
 }
 
 void SFancyDetailsWindow::HandleDataEdited()
@@ -836,14 +1116,12 @@ void SFancyDetailsWindow::HandleDataEdited()
 
 void SFancyDetailsWindow::HandlePreviewItemsUpdated()
 {
-	SyncPreviewPanelVisibility();
-
-	const bool bHasItems = GetPreview2DPanel().IsValid() && GetPreview2DPanel()->HasPreviewItems();
-	if (bHasItems != bLastHasPreviewItems)
+	if (PreviewSyncSuppressDepth > 0)
 	{
-		bLastHasPreviewItems = bHasItems;
-		RebuildToolbar();
+		return;
 	}
+
+	FinalizePreviewSyncAndToolbar();
 }
 
 void SFancyDetailsWindow::HandleStyleFilesChanged(const FFancyStyleFileChangeBatch& ChangeBatch)
@@ -899,9 +1177,13 @@ void SFancyDetailsWindow::HandleExternalObjectPropertyChanged(UObject* InObject,
 	if (InObject == Target || InObject->IsIn(Target))
 	{
 		ScheduleDebouncedValidation();
-		if (TSharedPtr<SFancyPreview2DPanel> PreviewPanel = GetPreview2DPanel())
+		if (Preview2DControl.IsValid())
 		{
-			PreviewPanel->RefreshItems();
+			Preview2DControl->RefreshItems();
+		}
+		if (Preview3DControl.IsValid())
+		{
+			Preview3DControl->RefreshItems();
 		}
 	}
 }

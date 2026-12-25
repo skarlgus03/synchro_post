@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Core/FancyLayoutModel.h"
+#include "Core/FancyPanelRegistry.h"
 #include "UObject/GCObject.h"
 #include "Widgets/DeclarativeSyntaxSupport.h"
 #include "Widgets/SCompoundWidget.h"
@@ -18,7 +19,7 @@ struct FFancyThemeData;
  * - TSoftObjectPtr 온디맨드 로드: bIsPanelShown == true이고 해당 항목이 선택(확대)됐을 때만 로드한다.
  * - FGCObject로 활성 FSlateBrush의 ResourceObject를 GC로부터 안전하게 보호한다.
  */
-class SFancyPreview2DPanel : public SCompoundWidget, public FGCObject
+class SFancyPreview2DPanel : public SCompoundWidget, public FGCObject, public IFancyPreviewPanelControl
 {
 	// ========================================== EVENTS ==========================================
 public:
@@ -41,14 +42,19 @@ public:
 	virtual FString GetReferencerName() const override { return TEXT("SFancyPreview2DPanel"); }
 	//~ End of FGCObject interface
 
-	void RefreshItems();
+	//~ IFancyPreviewPanelControl interface
+	virtual void RefreshItems() override;
 
 	/** 패널이 실제로 화면에 표시되고 있는지 설정한다. false면 TSoftObjectPtr를 절대 로드하지 않는다. */
-	void SetPanelShown(bool bDoShow);
-	bool IsPanelShown() const { return bIsPanelShown; }
+	virtual void SetPanelShown(bool bDoShow) override;
+	virtual bool IsPanelShown() const override { return bIsPanelShown; }
 
-	int32 GetPreviewItemCount() const { return PreviewItems.Num(); }
-	bool HasPreviewItems() const { return PreviewItems.Num() > 0; }
+	virtual int32 GetPreviewItemCount() const override { return PreviewItems.Num(); }
+	virtual bool HasPreviewItems() const override { return PreviewItems.Num() > 0; }
+	virtual bool HasPrimaryPreviewItem() const override;
+	virtual FSimpleMulticastDelegate& OnPreviewItemsUpdated() override { return OnPreviewItemsUpdatedEvent; }
+	//~ End of IFancyPreviewPanelControl interface
+
 	bool IsGalleryMode() const { return PreviewItems.Num() >= 2; }
 
 	int32 GetSelectedPreviewIndex() const { return SelectedItemIndex; }

@@ -9,6 +9,7 @@
 #include "FancyDetailsTestTypes.generated.h"
 
 class UMaterialInterface;
+class UStaticMesh;
 class UTexture2D;
 
 UENUM()
@@ -348,4 +349,65 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "SoftVisual")
 	TSoftObjectPtr<UTexture2D> SecondSoftTex;
+};
+
+/**
+ * 2D + 3D 프리뷰 공존 스위처 및 FancyPreview 우선 모드 선택 검증용 DA.
+ */
+UCLASS(Transient, HideDropdown)
+class UFancyTestMixed2D3DAsset : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	TObjectPtr<UTexture2D> IconTexture = nullptr;
+
+	UPROPERTY(EditAnywhere, Category = "Visual", meta = (FancyPreview))
+	TObjectPtr<UStaticMesh> PrimaryModel = nullptr;
+};
+
+/**
+ * 3D 표시 중 2D + Soft 3D(FancyPreview 없음) 에셋으로 전환 시 비활성 3D Soft 미로드 회귀 검증용 DA.
+ */
+UCLASS(Transient, HideDropdown)
+class UFancyTestMixed2DSoft3DAsset : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	TObjectPtr<UTexture2D> IconTexture = nullptr;
+
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	TSoftObjectPtr<UStaticMesh> SoftModel;
+};
+
+USTRUCT()
+struct FFancyTestMixed2DSoft3DEntry
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Entry")
+	FString DisplayName = TEXT("MixedEntry");
+
+	UPROPERTY(EditAnywhere, Category = "Entry")
+	TObjectPtr<UTexture2D> EntryIcon = nullptr;
+
+	UPROPERTY(EditAnywhere, Category = "Entry")
+	TSoftObjectPtr<UStaticMesh> EntrySoftMesh;
+};
+
+/**
+ * 루트 프리뷰 0개 + 배열 항목에 2D + Soft 3D(FancyPreview 없음)가 공존할 때
+ * 초기 열기 및 Master-Detail 항목 선택 전환에서 비활성 3D Soft 미로드 회귀 검증용 DA.
+ */
+UCLASS(Transient, HideDropdown)
+class UFancyTestContainerMixed2DSoft3DAsset : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, Category = "Entries", meta = (FancyMasterTitle = "DisplayName"))
+	TArray<FFancyTestMixed2DSoft3DEntry> Entries;
 };

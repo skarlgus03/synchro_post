@@ -225,6 +225,14 @@ void SFancyPreview2DPanel::SetPanelShown(bool bDoShow)
 	}
 }
 
+bool SFancyPreview2DPanel::HasPrimaryPreviewItem() const
+{
+	return PreviewItems.ContainsByPredicate([](const FFancyResolvedPreview2DItem& Item)
+	{
+		return Item.Spec.bIsPrimary;
+	});
+}
+
 const FFancyResolvedPreview2DItem* SFancyPreview2DPanel::GetPreviewItem(int32 Index) const
 {
 	if (PreviewItems.IsValidIndex(Index))

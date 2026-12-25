@@ -26,6 +26,7 @@ namespace FancyDetailsContextPrivate
 			|| A.Containers.Num() != B.Containers.Num()
 			|| A.CategoryTabs.Num() != B.CategoryTabs.Num()
 			|| A.Preview2DFields.Num() != B.Preview2DFields.Num()
+			|| A.Preview3DFields.Num() != B.Preview3DFields.Num()
 			|| A.ActionFunctions.Num() != B.ActionFunctions.Num())
 		{
 			return false;
@@ -62,6 +63,19 @@ namespace FancyDetailsContextPrivate
 		{
 			const FFancyPreviewFieldSpec& PA = A.Preview2DFields[Idx];
 			const FFancyPreviewFieldSpec& PB = B.Preview2DFields[Idx];
+			if (PA.PropertyChain.SegmentNames != PB.PropertyChain.SegmentNames
+				|| PA.ResourceKind != PB.ResourceKind
+				|| PA.bIsPrimary != PB.bIsPrimary
+				|| PA.bIsSoftReference != PB.bIsSoftReference)
+			{
+				return false;
+			}
+		}
+
+		for (int32 Idx = 0; Idx < A.Preview3DFields.Num(); ++Idx)
+		{
+			const FFancyPreviewFieldSpec& PA = A.Preview3DFields[Idx];
+			const FFancyPreviewFieldSpec& PB = B.Preview3DFields[Idx];
 			if (PA.PropertyChain.SegmentNames != PB.PropertyChain.SegmentNames
 				|| PA.ResourceKind != PB.ResourceKind
 				|| PA.bIsPrimary != PB.bIsPrimary
@@ -119,6 +133,10 @@ UObject* FFancyDetailsContext::ResolveEditableTarget(UObject* InObject, UBluepri
 
 void FFancyDetailsContext::SetTargetObject(UObject* NewTarget)
 {
+	// 대상 전환 시작 시점에 창이 활성 프리뷰 패널들을 먼저 숨김으로 전환하도록 알려,
+	// OnTargetChangedEvent 단계에서 곧 비활성이 될 패널이 Soft 에셋을 미리 로드하는 경로를 차단한다.
+	OnTargetChangingEvent.Broadcast();
+
 	UBlueprint* ResolvedBP = nullptr;
 	UObject* EditableTarget = ResolveEditableTarget(NewTarget, ResolvedBP);
 
@@ -332,7 +350,9 @@ void FFancyDetailsContext::NotifyContainerSelection(FName ContainerPath, int32 E
 	}
 	SelectedContainerPath = ContainerPath;
 	SelectedElementIndex = ElementIndex;
+	OnSelectionChangingEvent.Broadcast();
 	OnSelectionChangedEvent.Broadcast(SelectedContainerPath, SelectedElementIndex);
+	OnSelectionChangedCompletedEvent.Broadcast();
 }
 
 const FFancyValidationSummary& FFancyDetailsContext::RunValidationNow()
@@ -422,6 +442,8 @@ void FFancyDetailsContext::HandleObjectsReplaced(const TMap<UObject*, UObject*>&
 	{
 		return;
 	}
+
+	TGuardValue<bool> ReplacingGuard(bIsReplacingTargetObject, true);
 
 	TargetObject = Replacement;
 	Replacement->SetFlags(RF_Transactional);

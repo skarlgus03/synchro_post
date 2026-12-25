@@ -5,6 +5,7 @@
 #include "Core/FancyTheme.h"
 #include "Editor.h"
 #include "Engine/Blueprint.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "FancyDetailsEditorModule.h"
 #include "HAL/FileManager.h"
@@ -1433,6 +1434,158 @@ bool FFancyHotReloadStyleAndThemeTest::RunTest(const FString& Parameters)
 	const FFancyThemeData FallbackTheme = FFancyThemeData::LoadThemeOrBuiltin(TestThemeName, &BrokenThemeWarnings);
 	TestEqual(TEXT("깨진 테마 JSON 시 DefaultDark 폴백"), FallbackTheme.ThemeName, FName(TEXT("DefaultDark")));
 	TestTrue(TEXT("깨진 테마 JSON 시 경고 기록"), BrokenThemeWarnings.Num() > 0);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FFancyPreviewMixed2D3DCoexistenceTest,
+	"FancyDetails.Preview.Mixed2DAnd3DWindowCoexistence",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FFancyPreviewMixed2D3DCoexistenceTest::RunTest(const FString& Parameters)
+{
+	// 1) FancyDetailsPreview3D 모듈이 탈착된 상태에서도 3D 필드를 가진 에셋 창이 크래시 없이 열리는지 검증
+	const FName Preview3DTypeName(TEXT("Preview3D"));
+	const bool bHasPreview3DModule = (FModuleManager::Get().LoadModule(TEXT("FancyDetailsPreview3D")) != nullptr)
+		&& FFancyPanelRegistry::Get().HasPanelFactory(Preview3DTypeName);
+
+	UFancyTestMixed2D3DAsset* MixedAsset = NewObject<UFancyTestMixed2D3DAsset>(
+		GetTransientPackage(),
+		NAME_None,
+		RF_Transient | RF_Transactional);
+	MixedAsset->IconTexture = UTexture2D::CreateTransient(32, 32, PF_B8G8R8A8, FName(TEXT("T_MixedIcon")));
+	MixedAsset->PrimaryModel = NewObject<UStaticMesh>(GetTransientPackage(), NAME_None, RF_Transient);
+
+	if (bHasPreview3DModule == false)
+	{
+		// 3D 모듈이 없는 빌드에서는 2D 단독으로 안전하게 동작해야 한다.
+		TSharedRef<SFancyDetailsWindow> DetachedWindow = SNew(SFancyDetailsWindow)
+			.TargetObject(MixedAsset);
+		TestFalse(TEXT("3D 모듈 미탑재 시 Preview3DControl==nullptr"), DetachedWindow->GetPreview3DControl().IsValid());
+		TestTrue(TEXT("3D 모듈 미탑재 시 2D 프리뷰만 정상 표시"), DetachedWindow->IsPreviewPanelVisible());
+		AddWarning(TEXT("FancyDetailsPreview3D 모듈이 없어 2D/3D 공존 스위처 검증을 건너뛰고 탈착 안전성만 확인했습니다."));
+		return true;
+	}
+
+	TSharedRef<SFancyDetailsWindow> Window = SNew(SFancyDetailsWindow)
+		.TargetObject(MixedAsset);
+
+	TSharedPtr<SFancyPreview2DPanel> Preview2D = Window->GetPreview2DPanel();
+	TSharedPtr<IFancyPreviewPanelControl> Preview3D = Window->GetPreview3DControl();
+
+	if (TestTrue(TEXT("Preview2D 패널 유효"), Preview2D.IsValid()) == false
+		|| TestTrue(TEXT("Preview3D 제어 인터페이스 유효"), Preview3D.IsValid()) == false)
+	{
+		return false;
+	}
+
+	TestEqual(TEXT("2D 항목 1개"), Preview2D->GetPreviewItemCount(), 1);
+	TestEqual(TEXT("3D 항목 1개"), Preview3D->GetPreviewItemCount(), 1);
+	TestTrue(TEXT("공존 에셋 프리뷰 패널 표시"), Window->IsPreviewPanelVisible());
+
+	// PrimaryModel(3D)에 FancyPreview 메타가 붙었으므로 초기 활성 모드는 3D(1)여야 함
+	TestEqual(TEXT("FancyPreview가 3D일 때 초기 모드=3D(1)"), Window->GetActivePreviewModeIndex(), 1);
+	TestTrue(TEXT("3D 활성 시 Preview3D IsPanelShown==true"), Preview3D->IsPanelShown());
+	TestFalse(TEXT("3D 활성 시 비활성 Preview2D IsPanelShown==false"), Preview2D->IsPanelShown());
+
+	// 대상 전환 회귀(1번): 3D를 보고 있는 상태에서 [2D + 미로드 Soft 3D(FancyPreview 없음)] 에셋으로 전환 시
+	// 최종 활성 모드는 2D(0)가 되며, 비활성 3D 패널이 SoftModel을 선행 로드하지 않아야 함.
+	FAssetRegistryModule& AssetRegistryModule = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry"));
+	TArray<FAssetData> MeshAssets;
+	AssetRegistryModule.Get().GetAssetsByClass(UStaticMesh::StaticClass()->GetClassPathName(), MeshAssets, /*bSearchSubClasses*/ false);
+	FSoftObjectPath UnloadedMeshPath;
+	for (const FAssetData& MeshData : MeshAssets)
+	{
+		if (MeshData.FastGetAsset(false) == nullptr)
+		{
+			UnloadedMeshPath = MeshData.GetSoftObjectPath();
+			break;
+		}
+	}
+	if (UnloadedMeshPath.IsNull() == false)
+	{
+		UFancyTestMixed2DSoft3DAsset* SwitchTarget = NewObject<UFancyTestMixed2DSoft3DAsset>(
+			GetTransientPackage(),
+			NAME_None,
+			RF_Transient | RF_Transactional);
+		SwitchTarget->IconTexture = MixedAsset->IconTexture;
+		SwitchTarget->SoftModel = TSoftObjectPtr<UStaticMesh>(UnloadedMeshPath);
+
+		Window->GetContext()->SetTargetObject(SwitchTarget);
+		TestEqual(TEXT("전환 후 FancyPreview 없으므로 2D(0) 모드 선택"), Window->GetActivePreviewModeIndex(), 0);
+		TestTrue(TEXT("전환 후 Preview2D 활성"), Preview2D->IsPanelShown());
+		TestFalse(TEXT("전환 후 Preview3D 비활성"), Preview3D->IsPanelShown());
+		TestTrue(TEXT("3D→2D 대상 전환 시 비활성 3D SoftModel 미로드 유지"), SwitchTarget->SoftModel.Get() == nullptr);
+
+		// A 회귀: 루트 프리뷰 0개 + 배열 항목에 [2D + 미로드 Soft 3D(FancyPreview 없음)]이 있을 때
+		// 창 초기 열기와 빈 항목→해당 항목 Master-Detail 선택 전환 모두에서 비활성 3D Soft가 로드되지 않아야 함.
+		UFancyTestContainerMixed2DSoft3DAsset* ContainerSwitchAsset = NewObject<UFancyTestContainerMixed2DSoft3DAsset>(
+			GetTransientPackage(),
+			NAME_None,
+			RF_Transient | RF_Transactional);
+		FFancyTestMixed2DSoft3DEntry EmptyEntry;
+		EmptyEntry.DisplayName = TEXT("EmptyFirst");
+		FFancyTestMixed2DSoft3DEntry PopulatedEntry;
+		PopulatedEntry.DisplayName = TEXT("MixedSecond");
+		PopulatedEntry.EntryIcon = MixedAsset->IconTexture;
+		PopulatedEntry.EntrySoftMesh = TSoftObjectPtr<UStaticMesh>(UnloadedMeshPath);
+		ContainerSwitchAsset->Entries.Add(EmptyEntry);
+		ContainerSwitchAsset->Entries.Add(PopulatedEntry);
+
+		TSharedRef<SFancyDetailsWindow> ContainerWindow = SNew(SFancyDetailsWindow)
+			.TargetObject(ContainerSwitchAsset);
+		if (TSharedPtr<SFancyMasterDetailPanel> MasterPanel = ContainerWindow->GetMasterDetailPanel(0))
+		{
+			MasterPanel->SelectIndex(1);
+			TestEqual(TEXT("Master-Detail 선택 전환 후 2D(0) 모드 확정"), ContainerWindow->GetActivePreviewModeIndex(), 0);
+			TestTrue(TEXT("Master-Detail 선택 전환 시 비활성 3D EntrySoftMesh 미로드 유지"), ContainerSwitchAsset->Entries[1].EntrySoftMesh.Get() == nullptr);
+		}
+
+		// 초기 0번 항목부터 [2D + Soft 3D]가 들어 있는 새 창 오픈에서도 3D Soft 미로드 유지
+		ContainerSwitchAsset->Entries[0] = PopulatedEntry;
+		TSharedRef<SFancyDetailsWindow> InitialContainerWindow = SNew(SFancyDetailsWindow)
+			.TargetObject(ContainerSwitchAsset);
+		TestEqual(TEXT("초기 0번 항목 2D+Soft3D 창 열기 시 2D(0) 모드"), InitialContainerWindow->GetActivePreviewModeIndex(), 0);
+		TestTrue(TEXT("초기 0번 항목 창 열기 시 비활성 3D EntrySoftMesh 미로드 유지"), ContainerSwitchAsset->Entries[0].EntrySoftMesh.Get() == nullptr);
+
+		// 다시 MixedAsset으로 복구
+		Window->GetContext()->SetTargetObject(MixedAsset);
+	}
+	else
+	{
+		AddWarning(TEXT("미로드 UStaticMesh를 찾지 못해 3D→2D 대상·선택 전환 시 Soft 미로드 회귀 검증을 건너뛰었습니다."));
+	}
+
+	// F 탈착 계약 테스트: 3D 모듈이 활성화된 현재 구성에서도 Preview3D 팩토리를 일시 해제해 탈착 안전성을 항상 검증한다.
+	{
+		FFancyPanelRegistry& Registry = FFancyPanelRegistry::Get();
+		const FOnCreateFancyPanel* ExistingFactoryPtr = Registry.FindPanelFactory(Preview3DTypeName);
+		if (TestTrue(TEXT("Preview3D 팩토리 백업 조회 성공"), ExistingFactoryPtr != nullptr))
+		{
+			const FOnCreateFancyPanel SavedFactory = *ExistingFactoryPtr;
+			Registry.UnregisterPanelFactory(Preview3DTypeName);
+
+			TSharedRef<SFancyDetailsWindow> DetachedWindow = SNew(SFancyDetailsWindow)
+				.TargetObject(MixedAsset);
+			TestFalse(TEXT("3D 팩토리 해제 상태에서 Preview3DControl==nullptr"), DetachedWindow->GetPreview3DControl().IsValid());
+			TestTrue(TEXT("3D 팩토리 해제 상태에서도 2D 프리뷰 정상 표시"), DetachedWindow->IsPreviewPanelVisible());
+
+			Registry.RegisterPanelFactory(Preview3DTypeName, SavedFactory);
+			TestTrue(TEXT("Preview3D 팩토리 복원 완료"), Registry.HasPanelFactory(Preview3DTypeName));
+		}
+	}
+
+	// 2D(0) 모드로 전환 시 활성·비활성 상태가 정확히 뒤바뀌어야 함
+	Window->SetActivePreviewModeIndex(0);
+	TestEqual(TEXT("2D 모드 전환 완료"), Window->GetActivePreviewModeIndex(), 0);
+	TestTrue(TEXT("2D 활성 시 Preview2D IsPanelShown==true"), Preview2D->IsPanelShown());
+	TestFalse(TEXT("2D 활성 시 비활성 Preview3D IsPanelShown==false"), Preview3D->IsPanelShown());
+
+	// 프리뷰 토글 오프 시 2D·3D 모두 숨김 상태여야 함
+	Window->SetPreviewExpanded(false);
+	TestFalse(TEXT("토글 오프 시 Preview2D IsPanelShown==false"), Preview2D->IsPanelShown());
+	TestFalse(TEXT("토글 오프 시 Preview3D IsPanelShown==false"), Preview3D->IsPanelShown());
 
 	return true;
 }

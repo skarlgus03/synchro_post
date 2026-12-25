@@ -31,6 +31,17 @@ public:
 		int32 SelectedElementIndex,
 		TArray<FFancyResolvedPreview2DItem>& OutItems);
 
+	/**
+	 * 대상 객체와 현재 선택된 Master-Detail 항목(있는 경우)에서 3D/Anim/VFX 프리뷰 리소스 값들을 추출한다.
+	 * TSoftObjectPtr / TSoftClassPtr는 강제 로드하지 않고 이미 로드된 포인터와 SoftObjectPath만 기록한다.
+	 */
+	static void ResolvePreview3DItems(
+		const UObject* TargetObject,
+		const FFancyLayoutModel& LayoutModel,
+		FName SelectedContainerPath,
+		int32 SelectedElementIndex,
+		TArray<FFancyResolvedPreview3DItem>& OutItems);
+
 private:
 	static void AnalyzeStructRecursive(
 		const UStruct* CurrentStruct,
@@ -49,7 +60,19 @@ private:
 		bool bFromSelectedItem,
 		TArray<FFancyPreviewFieldSpec>& OutSpecs);
 
+	static void CollectNestedPreview3DFields(
+		const UStruct* CurrentStruct,
+		TArray<FName>& InOutChain,
+		TSet<const UStruct*>& InOutVisitedStructs,
+		bool bFromSelectedItem,
+		TArray<FFancyPreviewFieldSpec>& OutSpecs);
+
 	static bool TryClassifyPreview2DProperty(
+		const FProperty* Property,
+		EFancyPreviewResourceKind& OutKind,
+		bool& bOutIsSoftReference);
+
+	static bool TryClassifyPreview3DProperty(
 		const FProperty* Property,
 		EFancyPreviewResourceKind& OutKind,
 		bool& bOutIsSoftReference);
@@ -73,6 +96,12 @@ private:
 		const void* RootPtr,
 		const FFancyPreviewFieldSpec& Spec,
 		FFancyResolvedPreview2DItem& OutItem);
+
+	static bool BuildResolvedPreview3DItem(
+		const UStruct* RootStruct,
+		const void* RootPtr,
+		const FFancyPreviewFieldSpec& Spec,
+		FFancyResolvedPreview3DItem& OutItem);
 
 	static void CollectCallInEditorFunctions(const UClass* TargetClass, FFancyLayoutModel& OutModel);
 	static void BuildCategoryTabs(
