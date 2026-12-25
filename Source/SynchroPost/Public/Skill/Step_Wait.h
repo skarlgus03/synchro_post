@@ -13,6 +13,7 @@ class SYNCHROPOST_API UStep_Wait : public UPresentationStep
 	// ========================================= FUNCTIONS ========================================
 public:
 	virtual void Abort() override;
+	virtual float GetExpectedSeconds() const override { return Seconds; }
 
 protected:
 	virtual void Start() override;

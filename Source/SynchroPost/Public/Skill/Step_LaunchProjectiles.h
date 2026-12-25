@@ -15,6 +15,7 @@ class SYNCHROPOST_API UStep_LaunchProjectiles : public UPresentationStep
 	// ========================================= FUNCTIONS ========================================
 public:
 	virtual void Abort() override;
+	virtual float GetExpectedSeconds() const override { return ExpectedSeconds; }
 	virtual const TArray<FName>* GetResultNames() const override { return &EffectNames; }
 	virtual bool HasBackgroundWork() const override { return PendingArrivals > 0; }
 
@@ -58,4 +59,5 @@ private:
 	TArray<TWeakObjectPtr<AProjectileActor>> FlyingProjectiles;
 	TArray<FTimerHandle> ShotTimers;
 	int32 PendingArrivals = 0;
+	float ExpectedSeconds = 0.f;
 };

@@ -572,6 +572,7 @@ void UCombatEventComponent::PresentEffect(const FCombatEvent& Event, const FEffe
 		? DuplicateObject<UCombatPresentation>(Template, this)
 		: NewObject<UCombatPresentation>(this);
 	ActivePresentation->OnFinishedEvent.BindUObject(this, &UCombatEventComponent::HandleEffectPresented, Event.Serial);
+	ActivePresentation->OnWaitStartedEvent.BindUObject(this, &UCombatEventComponent::HandlePresentationWaitStarted, Event.Serial);
 
 	// 바로 끝나면 이 안에서 다음 이벤트까지 시작된다. 뒤에 아무것도 하지 말 것
 	ActivePresentation->Play(Payload);
@@ -581,6 +582,11 @@ void UCombatEventComponent::HandleEffectPresented(int32 Serial)
 {
 	ActivePresentation = nullptr;
 	NotifyPresentationFinished(Serial);
+}
+
+void UCombatEventComponent::HandlePresentationWaitStarted(float ExpectedSeconds, int32 Serial)
+{
+	ExtendTimeout(Serial, ExpectedSeconds + StepTimeoutMarginSeconds);
 }
 
 void UCombatEventComponent::PresentDeaths(const FCombatEvent& Event, const FUnitsDiedPayload& Payload)

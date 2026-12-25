@@ -80,6 +80,9 @@ void UStep_LaunchProjectiles::LaunchOne(int32 Index)
 		return;
 	}
 
+	ExpectedSeconds = FMath::Max(ExpectedSeconds, IntervalBetweenShots * GetPayload().Targets.Num()
+		+ static_cast<float>(FVector::Dist(SpawnLocation, Destination)) / ProjectileSpeed);
+
 	// 구독을 먼저, Initialize(타이머 시작)를 나중에.
 	FlyingProjectiles.Add(Projectile);
 	Projectile->OnArrivedEvent.AddUObject(this, &UStep_LaunchProjectiles::HandleArrival, Index);

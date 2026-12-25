@@ -24,6 +24,10 @@ public:
 	DECLARE_DELEGATE(FOnPresentationFinished);
 	FOnPresentationFinished OnFinishedEvent;
 
+	// 바로 끝나지 않는 Step을 시작했거나 남은 투사체를 기다리기 시작했을 때. 시간 제한을 다시 센다
+	DECLARE_DELEGATE_OneParam(FOnWaitStarted, float /*ExpectedSeconds*/);
+	FOnWaitStarted OnWaitStartedEvent;
+
 	// ========================================= FUNCTIONS ========================================
 public:
 	void Play(const FEffectEventPayload& InPayload);
@@ -73,4 +77,5 @@ private:
 	bool bIsAdvancing = false;
 	bool bAdvanceRequested = false;
 	bool bFinished = false;
+	bool bWaitingForBackground = false;
 };

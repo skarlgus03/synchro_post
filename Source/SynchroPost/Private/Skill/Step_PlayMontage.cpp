@@ -28,6 +28,8 @@ void UStep_PlayMontage::Start()
 		return;
 	}
 
+	ExpectedSeconds = Duration;
+
 	if (StartSection.IsNone() == false)
 	{
 		AnimInst->Montage_JumpToSection(StartSection, Montage);

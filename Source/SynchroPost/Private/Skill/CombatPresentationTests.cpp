@@ -182,6 +182,8 @@ bool FPresentationAbortTest::RunTest(const FString& Parameters)
 	Launch->bWaitForAllArrivals = false;
 	Test.Presentation->Steps.Add(Launch);
 	Test.AddResultStep({}, CueA());
+	TArray<float> Waits;
+	Test.Presentation->OnWaitStartedEvent.BindLambda([&Waits](float ExpectedSeconds) { Waits.Add(ExpectedSeconds); });
 	Test.Play();
 
 	auto CountProjectiles = [&Test]()
@@ -199,6 +201,11 @@ bool FPresentationAbortTest::RunTest(const FString& Parameters)
 	Test.Cue(CueA());
 	TestEqual(TEXT("Second result only"), Test.Shown(Test.Enemy), 80);
 	TestFalse(TEXT("Script waits for the projectile"), Test.bFinished);
+	if (TestEqual(TEXT("Limit restarts for the step and for the projectile"), Waits.Num(), 2))
+	{
+		TestEqual(TEXT("Cue wait"), Waits[0], 5.f);
+		TestTrue(TEXT("Flight time"), Waits[1] > 0.4f && Waits[1] < 0.6f);
+	}
 
 	Test.Presentation->Abort();
 	TestEqual(TEXT("Projectile removed"), CountProjectiles(), 0);

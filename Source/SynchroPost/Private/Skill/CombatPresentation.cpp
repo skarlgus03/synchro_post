@@ -114,6 +114,7 @@ void UCombatPresentation::Advance()
 	} while (bAdvanceRequested);
 
 	bIsAdvancing = false;
+	OnWaitStartedEvent.ExecuteIfBound(PlayingSteps[CurrentIndex]->GetExpectedSeconds());
 }
 
 void UCombatPresentation::NotifyBackgroundWorkFinished()
@@ -126,12 +127,28 @@ void UCombatPresentation::NotifyBackgroundWorkFinished()
 
 void UCombatPresentation::TryFinish()
 {
-	const bool bStillPlaying = PlayingSteps.ContainsByPredicate([](const UPresentationStep* Step)
+	if (bFinished)
 	{
-		return Step->HasBackgroundWork();
-	});
-	if (bFinished || bStillPlaying)
+		return;
+	}
+
+	float ExpectedSeconds = 0.f;
+	bool bStillPlaying = false;
+	for (const UPresentationStep* Step : PlayingSteps)
 	{
+		if (Step->HasBackgroundWork())
+		{
+			bStillPlaying = true;
+			ExpectedSeconds = FMath::Max(ExpectedSeconds, Step->GetExpectedSeconds());
+		}
+	}
+	if (bStillPlaying)
+	{
+		if (bWaitingForBackground == false)
+		{
+			bWaitingForBackground = true;
+			OnWaitStartedEvent.ExecuteIfBound(ExpectedSeconds);
+		}
 		return;
 	}
 	bFinished = true;
@@ -151,6 +168,7 @@ void UCombatPresentation::Abort()
 	}
 	bFinished = true;
 	OnFinishedEvent.Unbind();
+	OnWaitStartedEvent.Unbind();
 
 	const int32 StartedCount = FMath::Min(CurrentIndex + 1, PlayingSteps.Num());
 	for (int32 StepIndex = 0; StepIndex < StartedCount; ++StepIndex)

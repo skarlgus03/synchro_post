@@ -17,6 +17,7 @@ class SYNCHROPOST_API UStep_SpawnEffect : public UPresentationStep
 	// ========================================= FUNCTIONS ========================================
 public:
 	virtual void Abort() override;
+	virtual float GetExpectedSeconds() const override { return WaitSeconds; }
 
 protected:
 	virtual void Start() override;

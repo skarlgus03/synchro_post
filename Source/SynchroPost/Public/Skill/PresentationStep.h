@@ -33,6 +33,9 @@ public:
 	/** 연출 중단(타임아웃) 시 정리. 이미 끝난 Step에도 불린다. 남은 결과는 대본이 보여준다 */
 	virtual void Abort() {}
 
+	// 시작한 뒤 끝날 때까지의 예상 시간(초). 시간 제한이 긴 몽타주나 투사체를 자르지 않게 한다. 모르면 0
+	virtual float GetExpectedSeconds() const { return 0.f; }
+
 	// 결과를 보여주는 Step이면 맡을 EffectName 목록. 빈 목록 = 다른 Step이 맡지 않은 나머지 전부. 결과와 무관한 Step은 nullptr
 	virtual const TArray<FName>* GetResultNames() const { return nullptr; }
 

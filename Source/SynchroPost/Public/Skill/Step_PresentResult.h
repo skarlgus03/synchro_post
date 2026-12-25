@@ -42,6 +42,7 @@ class SYNCHROPOST_API UStep_PresentResult : public UPresentationStep
 	// ========================================= FUNCTIONS ========================================
 public:
 	virtual void Abort() override { Unbind(); }
+	virtual float GetExpectedSeconds() const override { return MaxWaitSeconds; }
 	virtual const TArray<FName>* GetResultNames() const override { return &EffectNames; }
 
 protected:

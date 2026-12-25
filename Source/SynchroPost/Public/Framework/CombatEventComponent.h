@@ -130,6 +130,7 @@ protected:
 	//       시작할 수 없으면(대상 없음 등) 그 자리에서 바로 부른다. 안 그러면 큐가 타임아웃까지 멈춘다.
 	void PresentEffect(const FCombatEvent& Event, const FEffectEventPayload& Payload);
 	void HandleEffectPresented(int32 Serial);
+	void HandlePresentationWaitStarted(float ExpectedSeconds, int32 Serial);
 	void PresentDeaths(const FCombatEvent& Event, const FUnitsDiedPayload& Payload);
 	void PresentRevive(const FCombatEvent& Event);
 	void PresentMove(const FCombatEvent& Event, const FMoveEventPayload& Payload);
@@ -162,6 +163,9 @@ protected:
 
 	// 연출이 끝나지 않고 너무 오래 걸리면 강제로 끝내기 위한 타이머
 	static constexpr float PresentationTimeoutSeconds = 8.f;
+
+	// 대본의 시간 제한은 Step마다 다시 센다 = 예상 시간 + 이만큼 (기본보다 짧아지지 않는다)
+	static constexpr float StepTimeoutMarginSeconds = 2.f;
 
 	int32 ActionDepth = 0;
 

@@ -32,6 +32,7 @@ class SYNCHROPOST_API UStep_PlayMontage : public UPresentationStep
 	// ========================================= FUNCTIONS ========================================
 public:
 	virtual void Abort() override;
+	virtual float GetExpectedSeconds() const override { return ExpectedSeconds; }
 
 protected:
 	virtual void Start() override;
@@ -68,4 +69,5 @@ private:
 	TWeakObjectPtr<USkillComponent> BoundSkillComp;
 
 	TWeakObjectPtr<UAnimInstance> BoundAnimInstance;
+	float ExpectedSeconds = 0.f;
 };
