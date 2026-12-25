@@ -41,6 +41,8 @@ public:
 	void NotifyBackgroundWorkFinished();
 
 private:
+	// 분기를 고른 갈래로 바꿔 넣으며 실행할 Step을 모은다
+	void CollectPlayingSteps(const TArray<TObjectPtr<UPresentationStep>>& InSteps);
 	void ClaimResults();
 	void Advance();
 	void TryFinish();
@@ -55,7 +57,7 @@ private:
 	UPROPERTY(Transient)
 	FEffectEventPayload Payload;
 
-	// 이번에 실제로 실행할 Step
+	// 이번에 실제로 실행할 Step (분기는 고른 갈래로 펼친 뒤)
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UPresentationStep>> PlayingSteps;
 

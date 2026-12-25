@@ -2,7 +2,12 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Misc/DataValidation.h"
+#include "Skill/Effect_HealthChange.h"
+#include "Skill/PresentationCondition.h"
 #include "Skill/ProjectileActor.h"
+#include "Skill/SkillDataAsset.h"
+#include "Skill/Step_Branch.h"
 #include "Skill/Step_LaunchProjectiles.h"
 #include "Skill/Step_PresentResult.h"
 #include "Tests/AutomationCommon.h"
@@ -203,4 +208,101 @@ bool FPresentationAbortTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Late cue ignored"), Test.Shown(Test.Enemy), 50);
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPresentationBranchTest, "SynchroPost.CombatPresentation.Branch",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FPresentationBranchTest::RunTest(const FString& Parameters)
+{
+	using namespace CombatPresentationTests;
+
+	// 갈래: 처치하면 A 큐, 시전 표시가 없으면 B 큐, 그 외는 바로 표시
+	auto PlayBranch = [this](FFixture& Test, int32 HealthAfter, bool bMarked)
+	{
+		if (Test.Setup(*this) == false)
+		{
+			return false;
+		}
+		Test.AddHealth(Test.Enemy, TEXT("Slash"), 30, HealthAfter, 30);
+		if (bMarked)
+		{
+			Test.Payload.CastMarks.Add(TEXT("Empowered"));
+		}
+
+		UStep_Branch* Branch = NewObject<UStep_Branch>(Test.Presentation);
+		UPresentationCondition_ResultCount* Killed = NewObject<UPresentationCondition_ResultCount>(Branch);
+		Killed->EffectName = TEXT("Slash");
+		Killed->CountType = EEffectResultCount::Kill;
+		UPresentationCondition_CastMark* Marked = NewObject<UPresentationCondition_CastMark>(Branch);
+		Marked->Mark = TEXT("Empowered");
+		UPresentationCondition_Not* NotMarked = NewObject<UPresentationCondition_Not>(Branch);
+		NotMarked->Condition = Marked;
+
+		Branch->Cases.SetNum(2);
+		Branch->Cases[0].Condition = Killed;
+		Branch->Cases[0].Steps.Add(Test.AddResultStep({ TEXT("Slash") }, CueA()));
+		Branch->Cases[1].Condition = NotMarked;
+		Branch->Cases[1].Steps.Add(Test.AddResultStep({ TEXT("Slash") }, CueB()));
+		Branch->ElseSteps.Add(NewObject<UStep_PresentResult>(Branch));
+		Test.Presentation->Steps = { Branch };
+		Test.Play();
+		return true;
+	};
+
+	FFixture Killed;
+	if (PlayBranch(Killed, 0, false) == false)
+	{
+		return false;
+	}
+	Killed.Cue(CueB());
+	TestEqual(TEXT("Only the first matching case runs"), Killed.Shown(Killed.Enemy), 30);
+	Killed.Cue(CueA());
+	TestTrue(TEXT("Kill case"), Killed.bFinished && Killed.Shown(Killed.Enemy) == 0);
+
+	FFixture Unmarked;
+	if (PlayBranch(Unmarked, 10, false) == false)
+	{
+		return false;
+	}
+	TestFalse(TEXT("Waits for its own cue"), Unmarked.bFinished);
+	Unmarked.Cue(CueB());
+	TestTrue(TEXT("Not-marked case"), Unmarked.bFinished && Unmarked.Shown(Unmarked.Enemy) == 10);
+
+	FFixture Else;
+	if (PlayBranch(Else, 10, true) == false)
+	{
+		return false;
+	}
+	TestTrue(TEXT("Else shows at once"), Else.bFinished && Else.Shown(Else.Enemy) == 10);
+	return true;
+}
+
+#if WITH_EDITOR
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPresentationValidationTest, "SynchroPost.CombatPresentation.Validation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FPresentationValidationTest::RunTest(const FString& Parameters)
+{
+	USkillDataAsset* Skill = NewObject<USkillDataAsset>();
+	UEffect_Heal* Heal = NewObject<UEffect_Heal>(Skill);
+	Heal->EffectName = TEXT("Heal");
+	Skill->Effects.Add(Heal);
+	Skill->Presentation = NewObject<UCombatPresentation>(Skill);
+	UStep_Branch* Branch = NewObject<UStep_Branch>(Skill->Presentation);
+	UStep_PresentResult* Result = NewObject<UStep_PresentResult>(Branch);
+	Result->EffectNames.Add(TEXT("Heal"));
+	Branch->ElseSteps.Add(Result);
+	Skill->Presentation->Steps.Add(Branch);
+
+	FDataValidationContext Good;
+	TestTrue(TEXT("Known name"), Skill->IsDataValid(Good) != EDataValidationResult::Invalid);
+
+	Result->EffectNames.Add(TEXT("Heel"));
+	Branch->Cases.AddDefaulted();
+	FDataValidationContext Bad;
+	TestTrue(TEXT("Unknown name in a branch"), Skill->IsDataValid(Bad) == EDataValidationResult::Invalid);
+	TestEqual(TEXT("Unknown name and empty condition"), static_cast<int32>(Bad.GetNumErrors()), 2);
+	return true;
+}
+#endif
 #endif

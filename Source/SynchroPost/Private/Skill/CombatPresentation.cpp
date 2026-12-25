@@ -1,4 +1,5 @@
 ﻿#include "Skill/CombatPresentation.h"
+#include "Skill/Step_Branch.h"
 #include "SynchroPost.h"
 
 void UCombatPresentation::Play(const FEffectEventPayload& InPayload)
@@ -8,12 +9,25 @@ void UCombatPresentation::Play(const FEffectEventPayload& InPayload)
 	Payload = InPayload;
 	Results.Build(Payload.Records);
 
-	// 에디터에서 비워둔 슬롯은 건너뛴다
-	PlayingSteps = Steps;
-	PlayingSteps.Remove(nullptr);
+	CollectPlayingSteps(Steps);
 	ClaimResults();
 
 	Advance();
+}
+
+void UCombatPresentation::CollectPlayingSteps(const TArray<TObjectPtr<UPresentationStep>>& InSteps)
+{
+	for (UPresentationStep* Step : InSteps)
+	{
+		if (const UStep_Branch* Branch = Cast<UStep_Branch>(Step))
+		{
+			CollectPlayingSteps(Branch->ChooseSteps(Payload));
+		}
+		else if (Step != nullptr)   // 에디터에서 비워둔 슬롯은 건너뛴다
+		{
+			PlayingSteps.Add(Step);
+		}
+	}
 }
 
 void UCombatPresentation::ClaimResults()

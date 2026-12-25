@@ -36,6 +36,9 @@ public:
 	// 결과를 보여주는 Step이면 맡을 EffectName 목록. 빈 목록 = 다른 Step이 맡지 않은 나머지 전부. 결과와 무관한 Step은 nullptr
 	virtual const TArray<FName>* GetResultNames() const { return nullptr; }
 
+	// DA를 저장할 때의 검사. KnownEffectNames = 이 DA의 Effect 줄 이름
+	virtual void CollectErrors(const TSet<FName>& KnownEffectNames, TArray<FText>& OutErrors) const;
+
 	// Finish() 뒤에도 아직 보여줄 것이 남았나 (기다리지 않는 투사체). 대본은 이것까지 끝나야 끝난다
 	virtual bool HasBackgroundWork() const { return false; }
 

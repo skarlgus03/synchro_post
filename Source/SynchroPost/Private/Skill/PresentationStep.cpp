@@ -20,6 +20,23 @@ void UPresentationStep::Finish()
 	OnStepFinishedEvent.ExecuteIfBound();
 }
 
+void UPresentationStep::CollectErrors(const TSet<FName>& KnownEffectNames, TArray<FText>& OutErrors) const
+{
+	const TArray<FName>* Names = GetResultNames();
+	if (Names == nullptr)
+	{
+		return;
+	}
+	for (const FName& Name : *Names)
+	{
+		if (KnownEffectNames.Contains(Name) == false)
+		{
+			OutErrors.Add(FText::Format(NSLOCTEXT("PresentationStep", "UnknownEffectName", "연출 Step({0})이 없는 EffectName을 가리킨다: {1}"),
+				FText::FromString(GetClass()->GetName()), FText::FromName(Name)));
+		}
+	}
+}
+
 const FEffectEventPayload& UPresentationStep::GetPayload() const
 {
 	check(Presentation != nullptr);   // Begin 뒤에만 부른다
