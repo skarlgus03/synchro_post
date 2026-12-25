@@ -5,6 +5,7 @@
 #include "Core/FancyTheme.h"
 #include "Editor.h"
 #include "Engine/Blueprint.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "FancyDetailsEditorModule.h"
 #include "HAL/FileManager.h"
@@ -1433,6 +1434,62 @@ bool FFancyHotReloadStyleAndThemeTest::RunTest(const FString& Parameters)
 	const FFancyThemeData FallbackTheme = FFancyThemeData::LoadThemeOrBuiltin(TestThemeName, &BrokenThemeWarnings);
 	TestEqual(TEXT("깨진 테마 JSON 시 DefaultDark 폴백"), FallbackTheme.ThemeName, FName(TEXT("DefaultDark")));
 	TestTrue(TEXT("깨진 테마 JSON 시 경고 기록"), BrokenThemeWarnings.Num() > 0);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FFancyPreviewMixed2D3DCoexistenceTest,
+	"FancyDetails.Preview.Mixed2DAnd3DWindowCoexistence",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FFancyPreviewMixed2D3DCoexistenceTest::RunTest(const FString& Parameters)
+{
+	// FancyDetailsPreview3D 모듈이 로드되어 PanelRegistry에 "Preview3D"가 등록돼 있는지 확인
+	FModuleManager::Get().LoadModule(TEXT("FancyDetailsPreview3D"));
+	if (TestTrue(TEXT("Preview3D 팩토리 등록 확인"), FFancyPanelRegistry::Get().HasPanelFactory(FName(TEXT("Preview3D")))) == false)
+	{
+		return false;
+	}
+
+	UFancyTestMixed2D3DAsset* MixedAsset = NewObject<UFancyTestMixed2D3DAsset>(
+		GetTransientPackage(),
+		NAME_None,
+		RF_Transient | RF_Transactional);
+	MixedAsset->IconTexture = UTexture2D::CreateTransient(32, 32, PF_B8G8R8A8, FName(TEXT("T_MixedIcon")));
+	MixedAsset->PrimaryModel = NewObject<UStaticMesh>(GetTransientPackage(), NAME_None, RF_Transient);
+
+	TSharedRef<SFancyDetailsWindow> Window = SNew(SFancyDetailsWindow)
+		.TargetObject(MixedAsset);
+
+	TSharedPtr<SFancyPreview2DPanel> Preview2D = Window->GetPreview2DPanel();
+	TSharedPtr<IFancyPreviewPanelControl> Preview3D = Window->GetPreview3DControl();
+
+	if (TestTrue(TEXT("Preview2D 패널 유효"), Preview2D.IsValid()) == false
+		|| TestTrue(TEXT("Preview3D 제어 인터페이스 유효"), Preview3D.IsValid()) == false)
+	{
+		return false;
+	}
+
+	TestEqual(TEXT("2D 항목 1개"), Preview2D->GetPreviewItemCount(), 1);
+	TestEqual(TEXT("3D 항목 1개"), Preview3D->GetPreviewItemCount(), 1);
+	TestTrue(TEXT("공존 에셋 프리뷰 패널 표시"), Window->IsPreviewPanelVisible());
+
+	// PrimaryModel(3D)에 FancyPreview 메타가 붙었으므로 초기 활성 모드는 3D(1)여야 함
+	TestEqual(TEXT("FancyPreview가 3D일 때 초기 모드=3D(1)"), Window->GetActivePreviewModeIndex(), 1);
+	TestTrue(TEXT("3D 활성 시 Preview3D IsPanelShown==true"), Preview3D->IsPanelShown());
+	TestFalse(TEXT("3D 활성 시 비활성 Preview2D IsPanelShown==false"), Preview2D->IsPanelShown());
+
+	// 2D(0) 모드로 전환 시 활성·비활성 상태가 정확히 뒤바뀌어야 함
+	Window->SetActivePreviewModeIndex(0);
+	TestEqual(TEXT("2D 모드 전환 완료"), Window->GetActivePreviewModeIndex(), 0);
+	TestTrue(TEXT("2D 활성 시 Preview2D IsPanelShown==true"), Preview2D->IsPanelShown());
+	TestFalse(TEXT("2D 활성 시 비활성 Preview3D IsPanelShown==false"), Preview3D->IsPanelShown());
+
+	// 프리뷰 토글 오프 시 2D·3D 모두 숨김 상태여야 함
+	Window->SetPreviewExpanded(false);
+	TestFalse(TEXT("토글 오프 시 Preview2D IsPanelShown==false"), Preview2D->IsPanelShown());
+	TestFalse(TEXT("토글 오프 시 Preview3D IsPanelShown==false"), Preview3D->IsPanelShown());
 
 	return true;
 }

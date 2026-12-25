@@ -9,6 +9,7 @@
 #include "Widgets/SCompoundWidget.h"
 
 class IDetailsView;
+class IFancyPreviewPanelControl;
 class SBox;
 class SFancyAssetBrowserPanel;
 class SFancyMasterDetailPanel;
@@ -53,6 +54,7 @@ public:
 	TSharedPtr<SFancyMasterDetailPanel> GetMasterDetailPanel(int32 ContainerIndex) const;
 	TSharedPtr<SFancyAssetBrowserPanel> GetAssetBrowserPanel() const { return AssetBrowserPanel; }
 	TSharedPtr<SFancyPreview2DPanel> GetPreview2DPanel() const;
+	TSharedPtr<IFancyPreviewPanelControl> GetPreview3DControl() const { return Preview3DControl; }
 
 	bool IsBrowserVisible() const;
 	void SetBrowserExpanded(bool bDoExpand);
@@ -60,12 +62,18 @@ public:
 	bool IsPreviewPanelVisible() const;
 	void SetPreviewExpanded(bool bDoExpand);
 
+	/** 0 = 2D, 1 = 3D */
+	int32 GetActivePreviewModeIndex() const { return ActivePreviewModeIndex; }
+	void SetActivePreviewModeIndex(int32 NewModeIndex);
+	bool HasAnyPreviewItems() const;
+
 	void ScheduleDebouncedValidation();
 
 private:
 	void RebuildWorkspace();
 	void RebuildToolbar();
 	void RebuildValidationBanner();
+	void RebuildPreviewModeSwitcher();
 	void CancelValidationDebounce();
 	void SyncPreviewPanelVisibility();
 
@@ -74,11 +82,14 @@ private:
 	void HandleRevalidate();
 	void HandleSaveStyle();
 	FReply HandleTabButtonClicked(int32 TabIndex);
+	FReply HandlePreviewModeButtonClicked(int32 ModeIndex);
 
 	FSlateColor GetShellBackgroundColor() const;
 	FSlateColor GetTabButtonColor(int32 TabIndex) const;
+	FSlateColor GetPreviewModeButtonColor(int32 ModeIndex) const;
 	EVisibility GetBrowserDrawerVisibility() const;
 	EVisibility GetPreviewDrawerVisibility() const;
+	EVisibility GetPreviewModeSwitcherVisibility() const;
 	EVisibility GetValidationBannerVisibility() const;
 
 	void HandleLayoutChanged();
@@ -100,7 +111,12 @@ private:
 	TSharedPtr<SWidgetSwitcher> ContentSwitcher;
 
 	TSharedPtr<SFancyAssetBrowserPanel> AssetBrowserPanel;
+	TSharedPtr<SBox> PreviewModeSwitcherHost;
+	TSharedPtr<SWidgetSwitcher> PreviewContentSwitcher;
 	TSharedPtr<SWidget> Preview2DWidget;
+	TSharedPtr<IFancyPreviewPanelControl> Preview2DControl;
+	TSharedPtr<SWidget> Preview3DWidget;
+	TSharedPtr<IFancyPreviewPanelControl> Preview3DControl;
 	TSharedPtr<IDetailsView> AllDetailsView;
 	TArray<TSharedPtr<SWidget>> CategoryPanels;
 	TArray<TSharedPtr<SWidget>> MasterDetailPanels;
@@ -108,10 +124,12 @@ private:
 	TWeakObjectPtr<UObject> LastBuiltTargetObject;
 
 	int32 ActiveTabIndex = 0;
+	int32 ActivePreviewModeIndex = 0;
 	bool bBrowserExpanded = false;
 	bool bPreviewExpanded = true;
 	bool bHasUserPreviewOverride = false;
 	bool bUserPreviewExpanded = true;
+	bool bHasUserPreviewModeOverride = false;
 	bool bLastHasPreviewItems = false;
 
 	FTSTicker::FDelegateHandle ValidationTickerHandle;
@@ -119,7 +137,8 @@ private:
 	FDelegateHandle ValidationUpdatedHandle;
 	FDelegateHandle ThemeChangedHandle;
 	FDelegateHandle DataEditedHandle;
-	FDelegateHandle PreviewItemsUpdatedHandle;
+	FDelegateHandle Preview2DItemsUpdatedHandle;
+	FDelegateHandle Preview3DItemsUpdatedHandle;
 	FDelegateHandle StyleFilesChangedHandle;
 	FDelegateHandle ExternalPropertyChangedHandle;
 };

@@ -9,6 +9,7 @@
 #include "FancyDetailsTestTypes.generated.h"
 
 class UMaterialInterface;
+class UStaticMesh;
 class UTexture2D;
 
 UENUM()
@@ -348,4 +349,20 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "SoftVisual")
 	TSoftObjectPtr<UTexture2D> SecondSoftTex;
+};
+
+/**
+ * 2D + 3D 프리뷰 공존 스위처 및 FancyPreview 우선 모드 선택 검증용 DA.
+ */
+UCLASS(Transient, HideDropdown)
+class UFancyTestMixed2D3DAsset : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	TObjectPtr<UTexture2D> IconTexture = nullptr;
+
+	UPROPERTY(EditAnywhere, Category = "Visual", meta = (FancyPreview))
+	TObjectPtr<UStaticMesh> PrimaryModel = nullptr;
 };

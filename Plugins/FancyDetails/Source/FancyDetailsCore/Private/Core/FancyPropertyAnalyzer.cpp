@@ -1,6 +1,11 @@
 #include "Core/FancyPropertyAnalyzer.h"
 
+#include "Animation/AnimationAsset.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
+#include "FXSystemAsset.h"
+#include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
 #include "Styling/SlateBrush.h"
 #include "UObject/UnrealType.h"
@@ -220,6 +225,26 @@ namespace FancyPropertyAnalyzerPrivate
 		}
 		return false;
 	}
+
+	/**
+	 * Niagara 모듈을 직접 링크하지 않고도 UNiagaraSystem(UFXSystemAsset 파생, NiagaraSystem.h:239)을 식별한다.
+	 */
+	bool IsNiagaraSystemClass(const UClass* InClass)
+	{
+		if (InClass == nullptr || InClass->IsChildOf(UFXSystemAsset::StaticClass()) == false)
+		{
+			return false;
+		}
+		static const FName NiagaraSystemClassName(TEXT("NiagaraSystem"));
+		for (const UClass* Cur = InClass; Cur != nullptr; Cur = Cur->GetSuperClass())
+		{
+			if (Cur->GetFName() == NiagaraSystemClassName)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
 }
 
 FString FFancyPropertyChain::ToPathString() const
@@ -300,6 +325,10 @@ FFancyLayoutModel FFancyPropertyAnalyzer::AnalyzeObject(const UObject* TargetObj
 	{
 		return A.bIsPrimary && B.bIsPrimary == false;
 	});
+	Model.Preview3DFields.StableSort([](const FFancyPreviewFieldSpec& A, const FFancyPreviewFieldSpec& B)
+	{
+		return A.bIsPrimary && B.bIsPrimary == false;
+	});
 
 	return Model;
 }
@@ -338,6 +367,10 @@ FFancyLayoutModel FFancyPropertyAnalyzer::AnalyzeClass(const UClass* TargetClass
 	BuildCategoryTabs(CustomTabPaths, RawCategoryPaths, Model);
 
 	Model.Preview2DFields.StableSort([](const FFancyPreviewFieldSpec& A, const FFancyPreviewFieldSpec& B)
+	{
+		return A.bIsPrimary && B.bIsPrimary == false;
+	});
+	Model.Preview3DFields.StableSort([](const FFancyPreviewFieldSpec& A, const FFancyPreviewFieldSpec& B)
 	{
 		return A.bIsPrimary && B.bIsPrimary == false;
 	});
@@ -460,6 +493,78 @@ void FFancyPropertyAnalyzer::ResolvePreview2DItems(
 	});
 }
 
+void FFancyPropertyAnalyzer::ResolvePreview3DItems(
+	const UObject* TargetObject,
+	const FFancyLayoutModel& LayoutModel,
+	FName SelectedContainerPath,
+	int32 SelectedElementIndex,
+	TArray<FFancyResolvedPreview3DItem>& OutItems)
+{
+	OutItems.Reset();
+	if (IsValid(TargetObject) == false)
+	{
+		return;
+	}
+
+	// 1) 현재 선택된 Master-Detail 항목 내부의 3D/Anim/VFX 리소스를 먼저 동적 추출한다.
+	if (SelectedContainerPath.IsNone() == false && SelectedElementIndex != INDEX_NONE)
+	{
+		const UStruct* ElementStruct = nullptr;
+		const void* ElementPtr = nullptr;
+		if (ResolveSelectedContainerElement(TargetObject, SelectedContainerPath, SelectedElementIndex, ElementStruct, ElementPtr)
+			&& ElementStruct != nullptr
+			&& ElementPtr != nullptr)
+		{
+			TArray<FName> SubChain;
+			TSet<const UStruct*> VisitedStructs;
+			VisitedStructs.Add(ElementStruct);
+			TArray<FFancyPreviewFieldSpec> SelectedSpecs;
+			CollectNestedPreview3DFields(ElementStruct, SubChain, VisitedStructs, /*bFromSelectedItem*/ true, SelectedSpecs);
+
+			for (const FFancyPreviewFieldSpec& Spec : SelectedSpecs)
+			{
+				const FString SubPath = Spec.PropertyChain.ToPathString();
+				const FString QualifiedPath = SelectedContainerPath.ToString() + TEXT(".") + SubPath;
+				if (FancyPropertyAnalyzerPrivate::IsPathHidden(SubPath, LayoutModel.HiddenPropertyPaths)
+					|| FancyPropertyAnalyzerPrivate::IsPathHidden(QualifiedPath, LayoutModel.HiddenPropertyPaths))
+				{
+					continue;
+				}
+
+				FFancyResolvedPreview3DItem ResolvedItem;
+				if (BuildResolvedPreview3DItem(ElementStruct, ElementPtr, Spec, ResolvedItem))
+				{
+					OutItems.Add(MoveTemp(ResolvedItem));
+				}
+			}
+		}
+	}
+
+	// 2) 루트 객체에 선언된 3D/Anim/VFX 리소스 필드를 읽는다 (Soft 참조는 강제 로드하지 않음).
+	const UClass* TargetClass = TargetObject->GetClass();
+	for (const FFancyPreviewFieldSpec& Spec : LayoutModel.Preview3DFields)
+	{
+		if (FancyPropertyAnalyzerPrivate::IsPathHidden(Spec.PropertyChain.ToPathString(), LayoutModel.HiddenPropertyPaths))
+		{
+			continue;
+		}
+
+		FFancyResolvedPreview3DItem ResolvedItem;
+		if (BuildResolvedPreview3DItem(TargetClass, TargetObject, Spec, ResolvedItem))
+		{
+			OutItems.Add(MoveTemp(ResolvedItem));
+		}
+	}
+
+	// 우선순위: 선택 항목의 FancyPreview > 선택 항목 일반 > 루트 FancyPreview > 루트 일반
+	OutItems.StableSort([](const FFancyResolvedPreview3DItem& A, const FFancyResolvedPreview3DItem& B)
+	{
+		const int32 PriorityA = (A.Spec.bFromSelectedContainerItem ? 2 : 0) + (A.Spec.bIsPrimary ? 1 : 0);
+		const int32 PriorityB = (B.Spec.bFromSelectedContainerItem ? 2 : 0) + (B.Spec.bIsPrimary ? 1 : 0);
+		return PriorityA > PriorityB;
+	});
+}
+
 void FFancyPropertyAnalyzer::AnalyzeStructRecursive(
 	const UStruct* CurrentStruct,
 	const void* CurrentContainerPtr,
@@ -549,7 +654,7 @@ void FFancyPropertyAnalyzer::AnalyzeStructRecursive(
 			continue;
 		}
 
-		// Case 4: 2D 프리뷰 리소스(UTexture2D, UMaterialInterface, FSlateBrush, Soft 포함) 자동 수집.
+		// Case 4 / Case 5: 2D 및 3D/Anim/VFX 프리뷰 리소스 자동 수집.
 		// 일반 편집 영역에서도 계속 노출돼야 하므로 continue하지 않는다.
 		EFancyPreviewResourceKind PreviewKind = EFancyPreviewResourceKind::Texture2D;
 		bool bIsSoftPreview = false;
@@ -576,9 +681,32 @@ void FFancyPropertyAnalyzer::AnalyzeStructRecursive(
 				OutModel.Preview2DFields.Add(MoveTemp(PreviewSpec));
 			}
 		}
+		else if (TryClassifyPreview3DProperty(Property, PreviewKind, bIsSoftPreview))
+		{
+			const FString PreviewPathStr = PropChain.ToPathString();
+			const bool bAlreadyAdded = OutModel.Preview3DFields.ContainsByPredicate(
+				[&PreviewPathStr](const FFancyPreviewFieldSpec& Existing)
+				{
+					return Existing.PropertyChain.ToPathString().Equals(PreviewPathStr, ESearchCase::IgnoreCase);
+				});
+			if (bAlreadyAdded == false)
+			{
+				FFancyPreviewFieldSpec PreviewSpec;
+				PreviewSpec.PropertyChain = PropChain;
+				PreviewSpec.ResourceKind = PreviewKind;
+				PreviewSpec.DisplayName = Property->GetDisplayNameText();
+				PreviewSpec.bIsSoftReference = bIsSoftPreview;
+				PreviewSpec.bIsPrimary = FancyPropertyAnalyzerPrivate::HasMetaOrAlias(
+					Property,
+					FancyPropertyAnalyzerPrivate::MetaFancyPreview,
+					FancyPropertyAnalyzerPrivate::MetaAliasPreview);
+				PreviewSpec.bFromSelectedContainerItem = false;
+				OutModel.Preview3DFields.Add(MoveTemp(PreviewSpec));
+			}
+		}
 		else if (const FStructProperty* NestedStructProp = CastField<FStructProperty>(Property))
 		{
-			// ShowOnlyInnerProperties가 아닌 일반 중첩 Struct 내부의 2D 리소스도 자동 수집한다.
+			// ShowOnlyInnerProperties가 아닌 일반 중첩 Struct 내부의 2D/3D 리소스도 자동 수집한다.
 			if (NestedStructProp->ArrayDim == 1
 				&& NestedStructProp->Struct != nullptr
 				&& FancyPropertyAnalyzerPrivate::IsSmallBuiltinStruct(NestedStructProp->Struct) == false
@@ -587,15 +715,15 @@ void FFancyPropertyAnalyzer::AnalyzeStructRecursive(
 				InOutVisitedStructs.Add(NestedStructProp->Struct);
 				InOutChain.Add(Property->GetFName());
 
-				TArray<FFancyPreviewFieldSpec> NestedSpecs;
+				TArray<FFancyPreviewFieldSpec> NestedSpecs2D;
 				CollectNestedPreview2DFields(
 					NestedStructProp->Struct,
 					InOutChain,
 					InOutVisitedStructs,
 					/*bFromSelectedItem*/ false,
-					NestedSpecs);
+					NestedSpecs2D);
 
-				for (FFancyPreviewFieldSpec& NestedSpec : NestedSpecs)
+				for (FFancyPreviewFieldSpec& NestedSpec : NestedSpecs2D)
 				{
 					const FString NestedPath = NestedSpec.PropertyChain.ToPathString();
 					const bool bAlreadyAdded = OutModel.Preview2DFields.ContainsByPredicate(
@@ -606,6 +734,28 @@ void FFancyPropertyAnalyzer::AnalyzeStructRecursive(
 					if (bAlreadyAdded == false)
 					{
 						OutModel.Preview2DFields.Add(MoveTemp(NestedSpec));
+					}
+				}
+
+				TArray<FFancyPreviewFieldSpec> NestedSpecs3D;
+				CollectNestedPreview3DFields(
+					NestedStructProp->Struct,
+					InOutChain,
+					InOutVisitedStructs,
+					/*bFromSelectedItem*/ false,
+					NestedSpecs3D);
+
+				for (FFancyPreviewFieldSpec& NestedSpec : NestedSpecs3D)
+				{
+					const FString NestedPath = NestedSpec.PropertyChain.ToPathString();
+					const bool bAlreadyAdded = OutModel.Preview3DFields.ContainsByPredicate(
+						[&NestedPath](const FFancyPreviewFieldSpec& Existing)
+						{
+							return Existing.PropertyChain.ToPathString().Equals(NestedPath, ESearchCase::IgnoreCase);
+						});
+					if (bAlreadyAdded == false)
+					{
+						OutModel.Preview3DFields.Add(MoveTemp(NestedSpec));
 					}
 				}
 
@@ -976,6 +1126,73 @@ void FFancyPropertyAnalyzer::CollectNestedPreview2DFields(
 	}
 }
 
+void FFancyPropertyAnalyzer::CollectNestedPreview3DFields(
+	const UStruct* CurrentStruct,
+	TArray<FName>& InOutChain,
+	TSet<const UStruct*>& InOutVisitedStructs,
+	bool bFromSelectedItem,
+	TArray<FFancyPreviewFieldSpec>& OutSpecs)
+{
+	if (CurrentStruct == nullptr)
+	{
+		return;
+	}
+
+	for (TFieldIterator<FProperty> It(CurrentStruct); It; ++It)
+	{
+		const FProperty* Property = *It;
+		if (FancyPropertyAnalyzerPrivate::IsEditableProperty(Property) == false)
+		{
+			continue;
+		}
+
+		if (FancyPropertyAnalyzerPrivate::HasMetaOrAlias(
+			Property,
+			FancyPropertyAnalyzerPrivate::MetaFancyHide,
+			FancyPropertyAnalyzerPrivate::MetaAliasHide))
+		{
+			continue;
+		}
+
+		FFancyPropertyChain PropChain;
+		PropChain.SegmentNames = InOutChain;
+		PropChain.SegmentNames.Add(Property->GetFName());
+
+		EFancyPreviewResourceKind PreviewKind = EFancyPreviewResourceKind::StaticMesh;
+		bool bIsSoftPreview = false;
+		if (TryClassifyPreview3DProperty(Property, PreviewKind, bIsSoftPreview))
+		{
+			FFancyPreviewFieldSpec Spec;
+			Spec.PropertyChain = MoveTemp(PropChain);
+			Spec.ResourceKind = PreviewKind;
+			Spec.DisplayName = Property->GetDisplayNameText();
+			Spec.bIsSoftReference = bIsSoftPreview;
+			Spec.bIsPrimary = FancyPropertyAnalyzerPrivate::HasMetaOrAlias(
+				Property,
+				FancyPropertyAnalyzerPrivate::MetaFancyPreview,
+				FancyPropertyAnalyzerPrivate::MetaAliasPreview);
+			Spec.bFromSelectedContainerItem = bFromSelectedItem;
+			OutSpecs.Add(MoveTemp(Spec));
+			continue;
+		}
+
+		if (const FStructProperty* StructProp = CastField<FStructProperty>(Property))
+		{
+			if (StructProp->ArrayDim == 1
+				&& StructProp->Struct != nullptr
+				&& FancyPropertyAnalyzerPrivate::IsSmallBuiltinStruct(StructProp->Struct) == false
+				&& InOutVisitedStructs.Contains(StructProp->Struct) == false)
+			{
+				InOutVisitedStructs.Add(StructProp->Struct);
+				InOutChain.Add(Property->GetFName());
+				CollectNestedPreview3DFields(StructProp->Struct, InOutChain, InOutVisitedStructs, bFromSelectedItem, OutSpecs);
+				InOutChain.Pop();
+				InOutVisitedStructs.Remove(StructProp->Struct);
+			}
+		}
+	}
+}
+
 bool FFancyPropertyAnalyzer::TryClassifyPreview2DProperty(
 	const FProperty* Property,
 	EFancyPreviewResourceKind& OutKind,
@@ -1018,6 +1235,72 @@ bool FFancyPropertyAnalyzer::TryClassifyPreview2DProperty(
 		if (ObjProp->PropertyClass->IsChildOf(UMaterialInterface::StaticClass()))
 		{
 			OutKind = EFancyPreviewResourceKind::Material;
+			return true;
+		}
+	}
+
+	return false;
+}
+
+bool FFancyPropertyAnalyzer::TryClassifyPreview3DProperty(
+	const FProperty* Property,
+	EFancyPreviewResourceKind& OutKind,
+	bool& bOutIsSoftReference)
+{
+	bOutIsSoftReference = false;
+	if (Property == nullptr || Property->ArrayDim > 1)
+	{
+		return false;
+	}
+
+	if (const FClassProperty* ClassProp = CastField<FClassProperty>(Property))
+	{
+		if (ClassProp->MetaClass != nullptr && ClassProp->MetaClass->IsChildOf(AActor::StaticClass()))
+		{
+			OutKind = EFancyPreviewResourceKind::ActorClass;
+			bOutIsSoftReference = false;
+			return true;
+		}
+		return false;
+	}
+
+	if (const FSoftClassProperty* SoftClassProp = CastField<FSoftClassProperty>(Property))
+	{
+		if (SoftClassProp->MetaClass != nullptr && SoftClassProp->MetaClass->IsChildOf(AActor::StaticClass()))
+		{
+			OutKind = EFancyPreviewResourceKind::ActorClass;
+			bOutIsSoftReference = true;
+			return true;
+		}
+		return false;
+	}
+
+	if (const FObjectPropertyBase* ObjProp = CastField<FObjectPropertyBase>(Property))
+	{
+		if (ObjProp->PropertyClass == nullptr)
+		{
+			return false;
+		}
+
+		bOutIsSoftReference = Property->IsA<FSoftObjectProperty>();
+		if (ObjProp->PropertyClass->IsChildOf(UStaticMesh::StaticClass()))
+		{
+			OutKind = EFancyPreviewResourceKind::StaticMesh;
+			return true;
+		}
+		if (ObjProp->PropertyClass->IsChildOf(USkeletalMesh::StaticClass()))
+		{
+			OutKind = EFancyPreviewResourceKind::SkeletalMesh;
+			return true;
+		}
+		if (ObjProp->PropertyClass->IsChildOf(UAnimationAsset::StaticClass()))
+		{
+			OutKind = EFancyPreviewResourceKind::AnimationAsset;
+			return true;
+		}
+		if (FancyPropertyAnalyzerPrivate::IsNiagaraSystemClass(ObjProp->PropertyClass))
+		{
+			OutKind = EFancyPreviewResourceKind::NiagaraSystem;
 			return true;
 		}
 	}
@@ -1229,6 +1512,63 @@ bool FFancyPropertyAnalyzer::BuildResolvedPreview2DItem(
 			}
 		}
 		return false;
+	}
+
+	if (const FSoftObjectProperty* SoftProp = CastField<FSoftObjectProperty>(Prop))
+	{
+		// 핵심: TSoftObjectPtr는 여기서 절대 LoadSynchronous()를 호출하지 않는다.
+		const FSoftObjectPtr& SoftPtr = SoftProp->GetPropertyValue_InContainer(ContainerPtr);
+		OutItem.SoftAssetPath = SoftPtr.ToSoftObjectPath();
+		OutItem.LoadedAsset = SoftPtr.Get();
+		OutItem.bHasReference = OutItem.SoftAssetPath.IsNull() == false || OutItem.LoadedAsset.IsValid();
+		return true;
+	}
+
+	if (const FObjectPropertyBase* ObjProp = CastField<FObjectPropertyBase>(Prop))
+	{
+		UObject* Obj = ObjProp->GetObjectPropertyValue_InContainer(ContainerPtr);
+		OutItem.LoadedAsset = Obj;
+		OutItem.bHasReference = IsValid(Obj);
+		return true;
+	}
+
+	return false;
+}
+
+bool FFancyPropertyAnalyzer::BuildResolvedPreview3DItem(
+	const UStruct* RootStruct,
+	const void* RootPtr,
+	const FFancyPreviewFieldSpec& Spec,
+	FFancyResolvedPreview3DItem& OutItem)
+{
+	const FProperty* Prop = nullptr;
+	const void* ContainerPtr = nullptr;
+	if (ResolveValuePtrByChain(RootStruct, RootPtr, Spec.PropertyChain, Prop, ContainerPtr) == false
+		|| Prop == nullptr
+		|| ContainerPtr == nullptr)
+	{
+		return false;
+	}
+
+	OutItem = FFancyResolvedPreview3DItem();
+	OutItem.Spec = Spec;
+
+	if (const FSoftClassProperty* SoftClassProp = CastField<FSoftClassProperty>(Prop))
+	{
+		// TSoftClassPtr도 TSoftObjectPtr와 동일하게 여기서 절대 LoadSynchronous()하지 않는다.
+		const FSoftObjectPtr& SoftPtr = SoftClassProp->GetPropertyValue_InContainer(ContainerPtr);
+		OutItem.SoftAssetPath = SoftPtr.ToSoftObjectPath();
+		OutItem.LoadedActorClass = Cast<UClass>(SoftPtr.Get());
+		OutItem.bHasReference = OutItem.SoftAssetPath.IsNull() == false || OutItem.LoadedActorClass.IsValid();
+		return true;
+	}
+
+	if (const FClassProperty* ClassProp = CastField<FClassProperty>(Prop))
+	{
+		UClass* Cls = Cast<UClass>(ClassProp->GetObjectPropertyValue_InContainer(ContainerPtr));
+		OutItem.LoadedActorClass = Cls;
+		OutItem.bHasReference = IsValid(Cls);
+		return true;
 	}
 
 	if (const FSoftObjectProperty* SoftProp = CastField<FSoftObjectProperty>(Prop))

@@ -26,6 +26,7 @@ namespace FancyDetailsContextPrivate
 			|| A.Containers.Num() != B.Containers.Num()
 			|| A.CategoryTabs.Num() != B.CategoryTabs.Num()
 			|| A.Preview2DFields.Num() != B.Preview2DFields.Num()
+			|| A.Preview3DFields.Num() != B.Preview3DFields.Num()
 			|| A.ActionFunctions.Num() != B.ActionFunctions.Num())
 		{
 			return false;
@@ -62,6 +63,19 @@ namespace FancyDetailsContextPrivate
 		{
 			const FFancyPreviewFieldSpec& PA = A.Preview2DFields[Idx];
 			const FFancyPreviewFieldSpec& PB = B.Preview2DFields[Idx];
+			if (PA.PropertyChain.SegmentNames != PB.PropertyChain.SegmentNames
+				|| PA.ResourceKind != PB.ResourceKind
+				|| PA.bIsPrimary != PB.bIsPrimary
+				|| PA.bIsSoftReference != PB.bIsSoftReference)
+			{
+				return false;
+			}
+		}
+
+		for (int32 Idx = 0; Idx < A.Preview3DFields.Num(); ++Idx)
+		{
+			const FFancyPreviewFieldSpec& PA = A.Preview3DFields[Idx];
+			const FFancyPreviewFieldSpec& PB = B.Preview3DFields[Idx];
 			if (PA.PropertyChain.SegmentNames != PB.PropertyChain.SegmentNames
 				|| PA.ResourceKind != PB.ResourceKind
 				|| PA.bIsPrimary != PB.bIsPrimary

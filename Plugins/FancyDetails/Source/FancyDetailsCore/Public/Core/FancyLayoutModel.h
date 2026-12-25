@@ -14,15 +14,36 @@ enum class EFancyContainerKind : uint8
 
 /**
  * Auto-Preview 대상 리소스 종류.
- * Track 2a는 2D 리소스(Texture2D, Material, SlateBrush)를 처리하며,
- * 향후 Track 2b에서 3D/Anim/VFX 리소스 타입을 같은 열거형에 확장한다.
+ * 2D 리소스(Texture2D, Material, SlateBrush)와
+ * 3D/Anim/VFX 리소스(StaticMesh, SkeletalMesh, AnimationAsset, ActorClass, NiagaraSystem)를 통합 표현한다.
  */
 enum class EFancyPreviewResourceKind : uint8
 {
 	Texture2D,
 	Material,
 	SlateBrush,
+	StaticMesh,
+	SkeletalMesh,
+	AnimationAsset,
+	ActorClass,
+	NiagaraSystem,
 };
+
+inline bool IsFancyPreview2DKind(EFancyPreviewResourceKind Kind)
+{
+	return Kind == EFancyPreviewResourceKind::Texture2D
+		|| Kind == EFancyPreviewResourceKind::Material
+		|| Kind == EFancyPreviewResourceKind::SlateBrush;
+}
+
+inline bool IsFancyPreview3DKind(EFancyPreviewResourceKind Kind)
+{
+	return Kind == EFancyPreviewResourceKind::StaticMesh
+		|| Kind == EFancyPreviewResourceKind::SkeletalMesh
+		|| Kind == EFancyPreviewResourceKind::AnimationAsset
+		|| Kind == EFancyPreviewResourceKind::ActorClass
+		|| Kind == EFancyPreviewResourceKind::NiagaraSystem;
+}
 
 /**
  * ShowOnlyInnerProperties 언랩을 거쳐 대상 프로퍼티에 도달하기 위한 체인 경로.
@@ -110,6 +131,81 @@ struct FANCYDETAILSCORE_API FFancyResolvedPreview2DItem
 };
 
 /**
+ * 대상 객체(또는 선택된 Master-Detail 항목)에서 실제 값을 읽어낸 3D/Anim/VFX 프리뷰 항목 스냅샷.
+ * TSoftObjectPtr / TSoftClassPtr는 이 단계에서 강제 로드하지 않고 이미 로드된 포인터와 SoftObjectPath만 보관한다.
+ */
+struct FANCYDETAILSCORE_API FFancyResolvedPreview3DItem
+{
+	FFancyPreviewFieldSpec Spec;
+	TWeakObjectPtr<UObject> LoadedAsset;
+	TWeakObjectPtr<UClass> LoadedActorClass;
+	FSoftObjectPath SoftAssetPath;
+	bool bHasReference = false;
+
+	bool IsLoaded() const
+	{
+		if (Spec.ResourceKind == EFancyPreviewResourceKind::ActorClass)
+		{
+			return LoadedActorClass.IsValid();
+		}
+		return LoadedAsset.IsValid();
+	}
+
+	bool IsUnloadedSoftAsset() const
+	{
+		return Spec.bIsSoftReference && bHasReference && IsLoaded() == false && SoftAssetPath.IsNull() == false;
+	}
+
+	UObject* GetPrimaryObject() const
+	{
+		if (Spec.ResourceKind == EFancyPreviewResourceKind::ActorClass)
+		{
+			return LoadedActorClass.Get();
+		}
+		return LoadedAsset.Get();
+	}
+
+	FString GetAssetDisplayName() const
+	{
+		if (Spec.ResourceKind == EFancyPreviewResourceKind::ActorClass)
+		{
+			if (UClass* Cls = LoadedActorClass.Get())
+			{
+				return Cls->GetName();
+			}
+		}
+		else if (UObject* Asset = LoadedAsset.Get())
+		{
+			return Asset->GetName();
+		}
+		if (SoftAssetPath.IsNull() == false)
+		{
+			return SoftAssetPath.GetAssetName();
+		}
+		return TEXT("(None)");
+	}
+
+	FString GetKindDisplayName() const
+	{
+		switch (Spec.ResourceKind)
+		{
+		case EFancyPreviewResourceKind::StaticMesh:
+			return TEXT("StaticMesh");
+		case EFancyPreviewResourceKind::SkeletalMesh:
+			return TEXT("SkeletalMesh");
+		case EFancyPreviewResourceKind::AnimationAsset:
+			return TEXT("Animation");
+		case EFancyPreviewResourceKind::ActorClass:
+			return TEXT("Actor");
+		case EFancyPreviewResourceKind::NiagaraSystem:
+			return TEXT("Niagara");
+		default:
+			return TEXT("3D");
+		}
+	}
+};
+
+/**
  * 자동 분석기가 Master-Detail 탭으로 분류한 컨테이너 명세.
  */
 struct FANCYDETAILSCORE_API FFancyContainerSpec
@@ -182,6 +278,9 @@ struct FANCYDETAILSCORE_API FFancyLayoutModel
 	/** 자동 분석으로 발견된 2D 프리뷰 리소스 필드 목록 (FancyPreview 메타가 최상단 우선). */
 	TArray<FFancyPreviewFieldSpec> Preview2DFields;
 
+	/** 자동 분석으로 발견된 3D/Anim/VFX 프리뷰 리소스 필드 목록 (FancyPreview 메타가 최상단 우선). */
+	TArray<FFancyPreviewFieldSpec> Preview3DFields;
+
 	/** 에디터에서 숨김 처리된 프로퍼티 경로 목록 (FancyHide / .fancystyle.json). */
 	TArray<FString> HiddenPropertyPaths;
 
@@ -216,5 +315,15 @@ struct FANCYDETAILSCORE_API FFancyLayoutModel
 	bool HasPreview2DFields() const
 	{
 		return Preview2DFields.Num() > 0;
+	}
+
+	bool HasPreview3DFields() const
+	{
+		return Preview3DFields.Num() > 0;
+	}
+
+	bool HasAnyPreviewFields() const
+	{
+		return Preview2DFields.Num() > 0 || Preview3DFields.Num() > 0;
 	}
 };

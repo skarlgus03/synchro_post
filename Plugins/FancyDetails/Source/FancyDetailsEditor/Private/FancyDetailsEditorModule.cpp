@@ -138,8 +138,13 @@ namespace FancyDetailsEditorModulePrivate
 				{
 					return nullptr;
 				}
-				return SNew(SFancyPreview2DPanel)
+				TSharedRef<SFancyPreview2DPanel> Panel = SNew(SFancyPreview2DPanel)
 					.Context(Args.Context);
+				if (Args.OutPreviewControl != nullptr)
+				{
+					*Args.OutPreviewControl = Panel;
+				}
+				return Panel;
 			}));
 	}
 
@@ -368,7 +373,7 @@ void FFancyDetailsEditorModule::RegisterToolbarMenu()
 							? LOCTEXT("PreviewToggleOn", "Preview: On")
 							: LOCTEXT("PreviewToggleOff", "Preview: Off");
 					}),
-					LOCTEXT("PreviewToggleTip", "Toggle 2D Auto-Preview panel (soft assets stay unloaded while hidden).")));
+					LOCTEXT("PreviewToggleTip", "Toggle 2D/3D Auto-Preview panel (soft assets stay unloaded while hidden).")));
 			}
 
 			InSection.AddEntry(FToolMenuEntry::InitComboButton(
