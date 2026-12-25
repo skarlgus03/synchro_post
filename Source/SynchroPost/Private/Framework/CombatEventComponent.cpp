@@ -267,10 +267,6 @@ void UCombatEventComponent::ProcessNextQueuedEvent()
 	{
 		PresentMove(Event, *MovePayload);
 	}
-	else if (const FTriggerEventPayload* TriggerPayload = Event.Payload.GetPtr<FTriggerEventPayload>())
-	{
-		PresentTrigger(Event, *TriggerPayload);
-	}
 	else if (const FCombatEndPayload* CombatEndPayload = Event.Payload.GetPtr<FCombatEndPayload>())
 	{
 		PresentCombatEnd(Event, *CombatEndPayload);
@@ -360,7 +356,6 @@ void UCombatEventComponent::FinalizeEvent(const FCombatEvent& Event)
 			}
 		}
 	}
-	// 트리거: 완료 방식이 미정이라 마무리할 것도 없다
 }
 
 void UCombatEventComponent::S_RegisterStateSyncTarget(AActor* Target)
@@ -659,16 +654,6 @@ void UCombatEventComponent::PresentMove(const FCombatEvent& Event, const FMoveEv
 	{
 		NotifyPresentationFinished(Event.Serial);
 	}
-}
-
-void UCombatEventComponent::PresentTrigger(const FCombatEvent& Event, const FTriggerEventPayload& Payload)
-{
-	// 구형 BP는 즉시 완료한다. 새 구역은 실제 행동의 연출만 큐에 넣는다.
-	if (IsValid(Payload.Trigger.GetObject()))
-	{
-		ITileTrigger::Execute_PresentTriggerEffect(Payload.Trigger.GetObject(), Payload.Result);
-	}
-	NotifyPresentationFinished(Event.Serial);
 }
 
 void UCombatEventComponent::PresentStateSync(const FCombatEvent& Event, const FStateSyncPayload& Payload)

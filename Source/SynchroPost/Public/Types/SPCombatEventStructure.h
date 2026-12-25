@@ -4,7 +4,6 @@
 #include "GameplayTagContainer.h"
 #include "Types/SynchroPostTypes.h"
 #include "StructUtils/InstancedStruct.h"
-#include "Interfaces/TileTrigger.h"
 #include "Types/SPSkillStructure.h"
 #include "Types/SPGameFlowStructure.h"
 #include "SPCombatEventStructure.generated.h"
@@ -12,37 +11,15 @@
 class AUnit;
 class USkillDataAsset;
 
-UENUM(BlueprintType)
-enum class EMoveStepType : uint8
-{
-	Segment,
-	Trigger
-};
-
+// 이동 중 한 번에 걸은 구간. 도중에 GridTrigger가 발동하면 거기서 끊긴다
 USTRUCT(BlueprintType)
 struct FMoveStep
 {
 	GENERATED_BODY()
 
 	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	EMoveStepType StepType = EMoveStepType::Segment;
-
-	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	FIntPoint From = FIntPoint::ZeroValue;
-
-	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	FIntPoint To = FIntPoint::ZeroValue;
-
-	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
 	TArray<FIntPoint> Waypoints; // 시작 칸 포함, 끝 칸 포함
-
-	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	TScriptInterface<ITileTrigger> Trigger;
-
-	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	FCombatEventTarget Result;
 };
-
 
 // Effect 한 줄이 대상 하나에 실제로 한 일. 조건·확률에서 떨어져 적용되지 않았으면 남기지 않는다
 USTRUCT(BlueprintType)
@@ -177,18 +154,6 @@ struct FMoveEventPayload
 
 	FIntPoint GetFrom() const { return Waypoints.Num() > 0 ? Waypoints[0] : FIntPoint::ZeroValue; }
 	FIntPoint GetTo() const { return Waypoints.Num() > 0 ? Waypoints.Last() : FIntPoint::ZeroValue; }
-};
-
-USTRUCT(BlueprintType)
-struct FTriggerEventPayload
-{
-	GENERATED_BODY()
-
-	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	TScriptInterface<ITileTrigger> Trigger;
-
-	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	FCombatEventTarget Result;
 };
 
 // 상태 동기화 이벤트에 담기는 객체 하나. State는 객체 종류마다 자기 구조체 (아래 F~SyncState)

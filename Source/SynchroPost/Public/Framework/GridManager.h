@@ -6,20 +6,10 @@
 #include "Grid/Tile.h"
 #include "Grid/GridTrigger.h"
 #include "Types/SPCombatEventStructure.h"
-#include "Interfaces/TileTrigger.h"
 #include "GridManager.generated.h"
 
 class UTileMapDataAsset;
 class AUnit;
-
-USTRUCT()
-struct FTileTriggerList
-{
-    GENERATED_BODY()
-
-    UPROPERTY()
-    TArray<TScriptInterface<ITileTrigger>> Triggers;
-};
 
 USTRUCT(BlueprintType)
 struct FGridReachability
@@ -92,7 +82,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Grid")
 	void MoveUnitAt(const FIntPoint& ToCoord, AUnit* Unit);
 
-	// 유닛을 경로를 따라 이동시키고, 이동중에 트리거가 발생할 경우, 트리거를 실행하고 결과를 반환한다.
+	// 유닛을 경로를 따라 이동시키고 걸은 구간을 반환한다. 도중의 GridTrigger도 실행한다.
 	UFUNCTION(BlueprintCallable, Category = "Grid")
 	TArray<FMoveStep> MoveUnitAlongPath(AUnit* Unit, const TArray<FIntPoint>& Path);
 
@@ -107,14 +97,6 @@ public:
 
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Grid Trigger")
 	bool S_RemoveGridTrigger(int64 Handle);
-
-	// 특정 좌표에 트리거를 하나 추가한다. 이미 같은 트리거가 있으면 무시
-	UFUNCTION(BlueprintCallable, Category = "Grid")
-	void AddTileTrigger(const FIntPoint& Coord, TScriptInterface<ITileTrigger> Trigger);
-
-	// 특정 좌표에서 특정 트리거를 하나 제거한다.
-	UFUNCTION(BlueprintCallable, Category = "Grid")
-	void RemoveTileTrigger(const FIntPoint& Coord, TScriptInterface<ITileTrigger> Trigger);
 
 	// 특정 좌표에서 MaxRange만큼 이동 가능한 좌표들을 반환한다.
 	UFUNCTION(BlueprintCallable, Category = "Grid")
@@ -172,10 +154,6 @@ private:
 	class UGridStateComponent* GetGridStateComponent() const;
 
 	// ======================================== PROPERTIES ========================================
-protected:
-	UPROPERTY()
-	TMap<FIntPoint, FTileTriggerList> TriggerListByCoord;
-
 private:
 	FDelegateHandle PreLevelRemovedHandle;
 

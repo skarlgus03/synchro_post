@@ -134,7 +134,6 @@ protected:
 	void PresentDeaths(const FCombatEvent& Event, const FUnitsDiedPayload& Payload);
 	void PresentRevive(const FCombatEvent& Event);
 	void PresentMove(const FCombatEvent& Event, const FMoveEventPayload& Payload);
-	void PresentTrigger(const FCombatEvent& Event, const FTriggerEventPayload& Payload);
 	void PresentCombatEnd(const FCombatEvent& Event, const FCombatEndPayload& Payload);
 	void PresentStateSync(const FCombatEvent& Event, const FStateSyncPayload& Payload);
 

@@ -75,7 +75,6 @@ void UGridManager::Deinitialize()
 {
     FWorldDelegates::PreLevelRemovedFromWorld.Remove(PreLevelRemovedHandle);
     PreLevelRemovedHandle.Reset();
-    TriggerListByCoord.Reset();
 	GridTriggers.Reset();
 
     Super::Deinitialize();
@@ -95,7 +94,6 @@ void UGridManager::HandlePreLevelRemovedFromWorld(ULevel* Level, UWorld* World)
     }
 
     // Level이 nullptr이면 월드의 모든 레벨이 빠진다 (UEngine 쪽 월드 정리)
-    int32 RemovedCount = 0;
 	if (Level == nullptr)
 	{
 		GridTriggers.Reset();
@@ -104,23 +102,6 @@ void UGridManager::HandlePreLevelRemovedFromWorld(ULevel* Level, UWorld* World)
 	{
 		GridTriggers.Prune(0, Level);
 	}
-    for (auto It = TriggerListByCoord.CreateIterator(); It; ++It)
-    {
-        RemovedCount += It.Value().Triggers.RemoveAll([Level](const TScriptInterface<ITileTrigger>& Trigger)
-            {
-                const UObject* TriggerObject = Trigger.GetObject();
-                return Level == nullptr || IsValid(TriggerObject) == false || TriggerObject->GetTypedOuter<ULevel>() == Level;
-            });
-        if (It.Value().Triggers.Num() == 0)
-        {
-            It.RemoveCurrent();
-        }
-    }
-
-    if (RemovedCount > 0)
-    {
-        UE_LOG(LogSP, Log, TEXT("[Grid] 빠지는 레벨의 트리거 정리 | 레벨=%s 개수=%d"), *GetNameSafe(Level), RemovedCount);
-    }
 }
 
 void UGridManager::LoadGrid(UTileMapDataAsset* StageData)
@@ -344,38 +325,12 @@ int32 UGridManager::S_WalkPath(AUnit* Unit, const TArray<FIntPoint>& Path, TFunc
 		Waypoints.Add(Current);
 
 		// 같은 걸음 중 추가된 등록은 다음 걸음부터 검사한다.
-		const FTileTriggerList* OldList = TriggerListByCoord.Find(Current);
-		const FTileTriggerList Legacy = OldList ? *OldList : FTileTriggerList{};
 		if (GridTriggers.IsEmpty() == false)
 		{
 			const TArray<int64> Exits = GridTriggers.Collect({ From });
 			const TArray<int64> Entries = GridTriggers.Collect({ Current });
 			DispatchTriggers(Exits, EGridTriggerEvent::UnitExit, Unit, From, Current, FlushSegment);
 			DispatchTriggers(Entries, EGridTriggerEvent::UnitEnter, Unit, From, Current, FlushSegment);
-		}
-
-		for (const TScriptInterface<ITileTrigger>& Trigger : Legacy.Triggers)
-		{
-			if (StillMoving() == false)
-			{
-				break;
-			}
-			if (IsValid(Trigger.GetObject()) == false)
-			{
-				continue;
-			}
-			FlushSegment();
-			FCombatEventTarget Result = ITileTrigger::Execute_OnUnitEnter(Trigger.GetObject(), Unit);
-			if (Result.Target.IsValid())
-			{
-				FMoveStep Step;
-				Step.StepType = EMoveStepType::Trigger;
-				Step.From = Current;
-				Step.To = Current;
-				Step.Trigger = Trigger;
-				Step.Result = Result;
-				Emit(Step);
-			}
 		}
 	}
 
@@ -389,23 +344,6 @@ int32 UGridManager::S_WalkPath(AUnit* Unit, const TArray<FIntPoint>& Path, TFunc
 	}
 	ActivatedThisMove.Reset();
 	return Walked;
-}
-
-void UGridManager::AddTileTrigger(const FIntPoint& Coord, TScriptInterface<ITileTrigger> Trigger)
-{
-    TriggerListByCoord.FindOrAdd(Coord).Triggers.AddUnique(Trigger);
-}
-
-void UGridManager::RemoveTileTrigger(const FIntPoint& Coord, TScriptInterface<ITileTrigger> Trigger)
-{
-    if (FTileTriggerList* Found = TriggerListByCoord.Find(Coord))
-    {
-        Found->Triggers.Remove(Trigger);
-        if (Found->Triggers.Num() == 0)
-        {
-            TriggerListByCoord.Remove(Coord);
-        }
-    }
 }
 
 FIntPoint UGridManager::WorldLocationToCoord(const FVector& WorldLocation) const

@@ -69,19 +69,9 @@ bool UGridMoveComponent::RequestMove(const FIntPoint& Destination)
 			}
 			FCombatEvent Event;
 			Event.Source = OwnerUnit;
-			if (Step.StepType == EMoveStepType::Segment)
-			{
-				FMoveEventPayload Segment;
-				Segment.Waypoints = Step.Waypoints;
-				Event.Payload = FInstancedStruct::Make(Segment);
-			}
-			else
-			{
-				FTriggerEventPayload Trigger;
-				Trigger.Trigger = Step.Trigger;
-				Trigger.Result = Step.Result;
-				Event.Payload = FInstancedStruct::Make(Trigger);
-			}
+			FMoveEventPayload Segment;
+			Segment.Waypoints = Step.Waypoints;
+			Event.Payload = FInstancedStruct::Make(Segment);
 			Events->PushEvent(Event);
 		});
 	}
