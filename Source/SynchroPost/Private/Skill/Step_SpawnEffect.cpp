@@ -5,7 +5,7 @@
 #include "Engine/World.h"
 #include "SynchroPost.h"
 
-void UStep_SpawnEffect::Start(const FSkillPresentationContext& InCtx)
+void UStep_SpawnEffect::Start(const FPresentationContext& InCtx)
 {
 	Ctx = InCtx;
 

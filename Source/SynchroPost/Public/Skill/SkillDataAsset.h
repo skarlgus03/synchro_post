@@ -7,7 +7,7 @@
 #include "SkillDataAsset.generated.h"
 
 class USkillBase;
-class USkillPresentation;
+class UCombatPresentation;
 class UCombatEffect;
 
 /*
@@ -40,5 +40,5 @@ public:
 
 	// 스킬 연출 대본
 	UPROPERTY(EditAnywhere, Instanced, BlueprintReadOnly, Category = "Skill|Presentation")
-	TObjectPtr<USkillPresentation> Presentation;
+	TObjectPtr<UCombatPresentation> Presentation;
 };

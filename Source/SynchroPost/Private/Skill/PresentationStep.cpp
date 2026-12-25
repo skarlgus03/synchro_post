@@ -1,4 +1,4 @@
-﻿#include "Skill/SkillStep.h"
+﻿#include "Skill/PresentationStep.h"
 #include "Unit/Unit.h"
 #include "Interfaces/Damageable.h"
 #include "Framework/GridManager.h"
@@ -6,13 +6,13 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "SynchroPost.h"
 
-void USkillStep::Start(const FSkillPresentationContext& InCtx)
+void UPresentationStep::Start(const FPresentationContext& InCtx)
 {
 	Ctx = InCtx;
 	Finish();
 }
 
-void USkillStep::Finish()
+void UPresentationStep::Finish()
 {
 	if (bFinished)
 	{
@@ -22,13 +22,13 @@ void USkillStep::Finish()
 	OnStepFinishedEvent.ExecuteIfBound();
 }
 
-UWorld* USkillStep::GetContextWorld() const
+UWorld* UPresentationStep::GetContextWorld() const
 {
 	const AUnit* Caster = Ctx.Caster.Get();
 	return Caster ? Caster->GetWorld() : nullptr;
 }
 
-void USkillStep::PresentTargetResult(const FCombatEventTarget& TargetData) const
+void UPresentationStep::PresentTargetResult(const FCombatEventTarget& TargetData) const
 {
 	AActor* TargetActor = TargetData.Target.Get();
 	if (TargetActor == nullptr || TargetActor->Implements<UDamageable>() == false)
@@ -55,7 +55,7 @@ void USkillStep::PresentTargetResult(const FCombatEventTarget& TargetData) const
 
 }
 
-FVector USkillStep::ResolveTargetLocation(const FCombatEventTarget& TargetData, FName InSocketName, const FVector& InOffset) const
+FVector UPresentationStep::ResolveTargetLocation(const FCombatEventTarget& TargetData, FName InSocketName, const FVector& InOffset) const
 {
 	FVector Base = FVector::ZeroVector;
 

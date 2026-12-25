@@ -2,7 +2,7 @@
 #include "TimerManager.h"
 #include "Engine/World.h"
 
-void UStep_Wait::Start(const FSkillPresentationContext& InCtx)
+void UStep_Wait::Start(const FPresentationContext& InCtx)
 {
 	Ctx = InCtx;
 

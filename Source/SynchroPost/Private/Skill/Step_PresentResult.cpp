@@ -16,7 +16,7 @@ namespace Step_PresentResultPrivate
 	}
 }
 
-void UStep_PresentResult::Start(const FSkillPresentationContext& InCtx)
+void UStep_PresentResult::Start(const FPresentationContext& InCtx)
 {
 	Ctx = InCtx;
 	BuildPlan();

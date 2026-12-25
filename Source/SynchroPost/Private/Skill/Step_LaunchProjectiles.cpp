@@ -7,7 +7,7 @@
 #include "Engine/World.h"
 #include "SynchroPost.h"
 
-void UStep_LaunchProjectiles::Start(const FSkillPresentationContext& InCtx)
+void UStep_LaunchProjectiles::Start(const FPresentationContext& InCtx)
 {
 	Ctx = InCtx;
 

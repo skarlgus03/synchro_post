@@ -3,7 +3,7 @@
 #include "Unit/SkillComponent.h"
 #include "SynchroPost.h"
 
-void UStep_PlayMontage::Start(const FSkillPresentationContext& InCtx)
+void UStep_PlayMontage::Start(const FPresentationContext& InCtx)
 {
 	Ctx = InCtx;
 
@@ -25,7 +25,7 @@ void UStep_PlayMontage::Start(const FSkillPresentationContext& InCtx)
 	if (Duration <= 0.f)
 	{
 		// 재생 실패. 연출을 멈추는 대신 그냥 다음 줄로 넘긴다.
-		UE_LOG(LogTemp, Warning, TEXT("[SkillStep] 몽타주 재생 실패: %s"), *GetNameSafe(Montage));
+		UE_LOG(LogTemp, Warning, TEXT("[SP] 몽타주 재생 실패: %s"), *GetNameSafe(Montage));
 		Finish();
 		return;
 	}

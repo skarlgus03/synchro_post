@@ -1,7 +1,7 @@
-﻿#include "Skill/SkillPresentation.h"
+﻿#include "Skill/CombatPresentation.h"
 #include "SynchroPost.h"
 
-void USkillPresentation::Play(const FSkillPresentationContext& InCtx)
+void UCombatPresentation::Play(const FPresentationContext& InCtx)
 {
 	UE_LOG(LogSP, Verbose, TEXT("[SP] 2. Presentation::Play (Steps=%d)"), Steps.Num());
 
@@ -15,7 +15,7 @@ void USkillPresentation::Play(const FSkillPresentationContext& InCtx)
 	Advance();
 }
 
-void USkillPresentation::Advance()
+void UCombatPresentation::Advance()
 {
 	// 이미 Advance 루프 안이면 재귀하지 말고 루프에게 맡긴다.
 	if (bIsAdvancing)
@@ -50,8 +50,8 @@ void USkillPresentation::Advance()
 			return;
 		}
 
-		USkillStep* Step = Steps[CurrentIndex];
-		Step->OnStepFinishedEvent.BindUObject(this, &USkillPresentation::Advance);
+		UPresentationStep* Step = Steps[CurrentIndex];
+		Step->OnStepFinishedEvent.BindUObject(this, &UCombatPresentation::Advance);
 
 		UE_LOG(LogSP, Verbose, TEXT("[SP] 3. Step[%d] 시작: %s"), CurrentIndex, *GetNameSafe(Step));
 		Step->Start(Ctx);
@@ -60,7 +60,7 @@ void USkillPresentation::Advance()
 	bIsAdvancing = false;
 }
 
-void USkillPresentation::Abort()
+void UCombatPresentation::Abort()
 {
 	// 현재 스탭이 있으면 Abort()를 호출하고 바인딩 해제
 	if (Steps.IsValidIndex(CurrentIndex) && Steps[CurrentIndex])
@@ -73,7 +73,7 @@ void USkillPresentation::Abort()
 	FinishPresentation();
 }
 
-void USkillPresentation::FinishPresentation()
+void UCombatPresentation::FinishPresentation()
 {
 	if (bFinished)
 	{

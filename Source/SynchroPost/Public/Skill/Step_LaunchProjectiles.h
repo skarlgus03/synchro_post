@@ -1,20 +1,20 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
-#include "Skill/SkillStep.h"
+#include "Skill/PresentationStep.h"
 #include "Step_LaunchProjectiles.generated.h"
 
 class AProjectileActor;
 class UNiagaraSystem;
 
 UCLASS(DisplayName = "투사체 발사")
-class SYNCHROPOST_API UStep_LaunchProjectiles : public USkillStep
+class SYNCHROPOST_API UStep_LaunchProjectiles : public UPresentationStep
 {
 	GENERATED_BODY()
 
 	// ========================================= FUNCTIONS ========================================
 public:
-	virtual void Start(const FSkillPresentationContext& InCtx) override;
+	virtual void Start(const FPresentationContext& InCtx) override;
 	virtual void Abort() override;
 
 private:

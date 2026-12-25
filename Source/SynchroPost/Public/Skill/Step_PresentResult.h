@@ -1,7 +1,7 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
-#include "Skill/SkillStep.h"
+#include "Skill/PresentationStep.h"
 #include "GameplayTagContainer.h"
 #include "Step_PresentResult.generated.h"
 
@@ -36,13 +36,13 @@ struct FResultTrack
 * 숫자는 계산된 값 그대로, 체력바는 서버의 체력 전~후를 기준으로 표시. 체력바는 서버가 보내준 값과 다를 수 있음
 */
 UCLASS(DisplayName = "결과 표시")
-class SYNCHROPOST_API UStep_PresentResult : public USkillStep
+class SYNCHROPOST_API UStep_PresentResult : public UPresentationStep
 {
 	GENERATED_BODY()
 
 	// ========================================= FUNCTIONS ========================================
 public:
-	virtual void Start(const FSkillPresentationContext& InCtx) override;
+	virtual void Start(const FPresentationContext& InCtx) override;
 	virtual void Abort() override;
 
 private:

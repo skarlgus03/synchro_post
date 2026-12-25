@@ -1,18 +1,18 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
-#include "Skill/SkillStep.h"
+#include "Skill/PresentationStep.h"
 #include "Step_Wait.generated.h"
 
 /** N초 기다린다. 연출 템포 조절용. */
 UCLASS(DisplayName = "대기")
-class SYNCHROPOST_API UStep_Wait : public USkillStep
+class SYNCHROPOST_API UStep_Wait : public UPresentationStep
 {
 	GENERATED_BODY()
 
 	// ========================================= FUNCTIONS ========================================
 public:
-	virtual void Start(const FSkillPresentationContext& InCtx) override;
+	virtual void Start(const FPresentationContext& InCtx) override;
 	virtual void Abort() override;
 
 	// ======================================== PROPERTIES ========================================

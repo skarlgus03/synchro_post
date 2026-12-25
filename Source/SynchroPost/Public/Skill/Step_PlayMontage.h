@@ -2,7 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Skill/SkillStep.h"
+#include "Skill/PresentationStep.h"
 #include "Step_PlayMontage.generated.h"
 
 class UAnimMontage;
@@ -26,13 +26,13 @@ enum class ESkillStepMontageEnd : uint8
 * 몽타주를 재생한다.
 */
 UCLASS(DisplayName = "몽타주 재생")
-class SYNCHROPOST_API UStep_PlayMontage : public USkillStep
+class SYNCHROPOST_API UStep_PlayMontage : public UPresentationStep
 {
 	GENERATED_BODY()
 
 	// ========================================= FUNCTIONS ========================================
 public:
-	virtual void Start(const FSkillPresentationContext& InCtx) override;
+	virtual void Start(const FPresentationContext& InCtx) override;
 	virtual void Abort() override;
 
 private:

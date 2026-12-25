@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "UObject/Object.h"
 #include "Types/SPCombatEventStructure.h"
-#include "SkillStep.generated.h"
+#include "PresentationStep.generated.h"
 
 class AUnit;
 class USkillComponent;
@@ -14,7 +14,7 @@ class USkillComponent;
 */
 
 USTRUCT(BlueprintType)
-struct FSkillPresentationContext
+struct FPresentationContext
 {
 	GENERATED_BODY()
 
@@ -40,7 +40,7 @@ struct FSkillPresentationContext
  * 판단이나 계산은 하지 않는다.
  */
 UCLASS(Abstract, EditInlineNew, DefaultToInstanced, BlueprintType)
-class SYNCHROPOST_API USkillStep : public UObject
+class SYNCHROPOST_API UPresentationStep : public UObject
 {
 	GENERATED_BODY()
 
@@ -56,7 +56,7 @@ public:
 	 * 기본 구현이 '즉시 종료'인 이유 - 잘못 만든 스텝 하나가 연출 큐 전체를
 	 * 멈추게 하면 턴제에서는 게임이 그대로 정지한다. PURE_VIRTUAL을 쓰지 않는다.
 	 */
-	virtual void Start(const FSkillPresentationContext& InCtx);
+	virtual void Start(const FPresentationContext& InCtx);
 
 	/** 연출 중단(스킵 / 타임아웃) 시 정리 */
 	virtual void Abort() {}
@@ -80,7 +80,7 @@ protected:
 	// ======================================== PROPERTIES ========================================
 protected:
 	UPROPERTY()
-	FSkillPresentationContext Ctx;
+	FPresentationContext Ctx;
 
 private:
 	bool bFinished = false;

@@ -11,7 +11,7 @@
 class AUnit;
 class USkillDataAsset;
 class USkillComponent;
-class USkillPresentation;
+class UCombatPresentation;
 
 UCLASS(Abstract, BlueprintType, EditInlineNew, Blueprintable)
 class SYNCHROPOST_API USkillBase : public UObject
@@ -127,5 +127,5 @@ protected:
 	TObjectPtr<USkillComponent> OwnerComp;
 
 	UPROPERTY()
-	TObjectPtr<USkillPresentation> ActivePresentation;
+	TObjectPtr<UCombatPresentation> ActivePresentation;
 };

@@ -5,7 +5,7 @@
 #include "Framework/CombatEventComponent.h"
 #include "LevelSequence.h"
 #include "Framework/GridManager.h"
-#include "Skill/SkillPresentation.h"
+#include "Skill/CombatPresentation.h"
 #include "Unit/StatComponent.h"
 #include "SynchroPost.h"
 #include "Math/GridMath.h"
@@ -104,7 +104,7 @@ void USkillBase::PresentSkillEffect_Implementation(const FCombatEvent& Event)
 		ActivePresentation = nullptr;
 	}
 	const FSkillEventPayload* SkillPayload = Event.Payload.GetPtr<FSkillEventPayload>();
-	USkillPresentation* Template = SkillDataAsset ? SkillDataAsset->Presentation.Get() : nullptr;
+	UCombatPresentation* Template = SkillDataAsset ? SkillDataAsset->Presentation.Get() : nullptr;
 
 	if (SkillPayload == nullptr || Template == nullptr)
 	{
@@ -127,14 +127,14 @@ void USkillBase::PresentSkillEffect_Implementation(const FCombatEvent& Event)
 	// ── 대본 재생 ────────────────────────────────────────────────
 	// DA에 붙어있는 건 모든 유닛이 공유하는 '템플릿'이다.
 	// 복제하지 않으면 두 유닛이 같은 스킬을 쓸 때 서로의 진행 상태를 짓밟는다.
-	ActivePresentation = DuplicateObject<USkillPresentation>(Template, this);
+	ActivePresentation = DuplicateObject<UCombatPresentation>(Template, this);
 	if (ActivePresentation == nullptr)
 	{
 		NotifySkillEffectPresentationFinished(Event.Serial);
 		return;
 	}
 
-	FSkillPresentationContext PresentCtx;
+	FPresentationContext PresentCtx;
 	PresentCtx.Caster = Event.Source;
 	PresentCtx.OwnerComp = OwnerComp;
 	PresentCtx.Payload = *SkillPayload;
