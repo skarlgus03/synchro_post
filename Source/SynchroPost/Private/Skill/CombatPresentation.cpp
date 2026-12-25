@@ -194,6 +194,6 @@ void UCombatPresentation::ShowUnclaimedResults(bool bWarn)
 			UE_LOG(LogSP, Warning, TEXT("[SP] 대본이 보여주지 않은 결과 → 끝에 표시 | 출처=%s Effect=%s 양=%d"),
 				*GetNameSafe(Payload.SourceAsset), *Results.GetRecord(Piece).EffectName.ToString(), Piece.Amount - Piece.ShownAmount);
 		}
-		Results.ShowRemaining(PieceIndex);
+		Results.ShowRemaining(PieceIndex, /*bDoHitMontage*/ false);
 	}
 }

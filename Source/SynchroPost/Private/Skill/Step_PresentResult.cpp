@@ -83,7 +83,7 @@ void UStep_PresentResult::HandleSkillCue(FGameplayTag CueTag)
 
 		for (const int32 PieceIndex : TrackPlay.PieceIndices)
 		{
-			GetPresentation()->GetResults().ShowPart(PieceIndex, TrackPlay.Received, Track.CueCount);
+			GetPresentation()->GetResults().ShowPart(PieceIndex, TrackPlay.Received, Track.CueCount, bPlayHitMontage);
 		}
 		++TrackPlay.Received;
 	}
@@ -117,7 +117,7 @@ void UStep_PresentResult::Complete(bool bWarn)
 			UE_LOG(LogSP, Warning, TEXT("[SP] 결과 표시: 표시 안 된 조각 %d (%s) → 몰아서 표시. 트랙 필터·큐 확인"),
 				Piece.Amount - Piece.ShownAmount, *Piece.Tags.ToStringSimple());
 		}
-		Results.ShowRemaining(PieceIndex);
+		Results.ShowRemaining(PieceIndex, bPlayHitMontage);
 	}
 	Finish();
 }

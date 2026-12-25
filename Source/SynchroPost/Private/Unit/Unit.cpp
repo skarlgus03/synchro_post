@@ -468,11 +468,6 @@ void AUnit::ApplyVisualDamage_Implementation(int32 DisplayAmount, int32 NewTarge
 	{
 		HealthBarWidgetComponent->NotifyHealthPresented(DisplayAmount, NewTargetHealth, bIsCritical, TypeTags);
 	}
-
-	if (DisplayAmount < 0)
-	{
-		PresentHit();
-	}
 }
 
 int32 AUnit::GetCurrentHealth_Implementation() const

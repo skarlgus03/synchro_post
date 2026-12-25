@@ -25,16 +25,17 @@ struct SYNCHROPOST_API FPresentationResults
 	const TArray<FPiece>& GetPieces() const { return Pieces; }
 	const FEffectRecord& GetRecord(const FPiece& Piece) const { return Records[Piece.RecordIndex]; }
 
-	// 조각을 PartCount 토막으로 나눈 PartIndex번째를 보여준다. 나눌 수 없는 결과(상태)는 마지막 토막에 나온다
-	void ShowPart(int32 PieceIndex, int32 PartIndex, int32 PartCount);
+	// 조각을 PartCount 토막으로 나눈 PartIndex번째를 보여준다. 나눌 수 없는 결과(상태)는 마지막 토막에 나온다.
+	// bDoHitMontage = 피해면 맞은 유닛의 피격 모션도 튼다
+	void ShowPart(int32 PieceIndex, int32 PartIndex, int32 PartCount, bool bDoHitMontage);
 
-	void ShowRemaining(int32 PieceIndex);
+	void ShowRemaining(int32 PieceIndex, bool bDoHitMontage);
 
 	// 지금까지 보여준 결과로 계산한 이 대상의 체력. 체력 결과가 없는 대상이면 INDEX_NONE
 	int32 GetPresentedHealth(const AActor* Target) const;
 
 private:
-	void ShowAmount(FPiece& Piece, int32 Amount);
+	void ShowAmount(FPiece& Piece, int32 Amount, bool bDoHitMontage);
 	void ShowState(FPiece& Piece);
 
 	TArray<FEffectRecord> Records;

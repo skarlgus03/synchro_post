@@ -102,7 +102,7 @@ void UStep_LaunchProjectiles::HandleArrival(int32 Index)
 	{
 		if (PendingArrivals <= 0 || Results.GetRecord(Results.GetPieces()[PieceIndex]).Target.Get() == Target)
 		{
-			Results.ShowRemaining(PieceIndex);
+			Results.ShowRemaining(PieceIndex, /*bDoHitMontage*/ true);
 		}
 	}
 

@@ -45,21 +45,21 @@ void FPresentationResults::Build(const TArray<FEffectRecord>& InRecords)
 	}
 }
 
-void FPresentationResults::ShowPart(int32 PieceIndex, int32 PartIndex, int32 PartCount)
+void FPresentationResults::ShowPart(int32 PieceIndex, int32 PartIndex, int32 PartCount, bool bDoHitMontage)
 {
 	FPiece& Piece = Pieces[PieceIndex];
 	if (PartIndex >= PartCount - 1)
 	{
-		ShowRemaining(PieceIndex);   // 나머지는 마지막 토막에 → 합이 정확히 Amount
+		ShowRemaining(PieceIndex, bDoHitMontage);   // 나머지는 마지막 토막에 → 합이 정확히 Amount
 		return;
 	}
 	if (Piece.bShown == false && Piece.Amount != 0)
 	{
-		ShowAmount(Piece, Piece.Amount / PartCount);   // 0 쪽으로 버림 → 음수(피해)도 대칭
+		ShowAmount(Piece, Piece.Amount / PartCount, bDoHitMontage);   // 0 쪽으로 버림 → 음수(피해)도 대칭
 	}
 }
 
-void FPresentationResults::ShowRemaining(int32 PieceIndex)
+void FPresentationResults::ShowRemaining(int32 PieceIndex, bool bDoHitMontage)
 {
 	FPiece& Piece = Pieces[PieceIndex];
 	if (Piece.bShown)
@@ -71,7 +71,7 @@ void FPresentationResults::ShowRemaining(int32 PieceIndex)
 
 	if (Piece.Amount != 0)
 	{
-		ShowAmount(Piece, Piece.Amount - Piece.ShownAmount);
+		ShowAmount(Piece, Piece.Amount - Piece.ShownAmount, bDoHitMontage);
 	}
 	else
 	{
@@ -79,7 +79,7 @@ void FPresentationResults::ShowRemaining(int32 PieceIndex)
 	}
 }
 
-void FPresentationResults::ShowAmount(FPiece& Piece, int32 Amount)
+void FPresentationResults::ShowAmount(FPiece& Piece, int32 Amount, bool bDoHitMontage)
 {
 	if (Amount == 0)
 	{
@@ -93,6 +93,12 @@ void FPresentationResults::ShowAmount(FPiece& Piece, int32 Amount)
 	if (Target != nullptr && Target->Implements<UDamageable>())
 	{
 		IDamageable::Execute_ApplyVisualDamage(Target, Amount, GetPresentedHealth(Target), Piece.bCritical, Piece.Tags);
+	}
+
+	AUnit* Unit = Cast<AUnit>(Target);
+	if (Unit != nullptr && bDoHitMontage && Amount < 0)
+	{
+		Unit->PresentHit();
 	}
 }
 

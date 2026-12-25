@@ -75,6 +75,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Result")
 	TArray<FResultTrack> Tracks;
 
+	// 피해를 보여줄 때 맞은 유닛의 피격 모션도 튼다. 독 피해처럼 맞는 순간이 없으면 끈다
+	UPROPERTY(EditAnywhere, Category = "Result")
+	bool bPlayHitMontage = true;
+
 	// 큐가 다 안 와도 이 시간 지나면 남은 토막을 몰아서 표시하고 끝낸다 최소 0.1초. 
 	UPROPERTY(EditAnywhere, Category = "Result", meta = (ClampMin = "0.1"))
 	float MaxWaitSeconds = 5.f;
