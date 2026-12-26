@@ -1,20 +1,4 @@
 ﻿#include "Skill/EffectExecution.h"
-#include "SynchroPost.h"
-
-int32 FEffectExecution::ResolveNumber(const FEffectNumber& Number) const
-{
-	if (Number.ParamName.IsNone())
-	{
-		return Number.Value;
-	}
-	if (const int32* Param = Params.Find(Number.ParamName))
-	{
-		return *Param;
-	}
-	UE_LOG(LogSP, Warning, TEXT("[Effect] 없는 파라미터 → 칸에 적힌 값 사용 | 출처=%s 이름=%s 값=%d"),
-		*GetNameSafe(SourceAsset), *Number.ParamName.ToString(), Number.Value);
-	return Number.Value;
-}
 
 FEffectEventPayload FEffectExecution::MakeEventPayload() const
 {

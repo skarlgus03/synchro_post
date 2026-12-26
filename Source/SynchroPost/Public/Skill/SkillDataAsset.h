@@ -37,6 +37,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill|Display", meta = (MultiLine = true))
 	FText Description;
 
+	// 이름으로 가리켜 쓰는 수치. 업그레이드로 바꿀 값, 여러 칸이 같이 쓰는 값만 적는다
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill|Params")
+	TMap<FName, FSkillParam> Params;
+
 	// 어떻게 발동하나. 수동은 하나까지
 	UPROPERTY(EditAnywhere, Instanced, BlueprintReadOnly, Category = "Skill|Activation")
 	TArray<TObjectPtr<USkillActivation>> Activations;

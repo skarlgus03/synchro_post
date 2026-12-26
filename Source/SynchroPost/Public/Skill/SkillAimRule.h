@@ -45,13 +45,13 @@ public:
 
 	// ======================================== PROPERTIES ========================================
 public:
-	// 찍어야 하는 칸 수. 서로 다른 칸이어야 한다
-	UPROPERTY(EditAnywhere, Category = "Aim", meta = (ClampMin = "1"))
-	int32 SelectionCount = 1;
+	// 찍어야 하는 칸 수. 서로 다른 칸이어야 한다. 1보다 작으면 1로 본다
+	UPROPERTY(EditAnywhere, Category = "Aim")
+	FEffectNumber SelectionCount = 1;
 
-	// 시전자로부터의 칸 거리 (가로 + 세로). 0이면 자기 칸만
-	UPROPERTY(EditAnywhere, Category = "Aim", meta = (ClampMin = "0"))
-	int32 CastRange = 1;
+	// 시전자로부터의 칸 거리 (가로 + 세로). 0 이하면 자기 칸만
+	UPROPERTY(EditAnywhere, Category = "Aim")
+	FEffectNumber CastRange = 1;
 
 	// 어느 칸을 찍을 수 있나 (칸 위의 것과 시전자의 관계). 범위 스킬이 빈 칸을 고르려면 EmptyTile
 	UPROPERTY(EditAnywhere, Category = "Aim", meta = (Bitmask, BitmaskEnum = "/Script/SynchroPost.ESkillTargetFlags"))

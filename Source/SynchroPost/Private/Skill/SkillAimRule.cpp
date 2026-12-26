@@ -59,13 +59,13 @@ TArray<FIntPoint> USkillAimRule::GetSelectableTiles(const FCombatTargetingContex
 
 int32 USkillAimRule_SelectTiles::GetSelectionCount(const FCombatTargetingContext& Context) const
 {
-	return FMath::Max(1, SelectionCount);
+	return FMath::Max(1, Context.ResolveNumber(SelectionCount));
 }
 
 bool USkillAimRule_SelectTiles::IsInRange(const FCombatTargetingContext& Context, const FIntPoint& Coord) const
 {
 	const FIntPoint Delta = Coord - Context.CasterCoordinate;
-	return FMath::Abs(Delta.X) + FMath::Abs(Delta.Y) <= FMath::Max(0, CastRange);
+	return FMath::Abs(Delta.X) + FMath::Abs(Delta.Y) <= FMath::Max(0, Context.ResolveNumber(CastRange));
 }
 
 bool USkillAimRule_SelectTiles::CanSelect(const FCombatTargetingContext& Context, const FIntPoint& Coord) const

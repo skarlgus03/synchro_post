@@ -18,6 +18,12 @@ struct SYNCHROPOST_API FCombatTargetingContext
 	FIntPoint CasterCoordinate = FIntPoint::ZeroValue;
 	EFaction CasterFaction = EFaction::Neutral;
 
+	// 출처의 최종 파라미터. 없으면 숫자 칸에 적힌 값만 쓴다
+	const TMap<FName, int32>* Params = nullptr;
+	const UObject* SourceAsset = nullptr;
+
+	int32 ResolveNumber(const FEffectNumber& Number) const;
+
 	// 이 칸에 있는 것이 시전자에게 무엇인가. 빈 칸과 그리드 밖은 None
 	ETargetRelation GetRelationAt(const FIntPoint& Coord) const;
 };

@@ -96,14 +96,17 @@ enum class ESkillTargetFlags : uint8
 };
 ENUM_CLASS_FLAGS(ESkillTargetFlags)
 
-// Effect·값·조건의 숫자 칸 하나
+// 숫자 칸 하나 (Effect·값·조건·비용·사거리 등)
 USTRUCT(BlueprintType)
-struct FEffectNumber
+struct SYNCHROPOST_API FEffectNumber
 {
 	GENERATED_BODY()
 
 	FEffectNumber() = default;
 	FEffectNumber(int32 InValue) : Value(InValue) {}
+
+	// 파라미터 이름이 있으면 그 값, 없는 이름이면 경고하고 칸에 적힌 값. SourceAsset은 로그용
+	int32 Resolve(const TMap<FName, int32>& Params, const UObject* SourceAsset) const;
 
 	// 퍼센트 칸이면 0.1% 단위 (1000 = 100%)
 	UPROPERTY(EditAnywhere, Category = "Number")
@@ -112,4 +115,42 @@ struct FEffectNumber
 	// 적으면 Value 대신 이 이름의 파라미터를 읽는다 (업그레이드가 바꿀 수 있는 수치)
 	UPROPERTY(EditAnywhere, Category = "Number")
 	FName ParamName;
+};
+
+// 발동할 때 내는 자원
+USTRUCT(BlueprintType)
+struct FSkillCost
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Cost", meta = (Categories = "Skill.Resource"))
+	FGameplayTag ResourceTag;
+
+	// 0보다 작으면 0으로 본다
+	UPROPERTY(EditAnywhere, Category = "Cost")
+	FEffectNumber Amount;
+};
+
+/** 파라미터 값의 단위. 표시와 DA 검사에만 쓰고 계산은 보지 않는다. */
+UENUM(BlueprintType)
+enum class ESkillParamUnit : uint8
+{
+	/** 숫자 그대로. 턴 수, 칸 수, 스택 수, 고정 피해 등. */
+	Flat UMETA(DisplayName = "Flat"),
+
+	/** 0.1% 단위. 1000 = 100%. 퍼센트 칸이 읽는 파라미터는 이것이어야 한다. */
+	Percent UMETA(DisplayName = "Percent"),
+};
+
+// DA에 적는 파라미터 하나의 기본값
+USTRUCT(BlueprintType)
+struct FSkillParam
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Param")
+	int32 Value = 0;
+
+	UPROPERTY(EditAnywhere, Category = "Param")
+	ESkillParamUnit Unit = ESkillParamUnit::Flat;
 };

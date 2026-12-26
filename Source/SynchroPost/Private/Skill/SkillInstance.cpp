@@ -17,6 +17,16 @@ void USkillInstance::InitializeSkill(USkillDataAsset* InSkillDataAsset, USkillCo
 	SkillDataAsset = InSkillDataAsset;
 	OwnerComp = InOwnerComp;
 	RemainingTurnsByLabel.Reset();
+
+	// TODO(Effect 7): 업그레이드의 파라미터 수정을 여기서 반영한다
+	FinalParams.Reset();
+	if (SkillDataAsset != nullptr)
+	{
+		for (const TPair<FName, FSkillParam>& Pair : SkillDataAsset->Params)
+		{
+			FinalParams.Add(Pair.Key, Pair.Value.Value);
+		}
+	}
 }
 
 AUnit* USkillInstance::GetOwnerUnit() const
@@ -51,9 +61,9 @@ bool USkillInstance::S_CanActivate(const USkillActivation& Activation) const
 	{
 		return false;
 	}
-	for (const FSkillResource& Cost : Activation.Cost)
+	for (const FSkillCost& Cost : Activation.Cost)
 	{
-		if (OwnerComp == nullptr || OwnerComp->HasEnoughResource(Cost.ResourceTag, Cost.Value) == false)
+		if (OwnerComp == nullptr || OwnerComp->HasEnoughResource(Cost.ResourceTag, ResolveNonNegative(Cost.Amount)) == false)
 		{
 			return false;
 		}
@@ -116,15 +126,21 @@ bool USkillInstance::CanHit(ETargetRelation Relation) const
 	return HitArea != nullptr && HitArea->CanHit(Relation);
 }
 
+int32 USkillInstance::ResolveNonNegative(const FEffectNumber& Number) const
+{
+	return FMath::Max(0, Number.Resolve(FinalParams, SkillDataAsset));
+}
+
 void USkillInstance::S_CommitCost(const USkillActivation& Activation)
 {
-	for (const FSkillResource& Cost : Activation.Cost)
+	for (const FSkillCost& Cost : Activation.Cost)
 	{
-		OwnerComp->S_ConsumeResource(Cost.ResourceTag, Cost.Value);
+		OwnerComp->S_ConsumeResource(Cost.ResourceTag, ResolveNonNegative(Cost.Amount));
 	}
-	if (Activation.Cooldown > 0)
+	const int32 Cooldown = ResolveNonNegative(Activation.Cooldown);
+	if (Cooldown > 0)
 	{
-		RemainingTurnsByLabel.Add(Activation.Label, Activation.Cooldown);
+		RemainingTurnsByLabel.Add(Activation.Label, Cooldown);
 	}
 }
 
@@ -138,6 +154,7 @@ void USkillInstance::S_Execute(const TArray<FIntPoint>& Centers)
 	Execution.SourceAsset = SkillDataAsset;
 	Execution.Origin = Context.CasterCoordinate;
 	Execution.Instigator = Caster;
+	Execution.Params = FinalParams;
 	if (SkillDataAsset->HitArea != nullptr)
 	{
 		Execution.Targets = SkillDataAsset->HitArea->GatherTargets(Context, Centers);
@@ -184,6 +201,8 @@ const USkillAimRule* USkillInstance::GetAimRule() const
 FCombatTargetingContext USkillInstance::MakeTargetingContext() const
 {
 	FCombatTargetingContext Context;
+	Context.Params = &FinalParams;
+	Context.SourceAsset = SkillDataAsset;
 	if (const AUnit* Caster = GetOwnerUnit())
 	{
 		Context.Grid = Caster->GetWorld()->GetSubsystem<UGridManager>();

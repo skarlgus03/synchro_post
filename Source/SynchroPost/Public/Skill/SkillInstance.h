@@ -55,6 +55,7 @@ public:
 	bool CanHit(ETargetRelation Relation) const;
 
 private:
+	int32 ResolveNonNegative(const FEffectNumber& Number) const;
 	void S_CommitCost(const USkillActivation& Activation);
 	void S_Execute(const TArray<FIntPoint>& Centers);
 
@@ -68,6 +69,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<USkillComponent> OwnerComp;
+
+	// 최종 파라미터. 서버와 클라가 같은 DA로 각자 계산한다
+	TMap<FName, int32> FinalParams;
 
 	// 서버 전용. 클라는 USkillComponent가 복제한 값을 읽는다
 	TMap<FName, int32> RemainingTurnsByLabel;

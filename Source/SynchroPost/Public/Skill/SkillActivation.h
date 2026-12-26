@@ -25,11 +25,11 @@ public:
 
 	// 비우면 무료
 	UPROPERTY(EditAnywhere, Category = "Activation")
-	TArray<FSkillResource> Cost;
+	TArray<FSkillCost> Cost;
 
-	// 다시 쓸 수 있을 때까지의 턴 수. 자기 턴이 끝날 때마다 1 줄어든다. 0이면 쿨다운 없음
-	UPROPERTY(EditAnywhere, Category = "Activation", meta = (ClampMin = "0"))
-	int32 Cooldown = 0;
+	// 다시 쓸 수 있을 때까지의 턴 수. 자기 턴이 끝날 때마다 1 줄어든다. 0 이하면 쿨다운 없음
+	UPROPERTY(EditAnywhere, Category = "Activation")
+	FEffectNumber Cooldown;
 
 	// 시전자에게 이 상태가 하나라도 있으면 발동하지 못한다
 	UPROPERTY(EditAnywhere, Category = "Activation", meta = (Categories = "StatusEffect"))
