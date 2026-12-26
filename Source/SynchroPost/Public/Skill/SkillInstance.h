@@ -8,8 +8,11 @@
 class AUnit;
 class USkillActivation;
 class USkillActivation_Manual;
+class USkillAimRule;
 class USkillDataAsset;
 class USkillComponent;
+enum class ETargetRelation : uint8;
+struct FCombatTargetingContext;
 
 /**
  * 유닛이 가진 스킬 하나. 서버와 클라가 각자 만들고 복제하지 않는다.
@@ -24,8 +27,6 @@ class SYNCHROPOST_API USkillInstance final : public UObject
 public:
 	void InitializeSkill(USkillDataAsset* InSkillDataAsset, USkillComponent* InOwnerComp);
 
-	const FSkillData& GetSkillData() const;
-	const FSkillTargetingRule& GetTargetingRule() const { return GetSkillData().TargetingRule; }
 	const USkillDataAsset* GetSkillAsset() const { return SkillDataAsset; }
 	AUnit* GetOwnerUnit() const;
 
@@ -36,31 +37,29 @@ public:
 	bool S_CanActivate(const USkillActivation& Activation) const;
 
 	// 수동 발동: 검사 → 비용·쿨다운 확정 → 실행. 못 쓰는 상황이면 아무것도 바꾸지 않고 false
-	bool S_ExecuteManual(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context);
+	bool S_ExecuteManual(const FSkillTargetData& TargetData);
 
 	void S_ReduceCooldownsByOneTurn();
 
 	// 쿨다운이 남은 발동 방식만 들어 있다
 	const TMap<FName, int32>& GetRemainingTurnsByLabel() const { return RemainingTurnsByLabel; }
 
-	bool CanExecuteOnTarget(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context) const;
-	bool IsValidSingleTargetTile(const FIntPoint& Coord, const FSkillExecutionContext& Context) const;
+	// === 수동 조준. 클라의 미리보기와 AI도 쓴다 ===
 
-	TArray<FIntPoint> GetAffectedTiles(const FIntPoint& TargetCoord, const FSkillExecutionContext& Context) const;
-	TArray<FIntPoint> GetRangeTiles(const FSkillExecutionContext& Context) const;
-	TArray<FIntPoint> GetValidTargetTiles(const FSkillExecutionContext& Context) const;
+	int32 GetSelectionCount() const;
+	TArray<FIntPoint> GetRangeTiles() const;
+	TArray<FIntPoint> GetSelectableTiles() const;
+
+	// 이 칸을 기준으로 했을 때 범위에 드는 칸
+	TArray<FIntPoint> GetAffectedTiles(const FIntPoint& Center) const;
+	bool CanHit(ETargetRelation Relation) const;
 
 private:
 	void S_CommitCost(const USkillActivation& Activation);
-	void S_Execute(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context);
+	void S_Execute(const TArray<FIntPoint>& Centers);
 
-	bool IsWithinCastRange(const FIntPoint& TargetCoord, int32 CastRange, const FSkillExecutionContext& Context) const;
-
-	// 이 칸이 마스크를 만족하는가. 빈 칸은 EmptyTile 비트로 판단
-	bool IsTileAllowed(const FIntPoint& Coord, int32 Mask, const FSkillExecutionContext& Context) const;
-
-	// 선택 타일들의 영향 범위에서 대상을 모은다. 중복 제거 + TargetMask 적용
-	TArray<FAffectedTarget> GatherAffectedTargets(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context) const;
+	const USkillAimRule* GetAimRule() const;
+	FCombatTargetingContext MakeTargetingContext() const;
 
 	// ======================================== PROPERTIES ========================================
 private:

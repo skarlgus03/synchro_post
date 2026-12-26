@@ -155,9 +155,7 @@ bool USkillComponent::ExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkil
 		return false;
 	}
 
-	FSkillExecutionContext Context = BuildExecutionContext();
-	Context.AimCoordinate = Target.SelectedTiles.IsEmpty() ? Context.CasterCoordinate : Target.SelectedTiles[0];
-	if (Skill->S_ExecuteManual(Target, Context) == false)
+	if (Skill->S_ExecuteManual(Target) == false)
 	{
 		UE_LOG(LogSP, Warning, TEXT("[Skill] 실행 거부 | Owner=%s 슬롯=%s 찍은 칸=%d개"),
 			*GetNameSafe(GetOwner()), *SkillSlotTag.ToString(), Target.SelectedTiles.Num());
@@ -167,22 +165,28 @@ bool USkillComponent::ExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkil
 	return true;
 }
 
+int32 USkillComponent::GetSelectionCount(const FGameplayTag& SkillSlotTag) const
+{
+	const USkillInstance* Skill = FindSkillByTag(SkillSlotTag);
+	return Skill != nullptr ? Skill->GetSelectionCount() : 1;
+}
+
 TArray<FIntPoint> USkillComponent::GetSkillRangeTiles(const FGameplayTag& SkillSlotTag) const
 {
-	USkillInstance* Skill = FindSkillByTag(SkillSlotTag);
-	return Skill ? Skill->GetRangeTiles(BuildExecutionContext()) : TArray<FIntPoint>();
+	const USkillInstance* Skill = FindSkillByTag(SkillSlotTag);
+	return Skill != nullptr ? Skill->GetRangeTiles() : TArray<FIntPoint>();
 }
 
-TArray<FIntPoint> USkillComponent::GetValidTargetTiles(const FGameplayTag& SkillSlotTag) const
+TArray<FIntPoint> USkillComponent::GetSelectableTiles(const FGameplayTag& SkillSlotTag) const
 {
-	USkillInstance* Skill = FindSkillByTag(SkillSlotTag);
-	return Skill ? Skill->GetValidTargetTiles(BuildExecutionContext()) : TArray<FIntPoint>();
+	const USkillInstance* Skill = FindSkillByTag(SkillSlotTag);
+	return Skill != nullptr ? Skill->GetSelectableTiles() : TArray<FIntPoint>();
 }
 
-TArray<FIntPoint> USkillComponent::GetAffectedTiles(const FGameplayTag& SkillSlotTag, const FIntPoint& TargetCoord) const
+TArray<FIntPoint> USkillComponent::GetAffectedTiles(const FGameplayTag& SkillSlotTag, const FIntPoint& Center) const
 {
-	USkillInstance* Skill = FindSkillByTag(SkillSlotTag);
-	return Skill ? Skill->GetAffectedTiles(TargetCoord, BuildExecutionContext()) : TArray<FIntPoint>();
+	const USkillInstance* Skill = FindSkillByTag(SkillSlotTag);
+	return Skill != nullptr ? Skill->GetAffectedTiles(Center) : TArray<FIntPoint>();
 }
 
 USkillInstance* USkillComponent::GetOrCreateInstance(USkillDataAsset* SkillAsset)
@@ -244,12 +248,6 @@ void USkillComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(USkillComponent, SkillCooldowns);
 }
 
-FSkillData USkillComponent::GetSkillData(const FGameplayTag& SkillSlotTag) const
-{
-	USkillInstance* Skill = FindSkillByTag(SkillSlotTag);
-	return Skill->GetSkillData();
-}
-
 void USkillComponent::OnRep_CurrentResources()
 {
 }
@@ -261,19 +259,6 @@ bool USkillComponent::HasEnoughResource(const FGameplayTag& ResourceTag, int32 R
 		return Found->Value >= RequireValue;
 	}
 	return false;
-}
-
-FSkillExecutionContext USkillComponent::BuildExecutionContext() const
-{
-	FSkillExecutionContext Context;
-
-	if (OwnerUnit)
-	{
-		Context.CasterCoordinate = OwnerUnit->GetGridPosition();
-		Context.CasterFaction = OwnerUnit->GetFaction();
-	}
-
-	return Context;
 }
 
 void USkillComponent::S_ConsumeResource(const FGameplayTag& ResourceTag, int32 Amount)

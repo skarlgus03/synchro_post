@@ -2,15 +2,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Types/SPGameplayTags.h"
+#include "GameplayTagContainer.h"
 #include "Types/SynchroPostTypes.h"
 #include "SPSkillStructure.generated.h"
 
 class USkillInstance;
 class USkillDataAsset;
-class UAnimMontage;
-class UTexture2D;
-class ULevelSequence;
 class AActor;
 
 // 슬롯 하나의 스킬. 복제하지 않는다 — 서버·클라가 같은 UnitDataAsset으로 각자 만든다.
@@ -99,38 +96,6 @@ enum class ESkillTargetFlags : uint8
 };
 ENUM_CLASS_FLAGS(ESkillTargetFlags)
 
-USTRUCT(BlueprintType)
-struct FSkillTargetingRule
-{
-	GENERATED_BODY()
-
-	// 타일을 선택할 때, 선택 가능한 타일의 개수제한을 설정합니다. 0이면 제한 없음.
-	UPROPERTY(EditAnywhere, Category = "Targeting")
-	int32 RequiredTileSelectionCount = 1;
-
-
-	// 어느 칸을 클릭할 수 있나 (칸 위의 것과 시전자의 관계). 범위 스킬이 빈 칸을 고르려면 EmptyTile
-	UPROPERTY(EditAnywhere, Category = "Targeting", meta = (Bitmask, BitmaskEnum = "/Script/SynchroPost.ESkillTargetFlags"))
-	int32 SelectionMask = static_cast<int32>(ESkillTargetFlags::Enemy | ESkillTargetFlags::Obstacle);
-
-	// 범위 안에서 누가 효과를 받나
-	UPROPERTY(EditAnywhere, Category = "Targeting", meta = (Bitmask, BitmaskEnum = "/Script/SynchroPost.ESkillTargetFlags"))
-	int32 TargetMask = static_cast<int32>(ESkillTargetFlags::Enemy | ESkillTargetFlags::Obstacle);
-
-
-	// 타일을 선택했을때, 그 지점을 기준으로 퍼지는 범위 패턴을 설정합니다.
-	UPROPERTY(EditAnywhere, Category = "Targeting")
-	TArray<FIntPoint> RangePatternOffsets;
-
-	// 유닛을 기준으로 스킬을 시전할 수 있는 최대 범위를 설정합니다. 0이면 제한 없음.
-	UPROPERTY(EditAnywhere, Category = "Targeting")
-	int32 CastRange = 1;
-
-	// 패턴을 시전자의 방향에 맞춰 회전시킬지 여부를 설정합니다. true이면 시전자의 방향에 맞춰 패턴이 회전합니다.
-	UPROPERTY(EditAnywhere, Category = "Targeting")
-	bool bRotatePatternToCasterDirection = false;
-};
-
 // Effect·값·조건의 숫자 칸 하나
 USTRUCT(BlueprintType)
 struct FEffectNumber
@@ -147,37 +112,4 @@ struct FEffectNumber
 	// 적으면 Value 대신 이 이름의 파라미터를 읽는다 (업그레이드가 바꿀 수 있는 수치)
 	UPROPERTY(EditAnywhere, Category = "Number")
 	FName ParamName;
-};
-
-// Skill Data Structure
-USTRUCT(BlueprintType)
-struct FSkillData
-{
-	GENERATED_BODY()
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill")
-	FText SkillName;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill")
-	TObjectPtr<UTexture2D> SkillIcon;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill")
-	FSkillTargetingRule TargetingRule;
-};
-
-
-// 스킬이 조건을 검사하기위해서 사용하는 컨텍스트 구조체.
-USTRUCT(BlueprintType)
-struct FSkillExecutionContext
-{
-	GENERATED_BODY()
-
-	UPROPERTY(BlueprintReadWrite)
-	FIntPoint CasterCoordinate = FIntPoint::ZeroValue;
-
-	UPROPERTY(BlueprintReadWrite)
-	EFaction CasterFaction = EFaction::Neutral;
-
-	UPROPERTY(BlueprintReadWrite)
-	FIntPoint AimCoordinate = FIntPoint::ZeroValue;
 };

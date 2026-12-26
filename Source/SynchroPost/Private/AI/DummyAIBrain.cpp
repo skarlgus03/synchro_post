@@ -6,6 +6,7 @@
 #include "Types/SPSkillStructure.h"
 #include "EngineUtils.h"
 #include "SynchroPost.h"
+#include "Skill/SkillInstance.h"
 #include "Skill/SkillTargetRules.h"
 
 void UDummyAIBrain::ExecuteTurn_Implementation()
@@ -65,21 +66,18 @@ bool UDummyAIBrain::TryUseBestSkill(AUnit* Self)
 			continue; // 쿨다운·자원·침묵
 		}
 
-		const FSkillData Data = SkillComp->GetSkillData(SkillTag);
-		const FSkillTargetingRule& Rule = Data.TargetingRule;
-
-		if (Rule.RequiredTileSelectionCount != 1)
+		if (Entry.Skill->GetSelectionCount() != 1)
 		{
 			continue; // 다중 선택 스킬(연사 등)은 더미에서 제외
 		}
-		if (SkillTargetRules::Allows(Rule.TargetMask, ETargetRelation::Enemy) == false)
+		if (Entry.Skill->CanHit(ETargetRelation::Enemy) == false)
 		{
 			continue; // 적을 때리는 스킬만 사용
 		}
 
-		for (const FIntPoint& Tile : SkillComp->GetValidTargetTiles(SkillTag))
+		for (const FIntPoint& Tile : Entry.Skill->GetSelectableTiles())
 		{
-			const int32 Score = CountHostilesInTiles(Self, SkillComp->GetAffectedTiles(SkillTag, Tile));
+			const int32 Score = CountHostilesInTiles(Self, Entry.Skill->GetAffectedTiles(Tile));
 			if (Score > BestScore) // 동률이면 먼저 찾은 것(스킬 목록 순서) 유지
 			{
 				BestScore = Score;

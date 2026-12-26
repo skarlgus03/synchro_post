@@ -138,7 +138,7 @@ bool USkillActionMode::IsValidTarget(const FIntPoint& HoveredCoord) const
 		return false;
 	}
 
-	return ActingUnit->GetSkillComponent()->GetValidTargetTiles(SkillSlotTag).Contains(HoveredCoord);
+	return ActingUnit->GetSkillComponent()->GetSelectableTiles(SkillSlotTag).Contains(HoveredCoord);
 }
 
 TArray<FIntPoint> USkillActionMode::ComputeRelatedTiles(const FIntPoint& HoveredCoord) const
@@ -173,7 +173,7 @@ bool USkillActionMode::RequiresMultipleSelections() const
 	{
 		return false;
 	}
-	return ActingUnit->GetSkillComponent()->GetSkillData(SkillSlotTag).TargetingRule.RequiredTileSelectionCount > 1;
+	return ActingUnit->GetSkillComponent()->GetSelectionCount(SkillSlotTag) > 1;
 }
 
 bool USkillActionMode::RegisterSelection(const FIntPoint& SelectedCoord)
@@ -185,7 +185,7 @@ bool USkillActionMode::RegisterSelection(const FIntPoint& SelectedCoord)
 		return false;
 	}
 
-	const int32 RequiredCount = ActingUnit->GetSkillComponent()->GetSkillData(SkillSlotTag).TargetingRule.RequiredTileSelectionCount;
+	const int32 RequiredCount = ActingUnit->GetSkillComponent()->GetSelectionCount(SkillSlotTag);
 	return SelectedTiles.Num() >= RequiredCount;
 }
 

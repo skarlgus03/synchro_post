@@ -6,6 +6,8 @@
 #include "Types/SPSkillStructure.h"
 #include "SkillActivation.generated.h"
 
+class USkillAimRule;
+
 /**
  * 스킬이 어떻게 발동하는가. 한 스킬이 여러 개를 가질 수 있고 전부 동시에 살아 있다.
  * 비용·쿨다운·막는 상태를 발동 방식마다 따로 둔다: 자동 발동이 수동의 비용과 쿨다운을 쓰지 않게 하기 위해.
@@ -44,4 +46,10 @@ class SYNCHROPOST_API USkillActivation_Manual : public USkillActivation
 public:
 	// 침묵 + 기절에 막힌다. 침묵 중에도 쓰는 1스킬은 DA에서 침묵을 뺀다
 	USkillActivation_Manual();
+
+	// ======================================== PROPERTIES ========================================
+public:
+	// 어느 칸을 찍을 수 있나
+	UPROPERTY(EditAnywhere, Instanced, Category = "Activation")
+	TObjectPtr<USkillAimRule> AimRule;
 };

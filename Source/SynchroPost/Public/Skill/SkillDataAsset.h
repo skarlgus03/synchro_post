@@ -8,10 +8,12 @@
 
 class UCombatPresentation;
 class UCombatEffect;
+class UCombatHitArea;
 class USkillActivation;
+class UTexture2D;
 
 /*
-* 스킬 하나의 정의. 데이터 + 효과 + 연출 대본
+* 스킬 하나의 정의: 표시 정보, 발동 방식, 맞는 범위, 효과, 연출 대본
 */
 UCLASS()
 class SYNCHROPOST_API USkillDataAsset : public UPrimaryDataAsset
@@ -26,13 +28,22 @@ public:
 
 	// ======================================== PROPERTIES ========================================
 public:
-	// 이름, 타게팅
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill|Data")
-	FSkillData SkillData;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill|Display")
+	FText SkillName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill|Display")
+	TObjectPtr<UTexture2D> SkillIcon;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill|Display", meta = (MultiLine = true))
+	FText Description;
 
 	// 어떻게 발동하나. 수동은 하나까지
 	UPROPERTY(EditAnywhere, Instanced, BlueprintReadOnly, Category = "Skill|Activation")
 	TArray<TObjectPtr<USkillActivation>> Activations;
+
+	// 기준 칸에서 누가 맞나. 모든 발동 방식이 같이 쓴다
+	UPROPERTY(EditAnywhere, Instanced, BlueprintReadOnly, Category = "Skill|Hit Area")
+	TObjectPtr<UCombatHitArea> HitArea;
 
 	// 무엇을 하는지, 위에서부터 차례대로 실행됨.
 	UPROPERTY(EditAnywhere, Instanced, BlueprintReadOnly, Category = "Skill|Effect")

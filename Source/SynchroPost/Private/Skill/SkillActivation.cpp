@@ -1,4 +1,5 @@
 ﻿#include "Skill/SkillActivation.h"
+#include "Skill/SkillAimRule.h"
 #include "Types/SPGameplayTags.h"
 
 USkillActivation_Manual::USkillActivation_Manual()

@@ -49,20 +49,15 @@ public:
 	// 수동 발동 방식의 상태·쿨다운·비용을 서버의 스킬 인스턴스로 판정한다. 클라이언트 UI는 GetRemainingCooldownTurns로 복제된 쿨다운을 읽는다.
 	bool CanExecuteSkill(const FGameplayTag& SkillSlotTag) const;
 
-	UFUNCTION(BlueprintCallable, Category = "Skill")
+	// 서버 전용. 수동 발동 방식으로 쓴다
 	bool ExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkillTargetData& Target);
 
-	// Get the tiles that are within the skill's range.
-	UFUNCTION(BlueprintCallable, Category = "Skill")
+	// === 수동 조준 (클라 미리보기용). 없는 슬롯이면 빈 목록 ===
+
+	int32 GetSelectionCount(const FGameplayTag& SkillSlotTag) const;
 	TArray<FIntPoint> GetSkillRangeTiles(const FGameplayTag& SkillSlotTag) const;
-
-	// Get the valid target tiles for the skill.
-	UFUNCTION(BlueprintCallable, Category = "Skill")
-	TArray<FIntPoint> GetValidTargetTiles(const FGameplayTag& SkillSlotTag) const;
-
-	// Get the tiles that will be affected by the skill when targeting a specific tile.
-	UFUNCTION(BlueprintCallable, Category = "Skill")
-	TArray<FIntPoint> GetAffectedTiles(const FGameplayTag& SkillSlotTag, const FIntPoint& TargetCoord) const;
+	TArray<FIntPoint> GetSelectableTiles(const FGameplayTag& SkillSlotTag) const;
+	TArray<FIntPoint> GetAffectedTiles(const FGameplayTag& SkillSlotTag, const FIntPoint& Center) const;
 
 	/*
 	* 이 DA의 스킬 인스턴스를 찾고 없으면 생성한다. 서버,클라가 각자 로컬로 생성한다.
@@ -102,19 +97,12 @@ public:
 	// SkillCue 를 브로드캐스트하는 함수. (AnimNotify_SkillCue에서 호출)
 	void BroadcastSkillCue(FGameplayTag CueTag) { OnSkillCueEvent.Broadcast(CueTag); }
 
-	// Getter
-
-	UFUNCTION(BlueprintCallable, Category = "Skill")
-	FSkillData GetSkillData(const FGameplayTag& SkillSlotTag) const;
-
 protected:
 	// Called when the game starts
 	virtual void BeginPlay() override;
 
 	UFUNCTION()
 	void OnRep_CurrentResources();
-
-	FSkillExecutionContext BuildExecutionContext() const;
 
 	/*자원을 스탯 최대치로 채움*/
 	void RefillResource();
