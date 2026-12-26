@@ -34,17 +34,21 @@ struct FSkillCooldown
 	UPROPERTY()
 	TObjectPtr<USkillDataAsset> SkillAsset;
 
+	// 어느 발동 방식의 쿨다운인가 (USkillActivation::Label)
+	UPROPERTY()
+	FName ActivationLabel;
+
 	UPROPERTY()
 	int32 RemainingTurns = 0;
 
 	bool operator==(const FSkillCooldown& Other) const
 	{
-		return SkillAsset == Other.SkillAsset && RemainingTurns == Other.RemainingTurns;
+		return SkillAsset == Other.SkillAsset && ActivationLabel == Other.ActivationLabel && RemainingTurns == Other.RemainingTurns;
 	}
 };
 
 
-// Skill Cost Structure
+// 유닛이 가진 자원 하나의 양
 USTRUCT(BlueprintType)
 struct FSkillResource
 {
@@ -157,26 +161,8 @@ struct FSkillData
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill")
 	TObjectPtr<UTexture2D> SkillIcon;
 
-	// 스킬 사용 후 다시 쓸 수 있을 때까지 기다리는 턴 수. 0이면 쿨 타임 없음
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill", meta = (ClampMin = "0"))
-	int32 BaseCooldown = 0;
-
-	// 스킬을 시전하기 위한 자원을 설정합니다.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill")
-	TArray<FSkillResource> SkillCost;
-
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill")
 	FSkillTargetingRule TargetingRule;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill" ,meta = (Categories = "Skill.StatusEffect"))
-	FGameplayTagContainer BlockingTags;
-
-	FSkillData()
-	{
-		BlockingTags.AddTag(SPTags::StatusEffect::CC::Silence);
-		BlockingTags.AddTag(SPTags::StatusEffect::CC::Stun);
-	}
-	
 };
 
 
@@ -187,16 +173,10 @@ struct FSkillExecutionContext
 	GENERATED_BODY()
 
 	UPROPERTY(BlueprintReadWrite)
-	FGameplayTagContainer StateTags;
-
-	UPROPERTY(BlueprintReadWrite)
 	FIntPoint CasterCoordinate = FIntPoint::ZeroValue;
 
 	UPROPERTY(BlueprintReadWrite)
 	EFaction CasterFaction = EFaction::Neutral;
-
-	UPROPERTY(BlueprintReadWrite, meta = (Categories = "Skill.Slot"))
-	FGameplayTag SkillSlotTag;
 
 	UPROPERTY(BlueprintReadWrite)
 	FIntPoint AimCoordinate = FIntPoint::ZeroValue;

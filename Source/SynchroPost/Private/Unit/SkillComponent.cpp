@@ -5,7 +5,8 @@
 #include "Unit/UnitStatDataAsset.h"
 #include "Net/UnrealNetwork.h"
 #include "Skill/SkillDataAsset.h"
-#include "Unit/StateComponent.h"
+#include "Skill/SkillActivation.h"
+#include "Unit/StatComponent.h"
 #include "Framework/TurnManager.h"
 #include "Framework/CombatEventComponent.h"
 #include "Unit/Unit.h"
@@ -26,8 +27,6 @@ void USkillComponent::BeginPlay()
 	Super::BeginPlay();
 
 	OwnerUnit = Cast<AUnit>(GetOwner());
-	CachedStateComponent = GetOwner()->FindComponentByClass<UStateComponent>();
-	
 }
 
 
@@ -90,10 +89,16 @@ int32 USkillComponent::GetRemainingCooldownTurns(const FGameplayTag& SkillSlotTa
 		return 0;
 	}
 
-	const USkillDataAsset* SkillAsset = Entry->Skill->GetSkillAsset();
-	const FSkillCooldown* Cooldown = SkillCooldowns.FindByPredicate([SkillAsset](const FSkillCooldown& SkillCooldown)
+	const USkillActivation_Manual* Manual = Entry->Skill->GetManualActivation();
+	if (Manual == nullptr)
 	{
-		return SkillCooldown.SkillAsset.Get() == SkillAsset;
+		return 0;
+	}
+
+	const USkillDataAsset* SkillAsset = Entry->Skill->GetSkillAsset();
+	const FSkillCooldown* Cooldown = SkillCooldowns.FindByPredicate([SkillAsset, Manual](const FSkillCooldown& SkillCooldown)
+	{
+		return SkillCooldown.SkillAsset.Get() == SkillAsset && SkillCooldown.ActivationLabel == Manual->Label;
 	});
 	return Cooldown != nullptr ? Cooldown->RemainingTurns : 0;
 }
@@ -128,91 +133,37 @@ USkillInstance* USkillComponent::FindSkillByTag(const FGameplayTag& SkillSlotTag
 
 bool USkillComponent::CanExecuteSkill(const FGameplayTag& SkillSlotTag) const
 {
-	return CanExecuteSkill(SkillSlotTag, BuildExecutionContext());
-}
-
-bool USkillComponent::CanExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkillExecutionContext& Context) const
-{
-	if (CheckCommonState() == false)
-	{
-		return false;
-	}
-
-	USkillInstance* Skill = FindSkillByTag(SkillSlotTag);
-	if (Skill == nullptr)
-	{
-		return false;
-	}
-
-
-	const FSkillData& SkillData = Skill->GetSkillData();
-
-	// Blocking Tag 검사
-	if (Context.StateTags.HasAny(SkillData.BlockingTags))
-	{
-		return false;
-	}
-
-	// 쿨다운 검사
-	if (Skill->GetCurrentCooldown() > 0)
-	{
-		return false;
-	}
-
-	// 스킬 리소스 검사
-	for (const FSkillResource& Cost : SkillData.SkillCost)
-	{
-		if (HasEnoughResource(Cost.ResourceTag, Cost.Value) == false)
-		{
-			return false;
-		}
-	}
-
-	return true;
+	const USkillInstance* Skill = FindSkillByTag(SkillSlotTag);
+	const USkillActivation_Manual* Manual = Skill != nullptr ? Skill->GetManualActivation() : nullptr;
+	return Manual != nullptr && Skill->S_CanActivate(*Manual);
 }
 
 bool USkillComponent::ExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkillTargetData& Target)
 {
 	if (GetOwnerRole() != ROLE_Authority)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("ExecuteSkill should be called on the server."));
+		UE_LOG(LogSP, Warning, TEXT("[Skill] 서버가 아닌 곳에서 실행 시도 | Owner=%s"), *GetNameSafe(GetOwner()));
 		return false;
 	}
-	
+
 	// 스킬을 하나의 액션으로 묶기
 	FCombatActionScope ActionScope(OwnerUnit ? OwnerUnit->GetCombatEventComponent() : nullptr);
-	
+
 	USkillInstance* Skill = FindSkillByTag(SkillSlotTag);
 	if (Skill == nullptr)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Skill not found for tag: %s"), *SkillSlotTag.ToString());
 		return false;
 	}
 
-	// 스킬 실행 컨텍스트를 구성
 	FSkillExecutionContext Context = BuildExecutionContext();
-	Context.SkillSlotTag = SkillSlotTag;
 	Context.AimCoordinate = Target.SelectedTiles.IsEmpty() ? Context.CasterCoordinate : Target.SelectedTiles[0];
-
-	if (CanExecuteSkill(SkillSlotTag, Context) == false)
+	if (Skill->S_ExecuteManual(Target, Context) == false)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Cannot execute skill for tag: %s"), *SkillSlotTag.ToString());
+		UE_LOG(LogSP, Warning, TEXT("[Skill] 실행 거부 | Owner=%s 슬롯=%s 찍은 칸=%d개"),
+			*GetNameSafe(GetOwner()), *SkillSlotTag.ToString(), Target.SelectedTiles.Num());
 		return false;
 	}
-	if(Skill->CanExecuteOnTarget(Target, Context) == false)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Skill cannot be executed on the provided target for tag: %s"), *SkillSlotTag.ToString());
-		return false;
-	}
-
-	const FSkillData& SkillData = Skill->GetSkillData();
-	for (const FSkillResource& Cost : SkillData.SkillCost)
-	{
-		ConsumeResource(Cost.ResourceTag, Cost.Value);
-	}
-	Skill->S_ExecuteSkill(Target, Context);
 	S_RefreshSkillCooldowns();
-
 	return true;
 }
 
@@ -279,7 +230,7 @@ void USkillComponent::ReduceCooldownsByOneTurn()
 	{
 		if (Pair.Value)
 		{
-			Pair.Value->DecreaseCooldown();
+			Pair.Value->S_ReduceCooldownsByOneTurn();
 		}
 	}
 	S_RefreshSkillCooldowns();
@@ -312,25 +263,10 @@ bool USkillComponent::HasEnoughResource(const FGameplayTag& ResourceTag, int32 R
 	return false;
 }
 
-bool USkillComponent::CheckCommonState() const
-{
-	return true;
-}
-
-FGameplayTagContainer USkillComponent::GetSiblingStateTag() const
-{
-	if (CachedStateComponent)
-	{
-		return CachedStateComponent->GetStateTags();
-	}
-	return FGameplayTagContainer::EmptyContainer;
-}
-
 FSkillExecutionContext USkillComponent::BuildExecutionContext() const
 {
 	FSkillExecutionContext Context;
 
-	Context.StateTags = GetSiblingStateTag();
 	if (OwnerUnit)
 	{
 		Context.CasterCoordinate = OwnerUnit->GetGridPosition();
@@ -340,7 +276,7 @@ FSkillExecutionContext USkillComponent::BuildExecutionContext() const
 	return Context;
 }
 
-void USkillComponent::ConsumeResource(const FGameplayTag& ResourceTag, int32 Amount)
+void USkillComponent::S_ConsumeResource(const FGameplayTag& ResourceTag, int32 Amount)
 {
 	if (FSkillResource* Found = FindResource(ResourceTag))
 	{
@@ -384,11 +320,16 @@ void USkillComponent::S_RefreshSkillCooldowns()
 	TArray<FSkillCooldown> UpdatedCooldowns;
 	for (const auto& [SkillAsset, Skill] : SkillInstanceByAsset)
 	{
-		if (Skill != nullptr && Skill->GetCurrentCooldown() > 0)
+		if (Skill == nullptr)
+		{
+			continue;
+		}
+		for (const TPair<FName, int32>& Pair : Skill->GetRemainingTurnsByLabel())
 		{
 			FSkillCooldown& Cooldown = UpdatedCooldowns.AddDefaulted_GetRef();
 			Cooldown.SkillAsset = SkillAsset;
-			Cooldown.RemainingTurns = Skill->GetCurrentCooldown();
+			Cooldown.ActivationLabel = Pair.Key;
+			Cooldown.RemainingTurns = Pair.Value;
 		}
 	}
 

@@ -10,7 +10,6 @@ class USkillInstance;
 class USkillDataAsset;
 class UUnitDataAsset;
 class AUnit;
-class UStateComponent;
 class UTurnManager;
 class UUnitStatDataAsset;
 
@@ -44,11 +43,11 @@ public:
 	USkillInstance* FindSkillByTag(const FGameplayTag& SkillSlotTag) const;
 
 	const TArray<FSkillEntry>& GetSkillEntries() const { return SkillEntries; }
+	// 수동 발동 방식의 남은 쿨다운
 	int32 GetRemainingCooldownTurns(const FGameplayTag& SkillSlotTag) const;
 
-	// 서버의 스킬 인스턴스로 판정한다. 클라이언트 UI는 GetRemainingCooldownTurns로 복제된 쿨다운을 읽는다.
+	// 수동 발동 방식의 상태·쿨다운·비용을 서버의 스킬 인스턴스로 판정한다. 클라이언트 UI는 GetRemainingCooldownTurns로 복제된 쿨다운을 읽는다.
 	bool CanExecuteSkill(const FGameplayTag& SkillSlotTag) const;
-	bool CanExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkillExecutionContext& Context) const;
 
 	UFUNCTION(BlueprintCallable, Category = "Skill")
 	bool ExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkillTargetData& Target);
@@ -97,6 +96,9 @@ public:
 
 	void ReduceCooldownsByOneTurn();
 
+	bool HasEnoughResource(const FGameplayTag& ResourceTag, int32 RequireValue) const;
+	void S_ConsumeResource(const FGameplayTag& ResourceTag, int32 Amount);
+
 	// SkillCue 를 브로드캐스트하는 함수. (AnimNotify_SkillCue에서 호출)
 	void BroadcastSkillCue(FGameplayTag CueTag) { OnSkillCueEvent.Broadcast(CueTag); }
 
@@ -112,18 +114,7 @@ protected:
 	UFUNCTION()
 	void OnRep_CurrentResources();
 
-	bool HasEnoughResource(const FGameplayTag& ResourceTag, int32 RequireValue) const;
-
-	bool CheckCommonState() const;
-
-	UFUNCTION(BlueprintCallable, Category = "Skill")
-	FGameplayTagContainer GetSiblingStateTag() const;
-
-	UFUNCTION(BlueprintCallable, Category = "Skill")
 	FSkillExecutionContext BuildExecutionContext() const;
-
-	UFUNCTION(BlueprintCallable, Category = "Skill")
-	void ConsumeResource(const FGameplayTag& ResourceTag, int32 Amount);
 
 	/*자원을 스탯 최대치로 채움*/
 	void RefillResource();
@@ -146,9 +137,6 @@ protected:
 
 	UPROPERTY()
 	TObjectPtr<AUnit> OwnerUnit;
-
-	UPROPERTY()
-	TObjectPtr<UStateComponent> CachedStateComponent;
 
 	UPROPERTY()
 	TObjectPtr<UTurnManager> CachedTurnManager;

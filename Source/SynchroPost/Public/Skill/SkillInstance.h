@@ -6,6 +6,8 @@
 #include "SkillInstance.generated.h"
 
 class AUnit;
+class USkillActivation;
+class USkillActivation_Manual;
 class USkillDataAsset;
 class USkillComponent;
 
@@ -27,10 +29,19 @@ public:
 	const USkillDataAsset* GetSkillAsset() const { return SkillDataAsset; }
 	AUnit* GetOwnerUnit() const;
 
-	int32 GetCurrentCooldown() const { return CurrentCooldown; }
-	void DecreaseCooldown();
+	// 수동 발동 방식. 자동 발동만 있는 스킬이면 nullptr
+	const USkillActivation_Manual* GetManualActivation() const;
 
-	void S_ExecuteSkill(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context);
+	// 막는 상태·쿨다운·비용 검사. 쿨다운은 서버에만 있으므로 서버에서 판정한다
+	bool S_CanActivate(const USkillActivation& Activation) const;
+
+	// 수동 발동: 검사 → 비용·쿨다운 확정 → 실행. 못 쓰는 상황이면 아무것도 바꾸지 않고 false
+	bool S_ExecuteManual(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context);
+
+	void S_ReduceCooldownsByOneTurn();
+
+	// 쿨다운이 남은 발동 방식만 들어 있다
+	const TMap<FName, int32>& GetRemainingTurnsByLabel() const { return RemainingTurnsByLabel; }
 
 	bool CanExecuteOnTarget(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context) const;
 	bool IsValidSingleTargetTile(const FIntPoint& Coord, const FSkillExecutionContext& Context) const;
@@ -40,6 +51,9 @@ public:
 	TArray<FIntPoint> GetValidTargetTiles(const FSkillExecutionContext& Context) const;
 
 private:
+	void S_CommitCost(const USkillActivation& Activation);
+	void S_Execute(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context);
+
 	bool IsWithinCastRange(const FIntPoint& TargetCoord, int32 CastRange, const FSkillExecutionContext& Context) const;
 
 	// 이 칸이 마스크를 만족하는가. 빈 칸은 EmptyTile 비트로 판단
@@ -56,5 +70,6 @@ private:
 	UPROPERTY()
 	TObjectPtr<USkillComponent> OwnerComp;
 
-	int32 CurrentCooldown = 0;
+	// 서버 전용. 클라는 USkillComponent가 복제한 값을 읽는다
+	TMap<FName, int32> RemainingTurnsByLabel;
 };

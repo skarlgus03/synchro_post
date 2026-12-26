@@ -7,6 +7,8 @@
 #include "SynchroPost.h"
 #include "Math/GridMath.h"
 #include "Skill/SkillTargetRules.h"
+#include "Skill/SkillActivation.h"
+#include "Unit/StateComponent.h"
 #include "Skill/CombatEffect.h"
 
 
@@ -44,13 +46,72 @@ void USkillInstance::InitializeSkill(USkillDataAsset* InSkillDataAsset, USkillCo
 {
 	SkillDataAsset = InSkillDataAsset;
 	OwnerComp = InOwnerComp;
-	CurrentCooldown = 0;
+	RemainingTurnsByLabel.Reset();
 }
 
-void USkillInstance::S_ExecuteSkill(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context)
+const USkillActivation_Manual* USkillInstance::GetManualActivation() const
 {
-	CurrentCooldown = GetSkillData().BaseCooldown;
+	if (SkillDataAsset != nullptr)
+	{
+		for (const USkillActivation* Activation : SkillDataAsset->Activations)
+		{
+			if (const USkillActivation_Manual* Manual = Cast<USkillActivation_Manual>(Activation))
+			{
+				return Manual;
+			}
+		}
+	}
+	return nullptr;
+}
 
+bool USkillInstance::S_CanActivate(const USkillActivation& Activation) const
+{
+	const AUnit* Owner = GetOwnerUnit();
+	const UStateComponent* States = Owner != nullptr ? Owner->GetStateComponent() : nullptr;
+	if (States != nullptr && States->GetStateTags().HasAny(Activation.BlockingTags))
+	{
+		return false;
+	}
+	if (RemainingTurnsByLabel.FindRef(Activation.Label) > 0)
+	{
+		return false;
+	}
+	for (const FSkillResource& Cost : Activation.Cost)
+	{
+		if (OwnerComp == nullptr || OwnerComp->HasEnoughResource(Cost.ResourceTag, Cost.Value) == false)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+bool USkillInstance::S_ExecuteManual(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context)
+{
+	const USkillActivation_Manual* Manual = GetManualActivation();
+	if (Manual == nullptr || S_CanActivate(*Manual) == false || CanExecuteOnTarget(TargetData, Context) == false)
+	{
+		return false;
+	}
+	S_CommitCost(*Manual);
+	S_Execute(TargetData, Context);
+	return true;
+}
+
+void USkillInstance::S_CommitCost(const USkillActivation& Activation)
+{
+	for (const FSkillResource& Cost : Activation.Cost)
+	{
+		OwnerComp->S_ConsumeResource(Cost.ResourceTag, Cost.Value);
+	}
+	if (Activation.Cooldown > 0)
+	{
+		RemainingTurnsByLabel.Add(Activation.Label, Activation.Cooldown);
+	}
+}
+
+void USkillInstance::S_Execute(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context)
+{
 	FEffectExecution Execution;
 	Execution.Source = this;
 	Execution.SourceAsset = SkillDataAsset;
@@ -202,11 +263,14 @@ TArray<FIntPoint> USkillInstance::GetValidTargetTiles(const FSkillExecutionConte
 	return ValidTiles;
 }
 
-void USkillInstance::DecreaseCooldown()
+void USkillInstance::S_ReduceCooldownsByOneTurn()
 {
-	if (CurrentCooldown > 0)
+	for (auto It = RemainingTurnsByLabel.CreateIterator(); It; ++It)
 	{
-		--CurrentCooldown;
+		if (--It.Value() <= 0)
+		{
+			It.RemoveCurrent();
+		}
 	}
 }
 
