@@ -254,6 +254,27 @@ struct FANCYDETAILSCORE_API FFancyActionFunctionSpec
 };
 
 /**
+ * 자동 생성 탭 옆에 추가되는 커스텀 UMG Extra Tab 명세.
+ * FancyDetailsCore의 UMG 비의존 원칙을 지키기 위해 위젯 클래스는 순수 경로 문자열로 보관한다.
+ */
+struct FANCYDETAILSCORE_API FFancyExtraTabSpec
+{
+	FName TabName = NAME_None;
+	FText DisplayName;
+	FString WidgetClassPath;
+};
+
+/**
+ * C++ 모듈에서 특정 UClass에 등록하는 UMG UI 오버라이드 명세(FancyDetailsCore 순수 데이터).
+ */
+struct FANCYDETAILSCORE_API FFancyClassUIOverrideSpec
+{
+	FString PreviewWidgetClassPath;
+	TArray<FFancyExtraTabSpec> ExtraTabs;
+	FString FullOverrideWidgetClassPath;
+};
+
+/**
  * 분석기(FFancyPropertyAnalyzer)와 StyleSheet(.fancystyle.json)가 공유하는
  * 메모리 내 레이아웃 IR(중간 표현).
  */
@@ -302,6 +323,15 @@ struct FANCYDETAILSCORE_API FFancyLayoutModel
 	/** 기본 테마 프리셋 이름 (.fancytheme.json 또는 내장 프리셋). */
 	FName ThemeName = FName(TEXT("DefaultDark"));
 
+	/** Preview Slot Override용 UMG 위젯 클래스 경로 (IFancyPreviewWidget 구현 필수). */
+	FString PreviewWidgetClassPath;
+
+	/** 자동 탭 뒤에 추가할 커스텀 UMG Extra Tab 목록. */
+	TArray<FFancyExtraTabSpec> ExtraTabs;
+
+	/** Full Custom Override용 UMG 위젯 클래스 경로 (워크스페이스 전체 교체). */
+	FString FullOverrideWidgetClassPath;
+
 	bool HasContainers() const
 	{
 		return Containers.Num() > 0;
@@ -325,5 +355,25 @@ struct FANCYDETAILSCORE_API FFancyLayoutModel
 	bool HasAnyPreviewFields() const
 	{
 		return Preview2DFields.Num() > 0 || Preview3DFields.Num() > 0;
+	}
+
+	bool HasPreviewWidgetOverride() const
+	{
+		return PreviewWidgetClassPath.IsEmpty() == false;
+	}
+
+	bool HasExtraTabs() const
+	{
+		return ExtraTabs.Num() > 0;
+	}
+
+	bool HasFullOverrideWidget() const
+	{
+		return FullOverrideWidgetClassPath.IsEmpty() == false;
+	}
+
+	bool HasAnyPreviewSource() const
+	{
+		return HasAnyPreviewFields() || HasPreviewWidgetOverride();
 	}
 };

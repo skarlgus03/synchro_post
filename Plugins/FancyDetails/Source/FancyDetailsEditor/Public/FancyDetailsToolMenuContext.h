@@ -34,4 +34,7 @@ public:
 	TFunction<bool()> IsPreviewVisible;
 	TFunction<void()> OnRevalidateRequested;
 	TFunction<void()> OnSaveStyleRequested;
+	TFunction<void()> OnToggleFullOverride;
+	TFunction<bool()> IsFullOverrideAvailable;
+	TFunction<bool()> IsFullOverrideActive;
 };

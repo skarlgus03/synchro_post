@@ -12,6 +12,7 @@
 #include "HAL/IConsoleManager.h"
 #include "HotReload/FancyStyleHotReloadWatcher.h"
 #include "Kismet2/BlueprintEditorUtils.h"
+#include "Panels/SFancyAssetBrowserPanel.h"
 #include "Panels/SFancyCategoryDetailsPanel.h"
 #include "Panels/SFancyDetailsWindow.h"
 #include "Panels/SFancyMasterDetailPanel.h"
@@ -146,6 +147,18 @@ namespace FancyDetailsEditorModulePrivate
 				}
 				return Panel;
 			}));
+
+		Registry.RegisterPanelFactory(
+			FName(TEXT("AssetBrowser")),
+			FOnCreateFancyPanel::CreateLambda([](const FFancyPanelBuildArgs& Args) -> TSharedPtr<SWidget>
+			{
+				if (Args.Context.IsValid() == false)
+				{
+					return nullptr;
+				}
+				return SNew(SFancyAssetBrowserPanel)
+					.Context(Args.Context);
+			}));
 	}
 
 	void UnregisterBuiltinPanelFactories()
@@ -154,6 +167,7 @@ namespace FancyDetailsEditorModulePrivate
 		Registry.UnregisterPanelFactory(FName(TEXT("CategoryDetails")));
 		Registry.UnregisterPanelFactory(FName(TEXT("MasterDetail")));
 		Registry.UnregisterPanelFactory(FName(TEXT("Preview2D")));
+		Registry.UnregisterPanelFactory(FName(TEXT("AssetBrowser")));
 	}
 }
 
@@ -339,6 +353,30 @@ void FFancyDetailsEditorModule::RegisterToolbarMenu()
 			TFunction<void()> TogglePreviewFn = MenuCtx->OnTogglePreview;
 			TFunction<bool()> IsPreviewToggleVisibleFn = MenuCtx->IsPreviewToggleVisible;
 			TFunction<bool()> IsPreviewVisibleFn = MenuCtx->IsPreviewVisible;
+			TFunction<void()> ToggleFullOverrideFn = MenuCtx->OnToggleFullOverride;
+			TFunction<bool()> IsFullOverrideAvailableFn = MenuCtx->IsFullOverrideAvailable;
+			TFunction<bool()> IsFullOverrideActiveFn = MenuCtx->IsFullOverrideActive;
+
+			if (IsFullOverrideAvailableFn && IsFullOverrideAvailableFn())
+			{
+				InSection.AddEntry(FToolMenuEntry::InitToolBarButton(
+					TEXT("ToggleFullOverride"),
+					FUIAction(FExecuteAction::CreateLambda([ToggleFullOverrideFn]()
+					{
+						if (ToggleFullOverrideFn)
+						{
+							ToggleFullOverrideFn();
+						}
+					})),
+					TAttribute<FText>::CreateLambda([IsFullOverrideActiveFn]() -> FText
+					{
+						const bool bActive = IsFullOverrideActiveFn && IsFullOverrideActiveFn();
+						return bActive
+							? LOCTEXT("FullOverrideCustomLabel", "View: Custom")
+							: LOCTEXT("FullOverrideAutoLabel", "View: Auto");
+					}),
+					LOCTEXT("FullOverrideToggleTip", "Switch between Full Custom UMG layout and Automatic FancyDetails layout.")));
+			}
 
 			if (IsBrowserVisibleFn && IsBrowserVisibleFn())
 			{

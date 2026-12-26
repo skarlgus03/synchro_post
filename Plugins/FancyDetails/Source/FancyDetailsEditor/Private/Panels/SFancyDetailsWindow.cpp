@@ -73,6 +73,12 @@ SFancyDetailsWindow::~SFancyDetailsWindow()
 		Preview3DItemsUpdatedHandle.Reset();
 	}
 
+	if (PreviewUMGControl.IsValid() && PreviewUMGItemsUpdatedHandle.IsValid())
+	{
+		PreviewUMGControl->OnPreviewItemsUpdated().Remove(PreviewUMGItemsUpdatedHandle);
+		PreviewUMGItemsUpdatedHandle.Reset();
+	}
+
 	if (Context.IsValid())
 	{
 		if (TargetChangingHandle.IsValid())
@@ -190,6 +196,20 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 		}
 	}
 
+	// FancyDetailsUMG 모듈이 로드돼 등록된 경우에만 UMG Preview Slot 패널을 생성한다(단방향 모듈 경계 유지).
+	if (FFancyPanelRegistry::Get().HasPanelFactory(FName(TEXT("UMGSlot"))))
+	{
+		FFancyPanelBuildArgs PreviewUMGBuildArgs;
+		PreviewUMGBuildArgs.Context = Context;
+		PreviewUMGBuildArgs.PanelType = FName(TEXT("UMGSlot"));
+		PreviewUMGBuildArgs.OutPreviewControl = &PreviewUMGControl;
+		PreviewUMGWidget = FFancyPanelRegistry::Get().CreatePanel(PreviewUMGBuildArgs);
+		if (PreviewUMGControl.IsValid())
+		{
+			PreviewUMGItemsUpdatedHandle = PreviewUMGControl->OnPreviewItemsUpdated().AddSP(this, &SFancyDetailsWindow::HandlePreviewItemsUpdated);
+		}
+	}
+
 	ChildSlot
 	[
 		SNew(SBorder)
@@ -233,53 +253,74 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 				+ SHorizontalBox::Slot()
 				.FillWidth(1.0f)
 				[
-					SNew(SVerticalBox)
+					SAssignNew(WorkspaceSwitcher, SWidgetSwitcher)
 
-					+ SVerticalBox::Slot()
-					.AutoHeight()
-					.Padding(6.0f, 2.0f)
+					+ SWidgetSwitcher::Slot()
 					[
-						SAssignNew(TabBarBox, SHorizontalBox)
-					]
+						SNew(SHorizontalBox)
 
-					+ SVerticalBox::Slot()
-					.FillHeight(1.0f)
-					[
-						SAssignNew(ContentSwitcher, SWidgetSwitcher)
-					]
-				]
-
-				+ SHorizontalBox::Slot()
-				.AutoWidth()
-				[
-					SNew(SBox)
-					.WidthOverride(340.0f)
-					.Visibility(this, &SFancyDetailsWindow::GetPreviewDrawerVisibility)
-					[
-						SNew(SVerticalBox)
-
-						+ SVerticalBox::Slot()
-						.AutoHeight()
+						+ SHorizontalBox::Slot()
+						.FillWidth(1.0f)
 						[
-							SAssignNew(PreviewModeSwitcherHost, SBox)
-							.Visibility(this, &SFancyDetailsWindow::GetPreviewModeSwitcherVisibility)
-						]
+							SNew(SVerticalBox)
 
-						+ SVerticalBox::Slot()
-						.FillHeight(1.0f)
-						[
-							SAssignNew(PreviewContentSwitcher, SWidgetSwitcher)
-
-							+ SWidgetSwitcher::Slot()
+							+ SVerticalBox::Slot()
+							.AutoHeight()
+							.Padding(6.0f, 2.0f)
 							[
-								Preview2DWidget.IsValid() ? Preview2DWidget.ToSharedRef() : SNullWidget::NullWidget
+								SAssignNew(TabBarBox, SHorizontalBox)
 							]
 
-							+ SWidgetSwitcher::Slot()
+							+ SVerticalBox::Slot()
+							.FillHeight(1.0f)
 							[
-								Preview3DWidget.IsValid() ? Preview3DWidget.ToSharedRef() : SNullWidget::NullWidget
+								SAssignNew(ContentSwitcher, SWidgetSwitcher)
 							]
 						]
+
+						+ SHorizontalBox::Slot()
+						.AutoWidth()
+						[
+							SNew(SBox)
+							.WidthOverride(340.0f)
+							.Visibility(this, &SFancyDetailsWindow::GetPreviewDrawerVisibility)
+							[
+								SNew(SVerticalBox)
+
+								+ SVerticalBox::Slot()
+								.AutoHeight()
+								[
+									SAssignNew(PreviewModeSwitcherHost, SBox)
+									.Visibility(this, &SFancyDetailsWindow::GetPreviewModeSwitcherVisibility)
+								]
+
+								+ SVerticalBox::Slot()
+								.FillHeight(1.0f)
+								[
+									SAssignNew(PreviewContentSwitcher, SWidgetSwitcher)
+
+									+ SWidgetSwitcher::Slot()
+									[
+										Preview2DWidget.IsValid() ? Preview2DWidget.ToSharedRef() : SNullWidget::NullWidget
+									]
+
+									+ SWidgetSwitcher::Slot()
+									[
+										Preview3DWidget.IsValid() ? Preview3DWidget.ToSharedRef() : SNullWidget::NullWidget
+									]
+
+									+ SWidgetSwitcher::Slot()
+									[
+										PreviewUMGWidget.IsValid() ? PreviewUMGWidget.ToSharedRef() : SNullWidget::NullWidget
+									]
+								]
+							]
+						]
+					]
+
+					+ SWidgetSwitcher::Slot()
+					[
+						SAssignNew(FullCustomHost, SBox)
 					]
 				]
 			]
@@ -299,27 +340,13 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 void SFancyDetailsWindow::PostUndo(bool bSuccess)
 {
 	ScheduleDebouncedValidation();
-	if (Preview2DControl.IsValid())
-	{
-		Preview2DControl->RefreshItems();
-	}
-	if (Preview3DControl.IsValid())
-	{
-		Preview3DControl->RefreshItems();
-	}
+	RefreshAllPreviewAndCustomControls();
 }
 
 void SFancyDetailsWindow::PostRedo(bool bSuccess)
 {
 	ScheduleDebouncedValidation();
-	if (Preview2DControl.IsValid())
-	{
-		Preview2DControl->RefreshItems();
-	}
-	if (Preview3DControl.IsValid())
-	{
-		Preview3DControl->RefreshItems();
-	}
+	RefreshAllPreviewAndCustomControls();
 }
 
 void SFancyDetailsWindow::SetActiveTabIndex(int32 NewTabIndex)
@@ -329,7 +356,7 @@ void SFancyDetailsWindow::SetActiveTabIndex(int32 NewTabIndex)
 		return;
 	}
 
-	const int32 TotalTabs = 1 + CategoryPanels.Num() + MasterDetailPanels.Num();
+	const int32 TotalTabs = 1 + CategoryPanels.Num() + MasterDetailPanels.Num() + ExtraTabPanels.Num();
 	if (TotalTabs <= 0)
 	{
 		return;
@@ -387,6 +414,31 @@ TSharedPtr<SFancyPreview2DPanel> SFancyDetailsWindow::GetPreview2DPanel() const
 	return nullptr;
 }
 
+TSharedPtr<IFancyPreviewPanelControl> SFancyDetailsWindow::GetExtraTabControl(int32 ExtraTabIndex) const
+{
+	if (ExtraTabControls.IsValidIndex(ExtraTabIndex))
+	{
+		return ExtraTabControls[ExtraTabIndex];
+	}
+	return nullptr;
+}
+
+void SFancyDetailsWindow::SetFullOverrideActive(bool bDoActivate)
+{
+	bHasUserFullOverrideChoice = true;
+	bUserFullOverrideChoice = bDoActivate;
+	bFullOverrideActive = bDoActivate && FullCustomWidget.IsValid();
+	if (WorkspaceSwitcher.IsValid())
+	{
+		WorkspaceSwitcher->SetActiveWidgetIndex(IsFullOverrideActive() ? 1 : 0);
+	}
+	if (FullCustomControl.IsValid())
+	{
+		FullCustomControl->SetPanelShown(IsFullOverrideActive());
+	}
+	SyncPreviewPanelVisibility();
+}
+
 bool SFancyDetailsWindow::IsBrowserVisible() const
 {
 	return bBrowserExpanded && Context.IsValid() && Context->IsTargetAsset();
@@ -401,20 +453,21 @@ bool SFancyDetailsWindow::HasAnyPreviewItems() const
 {
 	const bool bHas2D = Preview2DControl.IsValid() && Preview2DControl->HasPreviewItems();
 	const bool bHas3D = Preview3DControl.IsValid() && Preview3DControl->HasPreviewItems();
-	if (bHas2D || bHas3D)
+	const bool bHasUMG = PreviewUMGControl.IsValid() && PreviewUMGControl->HasPreviewItems();
+	if (bHas2D || bHas3D || bHasUMG)
 	{
 		return true;
 	}
-	if (Preview2DControl.IsValid() == false && Preview3DControl.IsValid() == false && Context.IsValid())
+	if (Preview2DControl.IsValid() == false && Preview3DControl.IsValid() == false && PreviewUMGControl.IsValid() == false && Context.IsValid())
 	{
-		return Context->GetLayoutModel().HasAnyPreviewFields();
+		return Context->GetLayoutModel().HasAnyPreviewSource();
 	}
 	return false;
 }
 
 bool SFancyDetailsWindow::IsPreviewPanelVisible() const
 {
-	if (bPreviewExpanded == false)
+	if (IsFullOverrideActive() || bPreviewExpanded == false)
 	{
 		return false;
 	}
@@ -435,7 +488,7 @@ void SFancyDetailsWindow::SetPreviewExpanded(bool bDoExpand)
 
 void SFancyDetailsWindow::SetActivePreviewModeIndex(int32 NewModeIndex)
 {
-	ActivePreviewModeIndex = FMath::Clamp(NewModeIndex, 0, 1);
+	ActivePreviewModeIndex = FMath::Clamp(NewModeIndex, 0, 2);
 	bHasUserPreviewModeOverride = true;
 	SyncPreviewPanelVisibility();
 }
@@ -489,8 +542,16 @@ void SFancyDetailsWindow::RebuildWorkspace()
 
 	CategoryPanels.Reset();
 	MasterDetailPanels.Reset();
+	ExtraTabPanels.Reset();
+	ExtraTabControls.Reset();
 	BuiltTabKeys.Reset();
 	AllDetailsView.Reset();
+	FullCustomControl.Reset();
+	FullCustomWidget.Reset();
+	if (FullCustomHost.IsValid())
+	{
+		FullCustomHost->SetContent(SNullWidget::NullWidget);
+	}
 
 	const FFancyLayoutModel& Model = Context->GetLayoutModel();
 
@@ -613,6 +674,98 @@ void SFancyDetailsWindow::RebuildWorkspace()
 		BuiltTabKeys.Add(FName(*(TEXT("Container:") + Spec.PropertyChain.ToPathString())));
 	}
 
+	// Extra Tab Override: FancyDetailsUMG가 등록한 "UMGExtraTab" 팩토리를 통해 커스텀 탭 추가.
+	if (Model.ExtraTabs.Num() > 0)
+	{
+		if (FFancyPanelRegistry::Get().HasPanelFactory(FName(TEXT("UMGExtraTab"))))
+		{
+			for (int32 ExtraIdx = 0; ExtraIdx < Model.ExtraTabs.Num(); ++ExtraIdx)
+			{
+				const FFancyExtraTabSpec& ExtraSpec = Model.ExtraTabs[ExtraIdx];
+				TSharedPtr<IFancyPreviewPanelControl> ExtraControl;
+				FFancyPanelBuildArgs BuildArgs;
+				BuildArgs.Context = Context;
+				BuildArgs.PanelType = FName(TEXT("UMGExtraTab"));
+				BuildArgs.ItemIndex = ExtraIdx;
+				BuildArgs.WidgetClassPath = ExtraSpec.WidgetClassPath;
+				BuildArgs.OutPreviewControl = &ExtraControl;
+
+				TSharedPtr<SWidget> BuiltExtraWidget = FFancyPanelRegistry::Get().CreatePanel(BuildArgs);
+				if (BuiltExtraWidget.IsValid() == false)
+				{
+					continue;
+				}
+
+				const int32 TabIdx = NextTabIdx++;
+				TabBarBox->AddSlot()
+					.AutoWidth()
+					.Padding(0.0f, 0.0f, 4.0f, 0.0f)
+					[
+						SNew(SButton)
+						.ButtonColorAndOpacity(this, &SFancyDetailsWindow::GetTabButtonColor, TabIdx)
+						.OnClicked(this, &SFancyDetailsWindow::HandleTabButtonClicked, TabIdx)
+						[
+							SNew(STextBlock)
+							.Text(ExtraSpec.DisplayName.IsEmpty() ? FText::FromName(ExtraSpec.TabName) : ExtraSpec.DisplayName)
+						]
+					];
+
+				ExtraTabPanels.Add(BuiltExtraWidget);
+				ExtraTabControls.Add(ExtraControl);
+				ContentSwitcher->AddSlot()
+					[
+						BuiltExtraWidget.ToSharedRef()
+					];
+				BuiltTabKeys.Add(FName(*(TEXT("ExtraTab:") + ExtraSpec.TabName.ToString())));
+			}
+		}
+		else
+		{
+			UE_LOG(LogFancyDetails, Warning,
+				TEXT("[FancyDetails] ExtraTabs(%d개)가 지정됐지만 FancyDetailsUMG(UMGExtraTab) 모듈이 없어 자동 탭만 표시함"),
+				Model.ExtraTabs.Num());
+		}
+	}
+
+	// Full Custom Override: 툴바·검증 배너·에셋 브라우저 쉘은 유지하고 워크스페이스만 교체한다.
+	if (bSameTarget == false)
+	{
+		bHasUserFullOverrideChoice = false;
+	}
+
+	if (Model.HasFullOverrideWidget())
+	{
+		if (FFancyPanelRegistry::Get().HasPanelFactory(FName(TEXT("UMGFullCustom"))))
+		{
+			FFancyPanelBuildArgs FullArgs;
+			FullArgs.Context = Context;
+			FullArgs.PanelType = FName(TEXT("UMGFullCustom"));
+			FullArgs.WidgetClassPath = Model.FullOverrideWidgetClassPath;
+			FullArgs.OutPreviewControl = &FullCustomControl;
+			FullCustomWidget = FFancyPanelRegistry::Get().CreatePanel(FullArgs);
+			if (FullCustomWidget.IsValid() && FullCustomHost.IsValid())
+			{
+				FullCustomHost->SetContent(FullCustomWidget.ToSharedRef());
+			}
+		}
+		else
+		{
+			UE_LOG(LogFancyDetails, Warning,
+				TEXT("[FancyDetails] FullOverrideWidget('%s')가 지정됐지만 FancyDetailsUMG(UMGFullCustom) 모듈이 없어 자동 레이아웃으로 폴백"),
+				*Model.FullOverrideWidgetClassPath);
+		}
+	}
+
+	bFullOverrideActive = FullCustomWidget.IsValid() && (bHasUserFullOverrideChoice ? bUserFullOverrideChoice : true);
+	if (FullCustomControl.IsValid())
+	{
+		FullCustomControl->SetPanelShown(IsFullOverrideActive());
+	}
+	if (WorkspaceSwitcher.IsValid())
+	{
+		WorkspaceSwitcher->SetActiveWidgetIndex(IsFullOverrideActive() ? 1 : 0);
+	}
+
 	int32 InitialTabIndex = 0;
 	if (MasterDetailPanels.Num() > 0)
 	{
@@ -704,7 +857,7 @@ void SFancyDetailsWindow::RebuildToolbar()
 	{
 		if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
 		{
-			return Self->HasAnyPreviewItems();
+			return Self->IsFullOverrideActive() == false && Self->HasAnyPreviewItems();
 		}
 		return false;
 	};
@@ -713,6 +866,29 @@ void SFancyDetailsWindow::RebuildToolbar()
 		if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
 		{
 			return Self->IsPreviewPanelVisible();
+		}
+		return false;
+	};
+	MenuCtxObj->OnToggleFullOverride = [SelfWeak]()
+	{
+		if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+		{
+			Self->HandleToggleFullOverride();
+		}
+	};
+	MenuCtxObj->IsFullOverrideAvailable = [SelfWeak]() -> bool
+	{
+		if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+		{
+			return Self->HasFullOverrideAvailable();
+		}
+		return false;
+	};
+	MenuCtxObj->IsFullOverrideActive = [SelfWeak]() -> bool
+	{
+		if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+		{
+			return Self->IsFullOverrideActive();
 		}
 		return false;
 	};
@@ -816,19 +992,33 @@ void SFancyDetailsWindow::RebuildPreviewModeSwitcher()
 
 	const int32 Count2D = Preview2DControl.IsValid() ? Preview2DControl->GetPreviewItemCount() : 0;
 	const int32 Count3D = Preview3DControl.IsValid() ? Preview3DControl->GetPreviewItemCount() : 0;
+	const bool bHasUMG = PreviewUMGControl.IsValid() && PreviewUMGControl->HasPreviewItems();
 	const FFancyThemeData Theme = Context.IsValid() ? Context->GetTheme() : FFancyThemeData::MakeDefaultDark();
 
-	PreviewModeSwitcherHost->SetContent(
-		SNew(SBorder)
-		.BorderImage(FAppStyle::GetBrush(TEXT("WhiteBrush")))
-		.BorderBackgroundColor(Theme.PanelBackgroundColor)
-		.Padding(FMargin(6.0f, 4.0f, 6.0f, 2.0f))
-		[
-			SNew(SHorizontalBox)
+	TSharedRef<SHorizontalBox> ModeButtonsBox = SNew(SHorizontalBox);
 
-			+ SHorizontalBox::Slot()
+	if (bHasUMG)
+	{
+		ModeButtonsBox->AddSlot()
 			.FillWidth(1.0f)
 			.Padding(0.0f, 0.0f, 2.0f, 0.0f)
+			[
+				SNew(SButton)
+				.HAlign(HAlign_Center)
+				.ButtonColorAndOpacity(this, &SFancyDetailsWindow::GetPreviewModeButtonColor, 2)
+				.OnClicked(this, &SFancyDetailsWindow::HandlePreviewModeButtonClicked, 2)
+				[
+					SNew(STextBlock)
+					.Text(LOCTEXT("PreviewUMGModeLabel", "Custom"))
+				]
+			];
+	}
+
+	if (Count2D > 0)
+	{
+		ModeButtonsBox->AddSlot()
+			.FillWidth(1.0f)
+			.Padding(2.0f, 0.0f)
 			[
 				SNew(SButton)
 				.HAlign(HAlign_Center)
@@ -838,9 +1028,12 @@ void SFancyDetailsWindow::RebuildPreviewModeSwitcher()
 					SNew(STextBlock)
 					.Text(FText::Format(LOCTEXT("Preview2DModeFmt", "2D ({0})"), FText::AsNumber(Count2D)))
 				]
-			]
+			];
+	}
 
-			+ SHorizontalBox::Slot()
+	if (Count3D > 0)
+	{
+		ModeButtonsBox->AddSlot()
 			.FillWidth(1.0f)
 			.Padding(2.0f, 0.0f, 0.0f, 0.0f)
 			[
@@ -852,7 +1045,16 @@ void SFancyDetailsWindow::RebuildPreviewModeSwitcher()
 					SNew(STextBlock)
 					.Text(FText::Format(LOCTEXT("Preview3DModeFmt", "3D ({0})"), FText::AsNumber(Count3D)))
 				]
-			]
+			];
+	}
+
+	PreviewModeSwitcherHost->SetContent(
+		SNew(SBorder)
+		.BorderImage(FAppStyle::GetBrush(TEXT("WhiteBrush")))
+		.BorderBackgroundColor(Theme.PanelBackgroundColor)
+		.Padding(FMargin(6.0f, 4.0f, 6.0f, 2.0f))
+		[
+			ModeButtonsBox
 		]);
 }
 
@@ -865,24 +1067,76 @@ void SFancyDetailsWindow::CancelValidationDebounce()
 	}
 }
 
+void SFancyDetailsWindow::RefreshAllPreviewAndCustomControls()
+{
+	if (Preview2DControl.IsValid())
+	{
+		Preview2DControl->RefreshItems();
+	}
+	if (Preview3DControl.IsValid())
+	{
+		Preview3DControl->RefreshItems();
+	}
+	if (PreviewUMGControl.IsValid())
+	{
+		PreviewUMGControl->RefreshItems();
+	}
+	for (const TSharedPtr<IFancyPreviewPanelControl>& ExtraControl : ExtraTabControls)
+	{
+		if (ExtraControl.IsValid())
+		{
+			ExtraControl->RefreshItems();
+		}
+	}
+	if (FullCustomControl.IsValid() && IsFullOverrideActive())
+	{
+		FullCustomControl->RefreshItems();
+	}
+}
+
 void SFancyDetailsWindow::SyncPreviewPanelVisibility()
 {
 	const bool bHas2D = Preview2DControl.IsValid() && Preview2DControl->HasPreviewItems();
 	const bool bHas3D = Preview3DControl.IsValid() && Preview3DControl->HasPreviewItems();
+	const bool bHasUMG = PreviewUMGControl.IsValid() && PreviewUMGControl->HasPreviewItems();
 
-	if (bHas2D && bHas3D == false)
+	auto IsModeAvailable = [bHas2D, bHas3D, bHasUMG](int32 ModeIdx) -> bool
 	{
-		ActivePreviewModeIndex = 0;
-	}
-	else if (bHas3D && bHas2D == false)
+		if (ModeIdx == 0)
+		{
+			return bHas2D;
+		}
+		if (ModeIdx == 1)
+		{
+			return bHas3D;
+		}
+		if (ModeIdx == 2)
+		{
+			return bHasUMG;
+		}
+		return false;
+	};
+
+	if (bHasUserPreviewModeOverride == false || IsModeAvailable(ActivePreviewModeIndex) == false)
 	{
-		ActivePreviewModeIndex = 1;
-	}
-	else if (bHas2D && bHas3D && bHasUserPreviewModeOverride == false)
-	{
-		const bool b3DPrimary = Preview3DControl->HasPrimaryPreviewItem();
-		const bool b2DPrimary = Preview2DControl->HasPrimaryPreviewItem();
-		ActivePreviewModeIndex = (b3DPrimary && b2DPrimary == false) ? 1 : 0;
+		if (bHasUMG)
+		{
+			ActivePreviewModeIndex = 2;
+		}
+		else if (bHas2D && bHas3D == false)
+		{
+			ActivePreviewModeIndex = 0;
+		}
+		else if (bHas3D && bHas2D == false)
+		{
+			ActivePreviewModeIndex = 1;
+		}
+		else if (bHas2D && bHas3D)
+		{
+			const bool b3DPrimary = Preview3DControl->HasPrimaryPreviewItem();
+			const bool b2DPrimary = Preview2DControl->HasPrimaryPreviewItem();
+			ActivePreviewModeIndex = (b3DPrimary && b2DPrimary == false) ? 1 : 0;
+		}
 	}
 
 	if (PreviewContentSwitcher.IsValid())
@@ -890,7 +1144,8 @@ void SFancyDetailsWindow::SyncPreviewPanelVisibility()
 		PreviewContentSwitcher->SetActiveWidgetIndex(ActivePreviewModeIndex);
 	}
 
-	// 비활성 모드 패널은 bIsPanelShown=false를 유지해 안 보고 있는 Soft 에셋 및 3D Scene이 불필요하게 로드·생성되지 않게 차단한다.
+	// 비활성 모드(또는 Full Custom 활성 중) 패널은 bIsPanelShown=false를 유지해
+	// 안 보고 있는 Soft 에셋·3D Scene·UMG 위젯이 불필요하게 로드·생성되지 않게 차단한다.
 	const bool bDrawerVisible = IsPreviewPanelVisible();
 	if (Preview2DControl.IsValid())
 	{
@@ -899,6 +1154,10 @@ void SFancyDetailsWindow::SyncPreviewPanelVisibility()
 	if (Preview3DControl.IsValid())
 	{
 		Preview3DControl->SetPanelShown(bDrawerVisible && ActivePreviewModeIndex == 1 && bHas3D);
+	}
+	if (PreviewUMGControl.IsValid())
+	{
+		PreviewUMGControl->SetPanelShown(bDrawerVisible && ActivePreviewModeIndex == 2 && bHasUMG);
 	}
 }
 
@@ -910,6 +1169,12 @@ void SFancyDetailsWindow::HandleToggleBrowser()
 void SFancyDetailsWindow::HandleTogglePreview()
 {
 	SetPreviewExpanded(bPreviewExpanded == false);
+}
+
+void SFancyDetailsWindow::HandleToggleFullOverride()
+{
+	SetFullOverrideActive(IsFullOverrideActive() == false);
+	RebuildToolbar();
 }
 
 void SFancyDetailsWindow::HandleRevalidate()
@@ -984,9 +1249,11 @@ EVisibility SFancyDetailsWindow::GetPreviewDrawerVisibility() const
 
 EVisibility SFancyDetailsWindow::GetPreviewModeSwitcherVisibility() const
 {
-	const bool bHas2D = Preview2DControl.IsValid() && Preview2DControl->HasPreviewItems();
-	const bool bHas3D = Preview3DControl.IsValid() && Preview3DControl->HasPreviewItems();
-	return (bHas2D && bHas3D) ? EVisibility::Visible : EVisibility::Collapsed;
+	const int32 AvailableModeCount =
+		((Preview2DControl.IsValid() && Preview2DControl->HasPreviewItems()) ? 1 : 0)
+		+ ((Preview3DControl.IsValid() && Preview3DControl->HasPreviewItems()) ? 1 : 0)
+		+ ((PreviewUMGControl.IsValid() && PreviewUMGControl->HasPreviewItems()) ? 1 : 0);
+	return (AvailableModeCount >= 2) ? EVisibility::Visible : EVisibility::Collapsed;
 }
 
 EVisibility SFancyDetailsWindow::GetValidationBannerVisibility() const
@@ -1015,6 +1282,10 @@ void SFancyDetailsWindow::BeginPreviewSyncBatch(bool bDoResetUserModeOverride)
 	if (Preview3DControl.IsValid())
 	{
 		Preview3DControl->SetPanelShown(false);
+	}
+	if (PreviewUMGControl.IsValid())
+	{
+		PreviewUMGControl->SetPanelShown(false);
 	}
 }
 
@@ -1177,14 +1448,7 @@ void SFancyDetailsWindow::HandleExternalObjectPropertyChanged(UObject* InObject,
 	if (InObject == Target || InObject->IsIn(Target))
 	{
 		ScheduleDebouncedValidation();
-		if (Preview2DControl.IsValid())
-		{
-			Preview2DControl->RefreshItems();
-		}
-		if (Preview3DControl.IsValid())
-		{
-			Preview3DControl->RefreshItems();
-		}
+		RefreshAllPreviewAndCustomControls();
 	}
 }
 
