@@ -1,19 +1,16 @@
-﻿#include "Skill/SkillBase.h"
+﻿#include "Skill/SkillInstance.h"
 #include "Unit/Unit.h"
 #include "Skill/SkillDataAsset.h"
 #include "Unit/SkillComponent.h"
 #include "Framework/CombatEventComponent.h"
-#include "LevelSequence.h"
 #include "Framework/GridManager.h"
-#include "Unit/StatComponent.h"
 #include "SynchroPost.h"
 #include "Math/GridMath.h"
-#include "Unit/StateComponent.h"
 #include "Skill/SkillTargetRules.h"
 #include "Skill/CombatEffect.h"
 
 
-const FSkillData& USkillBase::GetSkillData() const
+const FSkillData& USkillInstance::GetSkillData() const
 {
 	if (SkillDataAsset == nullptr)
 	{
@@ -24,7 +21,7 @@ const FSkillData& USkillBase::GetSkillData() const
 	return SkillDataAsset->SkillData;
 }
 
-bool USkillBase::IsWithinCastRange(const FIntPoint& TargetCoord, const int32& CastRange, const FSkillExecutionContext& Context) const
+bool USkillInstance::IsWithinCastRange(const FIntPoint& TargetCoord, int32 CastRange, const FSkillExecutionContext& Context) const
 {
 	
 	FIntPoint CasterCoord = Context.CasterCoordinate;
@@ -34,7 +31,7 @@ bool USkillBase::IsWithinCastRange(const FIntPoint& TargetCoord, const int32& Ca
 
 }
 
-bool USkillBase::IsValidSingleTargetTile(const FIntPoint& Coord, const FSkillExecutionContext& Context) const
+bool USkillInstance::IsValidSingleTargetTile(const FIntPoint& Coord, const FSkillExecutionContext& Context) const
 {
 	const FSkillTargetingRule& TargetingRule = GetTargetingRule();
 
@@ -43,27 +40,17 @@ bool USkillBase::IsValidSingleTargetTile(const FIntPoint& Coord, const FSkillExe
 }
 
 
-const USkillDataAsset* USkillBase::GetSkillAsset() const
+void USkillInstance::InitializeSkill(USkillDataAsset* InSkillDataAsset, USkillComponent* InOwnerComp)
 {
-	return SkillDataAsset.Get();
-}
-
-void USkillBase::InitializeSkill(USkillDataAsset* InSkillDataAsset)
-{
-	if (InSkillDataAsset == nullptr)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("USkillBase::InitializeSkill - InSkillDataAsset is null."));
-		return;
-	}
-
 	SkillDataAsset = InSkillDataAsset;
-
+	OwnerComp = InOwnerComp;
 	CurrentCooldown = 0;
-
 }
 
-void USkillBase::ApplyEffectToTargets_Implementation(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context)
+void USkillInstance::S_ExecuteSkill(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context)
 {
+	CurrentCooldown = GetSkillData().BaseCooldown;
+
 	FEffectExecution Execution;
 	Execution.Source = this;
 	Execution.SourceAsset = SkillDataAsset;
@@ -103,7 +90,7 @@ void USkillBase::ApplyEffectToTargets_Implementation(const FSkillTargetData& Tar
 	EventComp->PushEvent(Event);
 }
 
-bool USkillBase::IsTileAllowed(const FIntPoint& Coord, int32 Mask, const FSkillExecutionContext& Context) const
+bool USkillInstance::IsTileAllowed(const FIntPoint& Coord, int32 Mask, const FSkillExecutionContext& Context) const
 {
 	const UGridManager* GridManager = GetWorld() ? GetWorld()->GetSubsystem<UGridManager>() : nullptr;
 	if (GridManager == nullptr)
@@ -117,14 +104,7 @@ bool USkillBase::IsTileAllowed(const FIntPoint& Coord, int32 Mask, const FSkillE
 	return SkillTargetRules::Allows(Mask, Relation);
 }
 
-void USkillBase::ExecuteSkill_Implementation(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context)
-{
-	CurrentCooldown = GetSkillData().BaseCooldown;
-
-	ApplyEffectToTargets(TargetData, Context);
-}
-
-bool USkillBase::CanExecuteOnTarget_Implementation(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context) const
+bool USkillInstance::CanExecuteOnTarget(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context) const
 {
 	const FSkillTargetingRule& Rule = GetTargetingRule();
 
@@ -151,7 +131,7 @@ bool USkillBase::CanExecuteOnTarget_Implementation(const FSkillTargetData& Targe
 }
 
 
-TArray<FIntPoint> USkillBase::GetAffectedTiles_Implementation(const FIntPoint& TargetCoord, const FSkillExecutionContext& Context) const
+TArray<FIntPoint> USkillInstance::GetAffectedTiles(const FIntPoint& TargetCoord, const FSkillExecutionContext& Context) const
 {
 	const FSkillTargetingRule& Rule = GetTargetingRule();
 
@@ -177,7 +157,7 @@ TArray<FIntPoint> USkillBase::GetAffectedTiles_Implementation(const FIntPoint& T
 	return AffectedTiles;
 }
 
-TArray<FIntPoint> USkillBase::GetRangeTiles(const FSkillExecutionContext& Context) const
+TArray<FIntPoint> USkillInstance::GetRangeTiles(const FSkillExecutionContext& Context) const
 {
 	TArray<FIntPoint> RangeTiles;
 
@@ -201,7 +181,7 @@ TArray<FIntPoint> USkillBase::GetRangeTiles(const FSkillExecutionContext& Contex
 	return RangeTiles;
 }
 
-TArray<FIntPoint> USkillBase::GetValidTargetTiles(const FSkillExecutionContext& Context) const
+TArray<FIntPoint> USkillInstance::GetValidTargetTiles(const FSkillExecutionContext& Context) const
 {
 	TArray<FIntPoint> ValidTiles;
 
@@ -222,7 +202,7 @@ TArray<FIntPoint> USkillBase::GetValidTargetTiles(const FSkillExecutionContext& 
 	return ValidTiles;
 }
 
-void USkillBase::DecreaseCooldown()
+void USkillInstance::DecreaseCooldown()
 {
 	if (CurrentCooldown > 0)
 	{
@@ -230,7 +210,7 @@ void USkillBase::DecreaseCooldown()
 	}
 }
 
-TArray<FAffectedTarget> USkillBase::GatherAffectedTargets(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context)
+TArray<FAffectedTarget> USkillInstance::GatherAffectedTargets(const FSkillTargetData& TargetData, const FSkillExecutionContext& Context) const
 {
 	TArray<FAffectedTarget> Result;
 
@@ -278,7 +258,7 @@ TArray<FAffectedTarget> USkillBase::GatherAffectedTargets(const FSkillTargetData
 }
 
 
-AUnit* USkillBase::GetOwnerUnit() const
+AUnit* USkillInstance::GetOwnerUnit() const
 {
 	return OwnerComp ? Cast<AUnit>(OwnerComp->GetOwner()) : nullptr;
 }

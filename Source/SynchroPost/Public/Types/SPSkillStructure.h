@@ -6,7 +6,7 @@
 #include "Types/SynchroPostTypes.h"
 #include "SPSkillStructure.generated.h"
 
-class USkillBase;
+class USkillInstance;
 class USkillDataAsset;
 class UAnimMontage;
 class UTexture2D;
@@ -23,7 +23,7 @@ struct FSkillEntry
 	FGameplayTag SkillSlotTag;
 
 	UPROPERTY()
-	TObjectPtr<USkillBase> Skill;
+	TObjectPtr<USkillInstance> Skill;
 };
 
 USTRUCT()

@@ -6,7 +6,7 @@
 #include "SkillComponent.generated.h"
 
 
-class USkillBase;
+class USkillInstance;
 class USkillDataAsset;
 class UUnitDataAsset;
 class AUnit;
@@ -41,8 +41,7 @@ public:
 	// Initialize the skill component with the provided unit data asset
 	void InitializeSkillComponent(const UUnitDataAsset* UnitDataAsset);
 
-	UFUNCTION(BlueprintCallable, Category = "Skill")
-	USkillBase* FindSkillByTag(const FGameplayTag& SkillSlotTag) const;
+	USkillInstance* FindSkillByTag(const FGameplayTag& SkillSlotTag) const;
 
 	const TArray<FSkillEntry>& GetSkillEntries() const { return SkillEntries; }
 	int32 GetRemainingCooldownTurns(const FGameplayTag& SkillSlotTag) const;
@@ -70,7 +69,7 @@ public:
 	* 이 DA의 스킬 인스턴스를 찾고 없으면 생성한다. 서버,클라가 각자 로컬로 생성한다.
 	* 슬롯 기본 스킬, 덮어쓰기 스킬, 연출이 받은 스킬 모두 이 입구를 거친다.
 	*/
-	USkillBase* GetOrCreateInstance(USkillDataAsset* SkillAsset);
+	USkillInstance* GetOrCreateInstance(USkillDataAsset* SkillAsset);
 
 	FORCEINLINE const FSkillResource* FindResource(const FGameplayTag& ResourceTag) const
 	{
@@ -143,7 +142,7 @@ protected:
 	TArray<FSkillEntry> SkillEntries;
 
 	UPROPERTY()
-	TMap<TObjectPtr<USkillDataAsset>, TObjectPtr<USkillBase>> SkillInstanceByAsset;
+	TMap<TObjectPtr<USkillDataAsset>, TObjectPtr<USkillInstance>> SkillInstanceByAsset;
 
 	UPROPERTY()
 	TObjectPtr<AUnit> OwnerUnit;
