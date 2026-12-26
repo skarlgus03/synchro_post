@@ -21,10 +21,13 @@ namespace FancyDetailsContextPrivate
 			|| A.bShowPreviewPanel != B.bShowPreviewPanel
 			|| A.bUseCardStyle != B.bUseCardStyle
 			|| A.ThemeName != B.ThemeName
+			|| A.PreviewWidgetClassPath != B.PreviewWidgetClassPath
+			|| A.FullOverrideWidgetClassPath != B.FullOverrideWidgetClassPath
 			|| A.HiddenPropertyPaths != B.HiddenPropertyPaths
 			|| A.DisabledContainerPaths != B.DisabledContainerPaths
 			|| A.Containers.Num() != B.Containers.Num()
 			|| A.CategoryTabs.Num() != B.CategoryTabs.Num()
+			|| A.ExtraTabs.Num() != B.ExtraTabs.Num()
 			|| A.Preview2DFields.Num() != B.Preview2DFields.Num()
 			|| A.Preview3DFields.Num() != B.Preview3DFields.Num()
 			|| A.ActionFunctions.Num() != B.ActionFunctions.Num())
@@ -54,6 +57,18 @@ namespace FancyDetailsContextPrivate
 				|| TA.DisplayName.EqualTo(TB.DisplayName) == false
 				|| TA.IncludedCategories != TB.IncludedCategories
 				|| TA.ExplicitPropertyPaths != TB.ExplicitPropertyPaths)
+			{
+				return false;
+			}
+		}
+
+		for (int32 Idx = 0; Idx < A.ExtraTabs.Num(); ++Idx)
+		{
+			const FFancyExtraTabSpec& EA = A.ExtraTabs[Idx];
+			const FFancyExtraTabSpec& EB = B.ExtraTabs[Idx];
+			if (EA.TabName != EB.TabName
+				|| EA.DisplayName.EqualTo(EB.DisplayName) == false
+				|| EA.WidgetClassPath != EB.WidgetClassPath)
 			{
 				return false;
 			}

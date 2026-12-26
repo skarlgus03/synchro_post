@@ -264,6 +264,61 @@ FString FFancyStyleSheetSerializer::ExportToJsonString(const FFancyLayoutModel& 
 		Root->SetArrayField(TEXT("hiddenProperties"), HiddenVals);
 	}
 
+	if (Model.PreviewWidgetClassPath != AutoModel.PreviewWidgetClassPath)
+	{
+		Root->SetStringField(TEXT("previewWidgetClass"), Model.PreviewWidgetClassPath);
+	}
+
+	if (Model.FullOverrideWidgetClassPath != AutoModel.FullOverrideWidgetClassPath)
+	{
+		Root->SetStringField(TEXT("fullOverrideWidgetClass"), Model.FullOverrideWidgetClassPath);
+	}
+
+	TArray<TSharedPtr<FJsonValue>> ExtraTabValues;
+	for (const FFancyExtraTabSpec& ExtraTab : Model.ExtraTabs)
+	{
+		const FFancyExtraTabSpec* AutoExtraTab = AutoModel.ExtraTabs.FindByPredicate(
+			[&ExtraTab](const FFancyExtraTabSpec& Candidate)
+			{
+				return Candidate.TabName == ExtraTab.TabName;
+			});
+
+		const bool bIsNew = (AutoExtraTab == nullptr);
+		const bool bChanged = (AutoExtraTab != nullptr
+			&& (AutoExtraTab->WidgetClassPath != ExtraTab.WidgetClassPath
+				|| AutoExtraTab->DisplayName.EqualTo(ExtraTab.DisplayName) == false));
+
+		if (bIsNew == false && bChanged == false)
+		{
+			continue;
+		}
+
+		TSharedRef<FJsonObject> Obj = MakeShared<FJsonObject>();
+		Obj->SetStringField(TEXT("tabName"), ExtraTab.TabName.ToString());
+		Obj->SetStringField(TEXT("displayName"), ExtraTab.DisplayName.ToString());
+		Obj->SetStringField(TEXT("widgetClass"), ExtraTab.WidgetClassPath);
+		ExtraTabValues.Add(MakeShared<FJsonValueObject>(Obj));
+	}
+	for (const FFancyExtraTabSpec& AutoExtraTab : AutoModel.ExtraTabs)
+	{
+		const bool bStillPresent = Model.ExtraTabs.ContainsByPredicate(
+			[&AutoExtraTab](const FFancyExtraTabSpec& Candidate)
+			{
+				return Candidate.TabName == AutoExtraTab.TabName;
+			});
+		if (bStillPresent == false)
+		{
+			TSharedRef<FJsonObject> Obj = MakeShared<FJsonObject>();
+			Obj->SetStringField(TEXT("tabName"), AutoExtraTab.TabName.ToString());
+			Obj->SetStringField(TEXT("widgetClass"), FString());
+			ExtraTabValues.Add(MakeShared<FJsonValueObject>(Obj));
+		}
+	}
+	if (ExtraTabValues.Num() > 0)
+	{
+		Root->SetArrayField(TEXT("extraTabs"), ExtraTabValues);
+	}
+
 	FString Output;
 	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Output);
 	FJsonSerializer::Serialize(Root, Writer);
@@ -569,6 +624,85 @@ bool FFancyStyleSheetSerializer::ImportFromJsonString(
 			if (Val.IsValid() && Val->TryGetString(PathStr) && PathStr.IsEmpty() == false)
 			{
 				OutModel.HiddenPropertyPaths.AddUnique(PathStr);
+			}
+		}
+	}
+
+	FString PreviewWidgetPathStr;
+	if (Root->TryGetStringField(TEXT("previewWidgetClass"), PreviewWidgetPathStr))
+	{
+		OutModel.PreviewWidgetClassPath = PreviewWidgetPathStr.TrimStartAndEnd();
+	}
+
+	FString FullOverridePathStr;
+	if (Root->TryGetStringField(TEXT("fullOverrideWidgetClass"), FullOverridePathStr))
+	{
+		OutModel.FullOverrideWidgetClassPath = FullOverridePathStr.TrimStartAndEnd();
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* ExtraTabVals = nullptr;
+	if (Root->TryGetArrayField(TEXT("extraTabs"), ExtraTabVals) && ExtraTabVals != nullptr)
+	{
+		for (const TSharedPtr<FJsonValue>& Val : *ExtraTabVals)
+		{
+			const TSharedPtr<FJsonObject>* ObjPtr = nullptr;
+			if (Val.IsValid() == false || Val->TryGetObject(ObjPtr) == false || ObjPtr == nullptr || ObjPtr->IsValid() == false)
+			{
+				continue;
+			}
+
+			const TSharedPtr<FJsonObject>& Obj = *ObjPtr;
+			FString TabNameStr;
+			if (Obj->TryGetStringField(TEXT("tabName"), TabNameStr) == false || TabNameStr.IsEmpty())
+			{
+				OutWarnings.Add(TEXT("extraTabs 항목에 tabName 필드가 비어 있어 건너뜀"));
+				continue;
+			}
+
+			const FName TabName(*TabNameStr);
+			FString WidgetClassStr;
+			const bool bHasWidgetClassField = Obj->TryGetStringField(TEXT("widgetClass"), WidgetClassStr);
+			WidgetClassStr.TrimStartAndEndInline();
+
+			if (bHasWidgetClassField && WidgetClassStr.IsEmpty())
+			{
+				OutModel.ExtraTabs.RemoveAll([TabName](const FFancyExtraTabSpec& Candidate)
+				{
+					return Candidate.TabName == TabName;
+				});
+				continue;
+			}
+
+			if (bHasWidgetClassField == false)
+			{
+				OutWarnings.Add(FString::Printf(TEXT("extraTabs 항목 '%s'에 widgetClass 필드가 없어 건너뜀"), *TabNameStr));
+				continue;
+			}
+
+			FString DisplayNameStr;
+			const bool bHasDisplayName = Obj->TryGetStringField(TEXT("displayName"), DisplayNameStr) && DisplayNameStr.IsEmpty() == false;
+
+			FFancyExtraTabSpec* ExistingTab = OutModel.ExtraTabs.FindByPredicate(
+				[TabName](const FFancyExtraTabSpec& Candidate)
+				{
+					return Candidate.TabName == TabName;
+				});
+
+			if (ExistingTab != nullptr)
+			{
+				ExistingTab->WidgetClassPath = WidgetClassStr;
+				if (bHasDisplayName)
+				{
+					ExistingTab->DisplayName = FText::FromString(DisplayNameStr);
+				}
+			}
+			else
+			{
+				FFancyExtraTabSpec NewTab;
+				NewTab.TabName = TabName;
+				NewTab.DisplayName = bHasDisplayName ? FText::FromString(DisplayNameStr) : FText::FromString(TabNameStr);
+				NewTab.WidgetClassPath = WidgetClassStr;
+				OutModel.ExtraTabs.Add(MoveTemp(NewTab));
 			}
 		}
 	}

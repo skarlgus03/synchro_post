@@ -1590,4 +1590,107 @@ bool FFancyPreviewMixed2D3DCoexistenceTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FFancyWindowUMGOverridesAndDetachedFallbackTest,
+	"FancyDetails.Window.UMGOverridesAndDetachedFallback",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FFancyWindowUMGOverridesAndDetachedFallbackTest::RunTest(const FString& Parameters)
+{
+	FFancyPanelRegistry& Registry = FFancyPanelRegistry::Get();
+	const FName UMGSlotType(TEXT("UMGSlot"));
+	const FName UMGExtraTabType(TEXT("UMGExtraTab"));
+	const FName UMGFullCustomType(TEXT("UMGFullCustom"));
+
+	if (Registry.HasPanelFactory(UMGSlotType) == false)
+	{
+		AddInfo(TEXT("FancyDetailsUMG 모듈이 로드되지 않은 환경이므로 UMG 통합 검증은 건너뜁니다."));
+		return true;
+	}
+
+	UFancyTestPreview2DAsset* Target = NewObject<UFancyTestPreview2DAsset>(
+		GetTransientPackage(),
+		NAME_None,
+		RF_Transient | RF_Transactional);
+	Target->PrimaryIcon = UTexture2D::CreateTransient(16, 16, PF_B8G8R8A8);
+
+	const FString ValidWidgetPath(TEXT("/Script/FancyDetailsUMG.FancyTestPreviewWidget"));
+	FFancyClassUIOverrideSpec OverrideSpec;
+	OverrideSpec.PreviewWidgetClassPath = ValidWidgetPath;
+	OverrideSpec.FullOverrideWidgetClassPath = ValidWidgetPath;
+	FFancyExtraTabSpec ExtraTab;
+	ExtraTab.TabName = FName(TEXT("CustomUMGTab"));
+	ExtraTab.DisplayName = FText::FromString(TEXT("Custom UMG"));
+	ExtraTab.WidgetClassPath = ValidWidgetPath;
+	OverrideSpec.ExtraTabs.Add(ExtraTab);
+
+	Registry.RegisterClassUIOverride(UFancyTestPreview2DAsset::StaticClass(), OverrideSpec);
+
+	// 1) FancyDetailsUMG 활성 상태: FullCustom 활성 → Auto View 전환 시 PreviewUMG(2) 우선 + ExtraTab 1개
+	{
+		TSharedRef<SFancyDetailsWindow> Window = SNew(SFancyDetailsWindow)
+			.TargetObject(Target);
+
+		TestTrue(TEXT("FullCustom 오버라이드 사용 가능"), Window->HasFullOverrideAvailable());
+		TestTrue(TEXT("FullCustom 기본 활성"), Window->IsFullOverrideActive());
+		TestEqual(TEXT("ExtraTab 패널 1개 생성"), Window->GetExtraTabPanelCount(), 1);
+		TestTrue(TEXT("FullCustom 활성 중 우측 프리뷰 패널 비표시"), Window->IsPreviewPanelVisible() == false);
+		TestTrue(TEXT("FullCustomControl 유효 및 표시 상태"), Window->GetFullCustomControl().IsValid() && Window->GetFullCustomControl()->IsPanelShown());
+		TestTrue(TEXT("ExtraTabControl(0) 유효"), Window->GetExtraTabControl(0).IsValid());
+
+		// Auto View로 전환하면 우측 프리뷰 패널이 표시되고 FullCustom은 비표시 상태가 되어야 함
+		Window->SetFullOverrideActive(false);
+		TestFalse(TEXT("Auto View 전환 완료"), Window->IsFullOverrideActive());
+		TestFalse(TEXT("Auto View 전환 후 FullCustomControl IsPanelShown==false"), Window->GetFullCustomControl()->IsPanelShown());
+		TestTrue(TEXT("Auto View에서 프리뷰 패널 표시"), Window->IsPreviewPanelVisible());
+		TestEqual(TEXT("UMG Preview Slot이 2D보다 우선 선택(모드 2)"), Window->GetActivePreviewModeIndex(), 2);
+
+		TSharedPtr<IFancyPreviewPanelControl> UMGControl = Window->GetPreviewUMGControl();
+		TSharedPtr<SFancyPreview2DPanel> Preview2D = Window->GetPreview2DPanel();
+		if (TestTrue(TEXT("UMG Preview 컨트롤 유효"), UMGControl.IsValid()) && TestTrue(TEXT("2D Preview 패널 유효"), Preview2D.IsValid()))
+		{
+			TestTrue(TEXT("UMG 모드 활성 시 UMG IsPanelShown==true"), UMGControl->IsPanelShown());
+			TestFalse(TEXT("UMG 모드 활성 시 2D IsPanelShown==false"), Preview2D->IsPanelShown());
+
+			Window->SetActivePreviewModeIndex(0);
+			TestEqual(TEXT("2D 모드로 수동 전환"), Window->GetActivePreviewModeIndex(), 0);
+			TestTrue(TEXT("2D 모드 전환 후 2D IsPanelShown==true"), Preview2D->IsPanelShown());
+			TestFalse(TEXT("2D 모드 전환 후 UMG IsPanelShown==false"), UMGControl->IsPanelShown());
+		}
+	}
+
+	// 2) 탈착 계약 테스트: UMG 팩토리 3종을 일시 해제해도 크래시 없이 자동 뷰 + 2D 프리뷰로 안전 폴백
+	{
+		const FOnCreateFancyPanel* SavedSlotPtr = Registry.FindPanelFactory(UMGSlotType);
+		const FOnCreateFancyPanel* SavedExtraPtr = Registry.FindPanelFactory(UMGExtraTabType);
+		const FOnCreateFancyPanel* SavedFullPtr = Registry.FindPanelFactory(UMGFullCustomType);
+
+		if (TestTrue(TEXT("UMG 팩토리 3종 백업 성공"), SavedSlotPtr != nullptr && SavedExtraPtr != nullptr && SavedFullPtr != nullptr))
+		{
+			const FOnCreateFancyPanel SavedSlot = *SavedSlotPtr;
+			const FOnCreateFancyPanel SavedExtra = *SavedExtraPtr;
+			const FOnCreateFancyPanel SavedFull = *SavedFullPtr;
+
+			Registry.UnregisterPanelFactory(UMGSlotType);
+			Registry.UnregisterPanelFactory(UMGExtraTabType);
+			Registry.UnregisterPanelFactory(UMGFullCustomType);
+
+			TSharedRef<SFancyDetailsWindow> DetachedWindow = SNew(SFancyDetailsWindow)
+				.TargetObject(Target);
+			TestFalse(TEXT("UMG 탈착 시 FullOverride 미사용"), DetachedWindow->HasFullOverrideAvailable());
+			TestEqual(TEXT("UMG 탈착 시 ExtraTab 0개"), DetachedWindow->GetExtraTabPanelCount(), 0);
+			TestFalse(TEXT("UMG 탈착 시 PreviewUMGControl==nullptr"), DetachedWindow->GetPreviewUMGControl().IsValid());
+			TestTrue(TEXT("UMG 탈착 시에도 2D 프리뷰 정상 폴백"), DetachedWindow->IsPreviewPanelVisible());
+			TestEqual(TEXT("UMG 탈착 시 활성 프리뷰 모드 2D(0)"), DetachedWindow->GetActivePreviewModeIndex(), 0);
+
+			Registry.RegisterPanelFactory(UMGSlotType, SavedSlot);
+			Registry.RegisterPanelFactory(UMGExtraTabType, SavedExtra);
+			Registry.RegisterPanelFactory(UMGFullCustomType, SavedFull);
+		}
+	}
+
+	Registry.UnregisterClassUIOverride(UFancyTestPreview2DAsset::StaticClass());
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

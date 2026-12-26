@@ -1,6 +1,7 @@
 #include "Core/FancyPropertyAnalyzer.h"
 
 #include "Animation/AnimationAsset.h"
+#include "Core/FancyPanelRegistry.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
@@ -38,6 +39,12 @@ namespace FancyPropertyAnalyzerPrivate
 
 	const FName MetaFancyShowBrowser(TEXT("FancyShowBrowser"));
 	const FName MetaAliasShowBrowser(TEXT("DAEditorShowBrowser"));
+
+	const FName MetaFancyPreviewWidget(TEXT("FancyPreviewWidget"));
+	const FName MetaAliasPreviewWidget(TEXT("DAEditorPreviewWidget"));
+
+	const FName MetaFancyFullOverrideWidget(TEXT("FancyFullOverrideWidget"));
+	const FName MetaAliasFullOverrideWidget(TEXT("DAEditorFullOverrideWidget"));
 
 	constexpr int32 AutoSplitCategoryThreshold = 3;
 	constexpr int32 AutoSplitSubCategoryThreshold = 2;
@@ -235,6 +242,77 @@ namespace FancyPropertyAnalyzerPrivate
 	}
 
 	/**
+	 * UCLASS 메타 태그(FancyPreviewWidget / FancyFullOverrideWidget)와
+	 * FFancyPanelRegistry의 C++ 등록 UI 오버라이드를 FFancyLayoutModel에 반영한다.
+	 */
+	void ApplyClassUIOverrides(const UClass* TargetClass, FFancyLayoutModel& InOutModel)
+	{
+		if (TargetClass == nullptr)
+		{
+			return;
+		}
+
+		auto GetClassMetaOrAlias = [](const UClass* InClass, FName Primary, FName Alias) -> FString
+		{
+			if (InClass->HasMetaData(Primary))
+			{
+				return InClass->GetMetaData(Primary).TrimStartAndEnd();
+			}
+			if (InClass->HasMetaData(Alias))
+			{
+				return InClass->GetMetaData(Alias).TrimStartAndEnd();
+			}
+			return FString();
+		};
+
+		const FString MetaPreviewPath = GetClassMetaOrAlias(TargetClass, MetaFancyPreviewWidget, MetaAliasPreviewWidget);
+		if (MetaPreviewPath.IsEmpty() == false)
+		{
+			InOutModel.PreviewWidgetClassPath = MetaPreviewPath;
+		}
+
+		const FString MetaFullPath = GetClassMetaOrAlias(TargetClass, MetaFancyFullOverrideWidget, MetaAliasFullOverrideWidget);
+		if (MetaFullPath.IsEmpty() == false)
+		{
+			InOutModel.FullOverrideWidgetClassPath = MetaFullPath;
+		}
+
+		FFancyClassUIOverrideSpec RegisteredSpec;
+		if (FFancyPanelRegistry::Get().FindClassUIOverride(TargetClass, RegisteredSpec))
+		{
+			if (RegisteredSpec.PreviewWidgetClassPath.IsEmpty() == false)
+			{
+				InOutModel.PreviewWidgetClassPath = RegisteredSpec.PreviewWidgetClassPath;
+			}
+			if (RegisteredSpec.FullOverrideWidgetClassPath.IsEmpty() == false)
+			{
+				InOutModel.FullOverrideWidgetClassPath = RegisteredSpec.FullOverrideWidgetClassPath;
+			}
+			for (const FFancyExtraTabSpec& ExtraTab : RegisteredSpec.ExtraTabs)
+			{
+				if (ExtraTab.TabName.IsNone() || ExtraTab.WidgetClassPath.IsEmpty())
+				{
+					continue;
+				}
+
+				FFancyExtraTabSpec* Existing = InOutModel.ExtraTabs.FindByPredicate(
+					[&ExtraTab](const FFancyExtraTabSpec& Candidate)
+					{
+						return Candidate.TabName == ExtraTab.TabName;
+					});
+				if (Existing != nullptr)
+				{
+					*Existing = ExtraTab;
+				}
+				else
+				{
+					InOutModel.ExtraTabs.Add(ExtraTab);
+				}
+			}
+		}
+	}
+
+	/**
 	 * Niagara 모듈을 직접 링크하지 않고도 UNiagaraSystem(UFXSystemAsset 파생, NiagaraSystem.h:239)을 식별한다.
 	 */
 	bool IsNiagaraSystemClass(const UClass* InClass)
@@ -327,6 +405,7 @@ FFancyLayoutModel FFancyPropertyAnalyzer::AnalyzeObject(const UObject* TargetObj
 
 	CollectCallInEditorFunctions(TargetClass, Model);
 	BuildCategoryTabs(CustomTabPaths, RawCategoryPaths, Model);
+	FancyPropertyAnalyzerPrivate::ApplyClassUIOverrides(TargetClass, Model);
 
 	// FancyPreview 메타가 지정된 필드를 최우선 기본 프리뷰(0번)로 올린다.
 	Model.Preview2DFields.StableSort([](const FFancyPreviewFieldSpec& A, const FFancyPreviewFieldSpec& B)
@@ -373,6 +452,7 @@ FFancyLayoutModel FFancyPropertyAnalyzer::AnalyzeClass(const UClass* TargetClass
 
 	CollectCallInEditorFunctions(TargetClass, Model);
 	BuildCategoryTabs(CustomTabPaths, RawCategoryPaths, Model);
+	FancyPropertyAnalyzerPrivate::ApplyClassUIOverrides(TargetClass, Model);
 
 	Model.Preview2DFields.StableSort([](const FFancyPreviewFieldSpec& A, const FFancyPreviewFieldSpec& B)
 	{

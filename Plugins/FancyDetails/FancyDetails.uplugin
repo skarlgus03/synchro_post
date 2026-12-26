@@ -29,6 +29,11 @@
 			"Name": "FancyDetailsPreview3D",
 			"Type": "Editor",
 			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "FancyDetailsUMG",
+			"Type": "Editor",
+			"LoadingPhase": "Default"
 		}
 	]
 }
