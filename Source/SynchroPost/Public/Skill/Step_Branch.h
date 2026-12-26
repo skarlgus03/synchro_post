@@ -33,7 +33,7 @@ class SYNCHROPOST_API UStep_Branch : public UPresentationStep
 public:
 	const TArray<TObjectPtr<UPresentationStep>>& ChooseSteps(const FEffectEventPayload& Payload) const;
 
-	virtual void CollectErrors(const TSet<FName>& KnownEffectNames, TArray<FText>& OutErrors) const override;
+	virtual void CollectErrors(const FEffectSetNames& KnownNames, TArray<FText>& OutErrors) const override;
 
 	// ======================================== PROPERTIES ========================================
 public:

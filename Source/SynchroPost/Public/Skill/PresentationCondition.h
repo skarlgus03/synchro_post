@@ -5,6 +5,8 @@
 #include "Skill/EffectExecution.h"
 #include "PresentationCondition.generated.h"
 
+struct FEffectSetNames;
+
 /**
  * 연출 분기의 조건. 각 기기에서 돌기 때문에 서버가 보낸 이벤트 내용만 읽고 지금 게임 상태는 읽지 않는다.
  * 쓰기 전 상황은 시전 시 조건으로, 쓴 뒤 결과는 결과 수로 가른다.
@@ -18,8 +20,8 @@ class SYNCHROPOST_API UPresentationCondition : public UObject
 public:
 	virtual bool Check(const FEffectEventPayload& Payload) const PURE_VIRTUAL(UPresentationCondition::Check, return false;);
 
-	// DA를 저장할 때의 검사. KnownEffectNames = 이 DA의 Effect 줄 이름
-	virtual void CollectErrors(const TSet<FName>& KnownEffectNames, TArray<FText>& OutErrors) const {}
+	// DA를 저장할 때의 검사. KnownNames = 이 DA에 있는 이름
+	virtual void CollectErrors(const FEffectSetNames& KnownNames, TArray<FText>& OutErrors) const {}
 };
 
 /** 스킬을 쓰는 순간 이 조건이 참이었나. 서버가 검사한 결과를 읽는다. */
@@ -31,6 +33,7 @@ class SYNCHROPOST_API UPresentationCondition_CastConditionMet : public UPresenta
 	// ========================================= FUNCTIONS ========================================
 public:
 	virtual bool Check(const FEffectEventPayload& Payload) const override { return Payload.MetCastConditions.Contains(CastConditionName); }
+	virtual void CollectErrors(const FEffectSetNames& KnownNames, TArray<FText>& OutErrors) const override;
 
 	// ======================================== PROPERTIES ========================================
 public:
@@ -51,7 +54,7 @@ public:
 	{
 		return EffectRecords::CountResults(Payload.Records, EffectName, CountType) >= MinCount;
 	}
-	virtual void CollectErrors(const TSet<FName>& KnownEffectNames, TArray<FText>& OutErrors) const override;
+	virtual void CollectErrors(const FEffectSetNames& KnownNames, TArray<FText>& OutErrors) const override;
 
 	// ======================================== PROPERTIES ========================================
 public:
@@ -78,7 +81,7 @@ public:
 	{
 		return Condition != nullptr && Condition->Check(Payload) == false;
 	}
-	virtual void CollectErrors(const TSet<FName>& KnownEffectNames, TArray<FText>& OutErrors) const override;
+	virtual void CollectErrors(const FEffectSetNames& KnownNames, TArray<FText>& OutErrors) const override;
 
 	// ======================================== PROPERTIES ========================================
 public:

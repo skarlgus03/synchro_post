@@ -3,9 +3,12 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Misc/DataValidation.h"
+#include "Skill/CombatHitArea.h"
 #include "Skill/Effect_HealthChange.h"
 #include "Skill/PresentationCondition.h"
 #include "Skill/ProjectileActor.h"
+#include "Skill/SkillActivation.h"
+#include "Skill/SkillAimRule.h"
 #include "Skill/SkillDataAsset.h"
 #include "Skill/Step_Branch.h"
 #include "Skill/Step_LaunchProjectiles.h"
@@ -291,6 +294,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPresentationValidationTest, "SynchroPost.Comba
 bool FPresentationValidationTest::RunTest(const FString& Parameters)
 {
 	USkillDataAsset* Skill = NewObject<USkillDataAsset>();
+	USkillActivation_Manual* Manual = NewObject<USkillActivation_Manual>(Skill);
+	Manual->AimRule = NewObject<USkillAimRule_SelectTiles>(Manual);
+	Skill->Activations.Add(Manual);
+	Skill->HitArea = NewObject<UCombatHitArea_Pattern>(Skill);
 	UEffect_Heal* Heal = NewObject<UEffect_Heal>(Skill);
 	Heal->EffectName = TEXT("Heal");
 	Skill->EffectSet.Effects.Add(Heal);

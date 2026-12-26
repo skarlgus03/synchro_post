@@ -53,7 +53,7 @@ public:
 	TObjectPtr<UCombatCondition> Condition;
 
 	// 대상마다 따로 굴린다. 0.1% 단위 (1000 = 100%)
-	UPROPERTY(EditAnywhere, Category = "Effect")
+	UPROPERTY(EditAnywhere, Category = "Effect", meta = (EffectUnit = "Percent"))
 	FEffectNumber Chance = StatMath::PercentScale;
 
 	// 다른 줄·연출·업그레이드가 이 줄을 가리키는 이름. 비워도 되고, DA 안에서 겹치면 안 된다

@@ -1,4 +1,5 @@
 ﻿#include "Skill/Step_Branch.h"
+#include "Skill/EffectDataValidation.h"
 #include "Skill/PresentationCondition.h"
 
 #define LOCTEXT_NAMESPACE "Step_Branch"
@@ -12,16 +13,18 @@ const TArray<TObjectPtr<UPresentationStep>>& UStep_Branch::ChooseSteps(const FEf
 	return Chosen != nullptr ? Chosen->Steps : ElseSteps;
 }
 
-void UStep_Branch::CollectErrors(const TSet<FName>& KnownEffectNames, TArray<FText>& OutErrors) const
+void UStep_Branch::CollectErrors(const FEffectSetNames& KnownNames, TArray<FText>& OutErrors) const
 {
 	auto CollectFromSteps = [&](const TArray<TObjectPtr<UPresentationStep>>& Steps)
 	{
 		for (const UPresentationStep* Step : Steps)
 		{
-			if (Step != nullptr)
+			if (Step == nullptr)
 			{
-				Step->CollectErrors(KnownEffectNames, OutErrors);
+				OutErrors.Add(LOCTEXT("EmptyStep", "분기 Step의 갈래에 빈 칸이 있다."));
+				continue;
 			}
+			Step->CollectErrors(KnownNames, OutErrors);
 		}
 	};
 
@@ -33,7 +36,7 @@ void UStep_Branch::CollectErrors(const TSet<FName>& KnownEffectNames, TArray<FTe
 		}
 		else
 		{
-			Case.Condition->CollectErrors(KnownEffectNames, OutErrors);
+			Case.Condition->CollectErrors(KnownNames, OutErrors);
 		}
 		CollectFromSteps(Case.Steps);
 	}
