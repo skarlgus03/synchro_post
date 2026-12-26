@@ -1,6 +1,6 @@
 ﻿#include "Skill/SkillDataAsset.h"
 #include "Skill/CombatEffect.h"
-#include "Skill/CombatPresentation.h"
+#include "Skill/PresentationStep.h"
 
 #if WITH_EDITOR
 #include "Misc/DataValidation.h"
@@ -12,7 +12,7 @@ EDataValidationResult USkillDataAsset::IsDataValid(FDataValidationContext& Conte
 	EDataValidationResult Result = Super::IsDataValid(Context);
 
 	TSet<FName> UsedNames;
-	for (const UCombatEffect* Effect : Effects)
+	for (const UCombatEffect* Effect : EffectSet.Effects)
 	{
 		if (Effect == nullptr)
 		{
@@ -35,21 +35,18 @@ EDataValidationResult USkillDataAsset::IsDataValid(FDataValidationContext& Conte
 		}
 	}
 
-	if (Presentation != nullptr)
+	TArray<FText> Errors;
+	for (const UPresentationStep* Step : EffectSet.PresentationSteps)
 	{
-		TArray<FText> Errors;
-		for (const UPresentationStep* Step : Presentation->Steps)
+		if (Step != nullptr)
 		{
-			if (Step != nullptr)
-			{
-				Step->CollectErrors(UsedNames, Errors);
-			}
+			Step->CollectErrors(UsedNames, Errors);
 		}
-		for (const FText& Error : Errors)
-		{
-			Context.AddError(Error);
-			Result = EDataValidationResult::Invalid;
-		}
+	}
+	for (const FText& Error : Errors)
+	{
+		Context.AddError(Error);
+		Result = EDataValidationResult::Invalid;
 	}
 	return Result;
 }

@@ -3,17 +3,16 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
+#include "Skill/CombatEffectSet.h"
 #include "Types/SPSkillStructure.h"
 #include "SkillDataAsset.generated.h"
 
-class UCombatPresentation;
-class UCombatEffect;
 class UCombatHitArea;
 class USkillActivation;
 class UTexture2D;
 
 /*
-* 스킬 하나의 정의: 표시 정보, 발동 방식, 맞는 범위, 효과, 연출 대본
+* 스킬 하나의 정의: 표시 정보, 발동 방식, 맞는 범위, 벌어지는 일(효과 + 연출)
 */
 UCLASS()
 class SYNCHROPOST_API USkillDataAsset : public UPrimaryDataAsset
@@ -49,11 +48,8 @@ public:
 	UPROPERTY(EditAnywhere, Instanced, BlueprintReadOnly, Category = "Skill|Hit Area")
 	TObjectPtr<UCombatHitArea> HitArea;
 
-	// 무엇을 하는지, 위에서부터 차례대로 실행됨.
-	UPROPERTY(EditAnywhere, Instanced, BlueprintReadOnly, Category = "Skill|Effect")
-	TArray<TObjectPtr<UCombatEffect>> Effects;
-
-	// 스킬 연출 대본
-	UPROPERTY(EditAnywhere, Instanced, BlueprintReadOnly, Category = "Skill|Presentation")
-	TObjectPtr<UCombatPresentation> Presentation;
+	// 발동하면 벌어지는 일. 모든 발동 방식이 같이 쓴다.
+	// 카테고리는 FCombatEffectSet 안쪽과 같아야 한다. 다르면 디테일 창에 같은 내용이 두 번 나온다
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effect Set", meta = (ShowOnlyInnerProperties))
+	FCombatEffectSet EffectSet;
 };

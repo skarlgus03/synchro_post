@@ -2,6 +2,17 @@
 #include "Skill/Step_Branch.h"
 #include "SynchroPost.h"
 
+void UCombatPresentation::CopyStepsFrom(const TArray<TObjectPtr<UPresentationStep>>& Templates)
+{
+	for (const UPresentationStep* Template : Templates)
+	{
+		if (Template != nullptr)   // 에디터에서 비워둔 슬롯은 건너뛴다
+		{
+			Steps.Add(DuplicateObject<UPresentationStep>(Template, this));
+		}
+	}
+}
+
 void UCombatPresentation::Play(const FEffectEventPayload& InPayload)
 {
 	UE_LOG(LogSP, Verbose, TEXT("[SP] 대본 시작: %s (Steps=%d)"), *GetNameSafe(InPayload.SourceAsset), Steps.Num());

@@ -6,6 +6,7 @@ FEffectEventPayload FEffectExecution::MakeEventPayload() const
 	Payload.SourceAsset = SourceAsset;
 	Payload.Instigator = Instigator;
 	Payload.OriginCoordinate = Origin;
+	Payload.MetCastConditions = MetCastConditions;
 	Payload.Targets = Targets;
 	Payload.Records = Records;
 	return Payload;

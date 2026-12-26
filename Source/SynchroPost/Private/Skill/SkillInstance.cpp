@@ -1,7 +1,7 @@
 ﻿#include "Skill/SkillInstance.h"
 #include "Framework/CombatEventComponent.h"
 #include "Framework/GridManager.h"
-#include "Skill/CombatEffect.h"
+#include "Skill/EffectExecution.h"
 #include "Skill/CombatHitArea.h"
 #include "Skill/CombatTargetingContext.h"
 #include "Skill/SkillActivation.h"
@@ -81,7 +81,7 @@ bool USkillInstance::S_ExecuteManual(const FSkillTargetData& TargetData)
 		return false;
 	}
 	S_CommitCost(*Manual);
-	S_Execute(TargetData.SelectedTiles);
+	S_Execute(*Manual, TargetData.SelectedTiles);
 	return true;
 }
 
@@ -144,7 +144,7 @@ void USkillInstance::S_CommitCost(const USkillActivation& Activation)
 	}
 }
 
-void USkillInstance::S_Execute(const TArray<FIntPoint>& Centers)
+void USkillInstance::S_Execute(const USkillActivation& Activation, const TArray<FIntPoint>& Centers)
 {
 	AUnit* Caster = GetOwnerUnit();
 	const FCombatTargetingContext Context = MakeTargetingContext();
@@ -164,15 +164,9 @@ void USkillInstance::S_Execute(const TArray<FIntPoint>& Centers)
 		UE_LOG(LogSP, Warning, TEXT("[Skill] 맞는 범위가 비어 있음 → 대상 없음 | 스킬=%s"), *GetNameSafe(SkillDataAsset));
 	}
 
-	for (const UCombatEffect* Effect : SkillDataAsset->Effects)
-	{
-		if (Effect == nullptr)
-		{
-			UE_LOG(LogSP, Warning, TEXT("[Skill] %s: 비어 있는 Effect 칸 → 무시"), *GetNameSafe(SkillDataAsset));
-			continue;
-		}
-		Effect->Execute(Execution);
-	}
+	Execution.MetCastConditions.Add(Activation.Label);
+	const AActor* BaseTarget = Context.Grid != nullptr && Centers.IsEmpty() == false ? Context.Grid->GetOccupantAt(Centers[0]) : nullptr;
+	SkillDataAsset->EffectSet.S_Execute(Execution, BaseTarget);
 
 	// 스킬 1회 = 이벤트 1개. 체력을 안 바꾼 스킬도 보낸다 (시전 연출이 재생돼야 하므로)
 	UCombatEventComponent* EventComp = Caster != nullptr ? Caster->GetCombatEventComponent() : nullptr;

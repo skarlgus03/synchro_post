@@ -110,9 +110,9 @@ struct FEffectEventPayload
 	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
 	FIntPoint AimCoordinate = FIntPoint::ZeroValue;
 
-	// 서버가 시전할 때 참이었다고 표시한 이름들. TODO(Effect 3): 스킬이 채운다
+	// 시전하는 순간 참이었던 조건의 이름들. 발동 방식의 이름(Manual 등)도 들어 있다
 	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
-	TArray<FName> CastMarks;
+	TArray<FName> MetCastConditions;
 
 	// 맞은 대상 전부. 확률·조건에서 떨어져 기록이 없는 대상에게도 투사체와 이펙트는 나간다
 	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")

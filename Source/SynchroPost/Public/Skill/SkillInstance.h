@@ -57,7 +57,7 @@ public:
 private:
 	int32 ResolveNonNegative(const FEffectNumber& Number) const;
 	void S_CommitCost(const USkillActivation& Activation);
-	void S_Execute(const TArray<FIntPoint>& Centers);
+	void S_Execute(const USkillActivation& Activation, const TArray<FIntPoint>& Centers);
 
 	const USkillAimRule* GetAimRule() const;
 	FCombatTargetingContext MakeTargetingContext() const;

@@ -7,7 +7,7 @@
 
 /**
  * 연출 분기의 조건. 각 기기에서 돌기 때문에 서버가 보낸 이벤트 내용만 읽고 지금 게임 상태는 읽지 않는다.
- * 쓰기 전 상황은 시전 표시로, 쓴 뒤 결과는 결과 수로 가른다.
+ * 쓰기 전 상황은 시전 시 조건으로, 쓴 뒤 결과는 결과 수로 가른다.
  */
 UCLASS(Abstract, EditInlineNew, DefaultToInstanced)
 class SYNCHROPOST_API UPresentationCondition : public UObject
@@ -22,20 +22,21 @@ public:
 	virtual void CollectErrors(const TSet<FName>& KnownEffectNames, TArray<FText>& OutErrors) const {}
 };
 
-/** 서버가 시전할 때 이 표시를 남겼나. */
-UCLASS(DisplayName = "시전 표시 있음")
-class SYNCHROPOST_API UPresentationCondition_CastMark : public UPresentationCondition
+/** 스킬을 쓰는 순간 이 조건이 참이었나. 서버가 검사한 결과를 읽는다. */
+UCLASS(DisplayName = "시전 시 조건이 참이었음")
+class SYNCHROPOST_API UPresentationCondition_CastConditionMet : public UPresentationCondition
 {
 	GENERATED_BODY()
 
 	// ========================================= FUNCTIONS ========================================
 public:
-	virtual bool Check(const FEffectEventPayload& Payload) const override { return Payload.CastMarks.Contains(Mark); }
+	virtual bool Check(const FEffectEventPayload& Payload) const override { return Payload.MetCastConditions.Contains(CastConditionName); }
 
 	// ======================================== PROPERTIES ========================================
 public:
+	// Cast Conditions에 적은 이름. 발동 방식의 이름도 된다 (예: Manual = 직접 쓴 스킬)
 	UPROPERTY(EditAnywhere, Category = "Condition")
-	FName Mark;
+	FName CastConditionName;
 };
 
 /** Effect의 결과가 N개 이상인가. 대상이 여럿이면 합쳐서 센다. */

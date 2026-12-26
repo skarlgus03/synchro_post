@@ -49,6 +49,9 @@ struct SYNCHROPOST_API FEffectExecution
 	// 순회 중에 바뀌면 안 되므로 Effect는 고치지 않는다
 	TArray<FAffectedTarget> Targets;
 
+	// 시전하는 순간 참이었던 조건의 이름들. 발동 방식의 이름(Manual 등)이 맨 앞에 들어 있다
+	TArray<FName> MetCastConditions;
+
 	// 업그레이드까지 반영된 최종 파라미터
 	TMap<FName, int32> Params;
 

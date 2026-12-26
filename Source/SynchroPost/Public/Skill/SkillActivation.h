@@ -19,7 +19,7 @@ class SYNCHROPOST_API USkillActivation : public UObject
 
 	// ======================================== PROPERTIES ========================================
 public:
-	// 이 발동 방식의 이름. 쿨다운을 구분하는 데 쓴다. DA 안에서 겹치면 안 된다
+	// 이 발동 방식의 이름. 쿨다운을 구분하고, "시전 시 조건이 참이었음"으로도 읽을 수 있다. 시전 시 조건의 이름까지 통틀어 겹치면 안 된다
 	UPROPERTY(EditAnywhere, Category = "Activation")
 	FName Label;
 

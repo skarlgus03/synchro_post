@@ -7,14 +7,14 @@
 #include "CombatPresentation.generated.h"
 
 /**
- * 연출 대본. 스킬·상태이상·설치물이 같이 쓴다.
+ * 연출 한 번의 재생. 스킬·상태이상·설치물이 같이 쓴다.
  * Step 배열을 위에서부터 하나씩 실행하고, 전부 끝나면 OnFinished를 알린다.
  * 결과(피해·상태)를 어느 Step이 보여줄지 시작할 때 나누고, 끝날 때 남은 것이 없게 한다.
  *
- * DA에 붙어있는 인스턴스는 '템플릿'이다. 실행할 때 반드시 복제해서 쓸 것.
- * 월드는 Outer로 찾으므로 월드가 있는 객체(이벤트 큐) 아래에 복제한다.
+ * DA에는 Step 목록만 있고(FCombatEffectSet::PresentationSteps) 이 객체는 재생할 때마다 새로 만든다.
+ * 월드는 Outer로 찾으므로 월드가 있는 객체(이벤트 큐) 아래에 만든다.
  */
-UCLASS(EditInlineNew, DefaultToInstanced, BlueprintType)
+UCLASS()
 class SYNCHROPOST_API UCombatPresentation : public UObject
 {
 	GENERATED_BODY()
@@ -30,6 +30,9 @@ public:
 
 	// ========================================= FUNCTIONS ========================================
 public:
+	// DA의 Step은 모두가 공유하는 템플릿이라 복제해서 넣는다. Play 전에 부른다
+	void CopyStepsFrom(const TArray<TObjectPtr<UPresentationStep>>& Templates);
+
 	void Play(const FEffectEventPayload& InPayload);
 
 	// 연출 중단(타임아웃). 실행한 Step을 전부 정리하고 남은 결과를 한꺼번에 보여준다. 완료는 알리지 않는다
@@ -54,7 +57,7 @@ private:
 
 	// ======================================== PROPERTIES ========================================
 public:
-	UPROPERTY(EditAnywhere, Instanced, Category = "연출")
+	UPROPERTY(Transient)
 	TArray<TObjectPtr<UPresentationStep>> Steps;
 
 private:

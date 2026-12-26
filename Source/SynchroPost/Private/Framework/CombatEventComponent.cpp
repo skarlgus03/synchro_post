@@ -31,11 +31,11 @@ namespace CombatEventPrivate
 		return Override > 0.f ? Override : Default;
 	}
 
-	// 대본을 가진 DA 종류가 늘면 여기에 추가한다 (TODO(Effect 5): 상태이상, TODO(Effect 6): 설치물)
-	const UCombatPresentation* FindPresentation(const FEffectEventPayload& Payload)
+	// 연출 Step을 가진 DA 종류가 늘면 여기에 추가한다 (TODO(Effect 5): 상태이상, TODO(Effect 6): 설치물)
+	const TArray<TObjectPtr<UPresentationStep>>* FindPresentationSteps(const FEffectEventPayload& Payload)
 	{
 		const USkillDataAsset* SkillAsset = Cast<USkillDataAsset>(Payload.SourceAsset);
-		return SkillAsset != nullptr ? SkillAsset->Presentation : nullptr;
+		return SkillAsset != nullptr ? &SkillAsset->EffectSet.PresentationSteps : nullptr;
 	}
 }
 
@@ -566,11 +566,12 @@ void UCombatEventComponent::PresentEffect(const FCombatEvent& Event, const FEffe
 		Subject->PresentFace(Payload.OriginCoordinate, Payload.AimCoordinate);
 	}
 
-	// DA의 대본은 모두가 공유하는 템플릿이라 복제해서 튼다. 대본이 없으면 빈 대본 = 결과만 바로 보여준다
-	const UCombatPresentation* Template = CombatEventPrivate::FindPresentation(Payload);
-	ActivePresentation = Template != nullptr
-		? DuplicateObject<UCombatPresentation>(Template, this)
-		: NewObject<UCombatPresentation>(this);
+	// Step이 없으면 결과만 바로 보여준다
+	ActivePresentation = NewObject<UCombatPresentation>(this);
+	if (const TArray<TObjectPtr<UPresentationStep>>* Steps = CombatEventPrivate::FindPresentationSteps(Payload))
+	{
+		ActivePresentation->CopyStepsFrom(*Steps);
+	}
 	ActivePresentation->OnFinishedEvent.BindUObject(this, &UCombatEventComponent::HandleEffectPresented, Event.Serial);
 	ActivePresentation->OnWaitStartedEvent.BindUObject(this, &UCombatEventComponent::HandlePresentationWaitStarted, Event.Serial);
 
