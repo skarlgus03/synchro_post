@@ -85,12 +85,14 @@ bool FCombatTriggerQueue::S_RunNext()
 
 	// 같은 상대 = 사건의 상대편. 기준 유닛으로 세면 "때릴 때마다 회복"(기준 = 나)이 여럿을 때려도 한 번만 나간다
 	const FCombatIncident& Incident = Trigger.Incident.Get();
+	// 상대가 없는 일(지속 피해, 만료, 턴)은 서로 다른 일이라 막지 않는다. 자동 발동은 이런 사건을 만들지 않아 끝없이 이어지지 않는다
 	const AActor* Counterpart = Incident.Victim == Skill->GetOwnerUnit() ? Incident.Instigator.Get() : Incident.Victim.Get();
 	const FTriggerKey Key(Skill, Activation);
 	const TPair<FTriggerKey, TObjectKey<AActor>> ChainKey(Key, Counterpart);
 
 	const int32 MaxUses = Skill->GetMaxUsesPerAction(*Activation);
-	if (FiredInChain.Contains(ChainKey) || (MaxUses > 0 && UseCountByTrigger.FindRef(Key) >= MaxUses))
+	const bool bFiredAtCounterpart = Counterpart != nullptr && FiredInChain.Contains(ChainKey);
+	if (bFiredAtCounterpart || (MaxUses > 0 && UseCountByTrigger.FindRef(Key) >= MaxUses))
 	{
 		return true;
 	}
