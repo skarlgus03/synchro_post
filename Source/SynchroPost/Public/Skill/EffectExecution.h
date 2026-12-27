@@ -49,6 +49,9 @@ struct SYNCHROPOST_API FEffectExecution
 	// 순회 중에 바뀌면 안 되므로 Effect는 고치지 않는다
 	TArray<FAffectedTarget> Targets;
 
+	// 시전하는 순간 참이었던 조건의 이름들. 발동 방식의 이름(Manual 등)이 맨 앞에 들어 있다
+	TArray<FName> MetCastConditions;
+
 	// 업그레이드까지 반영된 최종 파라미터
 	TMap<FName, int32> Params;
 
@@ -58,8 +61,7 @@ struct SYNCHROPOST_API FEffectExecution
 	// 실제로 적용된 결과. 실행한 순서대로
 	TArray<FEffectRecord> Records;
 
-	// 파라미터 이름이 있으면 그 값, 없는 이름이면 경고하고 칸에 적힌 값
-	int32 ResolveNumber(const FEffectNumber& Number) const;
+	int32 ResolveNumber(const FEffectNumber& Number) const { return Number.Resolve(Params, SourceAsset); }
 
 	// 연출에 보낼 내용. 연출 주체와 조준한 칸은 출처마다 달라 출처가 채운다
 	FEffectEventPayload MakeEventPayload() const;

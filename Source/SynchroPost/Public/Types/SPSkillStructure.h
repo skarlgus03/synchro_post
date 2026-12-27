@@ -2,15 +2,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Types/SPGameplayTags.h"
+#include "GameplayTagContainer.h"
 #include "Types/SynchroPostTypes.h"
 #include "SPSkillStructure.generated.h"
 
-class USkillBase;
+class USkillInstance;
 class USkillDataAsset;
-class UAnimMontage;
-class UTexture2D;
-class ULevelSequence;
 class AActor;
 
 // 슬롯 하나의 스킬. 복제하지 않는다 — 서버·클라가 같은 UnitDataAsset으로 각자 만든다.
@@ -23,7 +20,7 @@ struct FSkillEntry
 	FGameplayTag SkillSlotTag;
 
 	UPROPERTY()
-	TObjectPtr<USkillBase> Skill;
+	TObjectPtr<USkillInstance> Skill;
 };
 
 USTRUCT()
@@ -34,17 +31,21 @@ struct FSkillCooldown
 	UPROPERTY()
 	TObjectPtr<USkillDataAsset> SkillAsset;
 
+	// 어느 발동 방식의 쿨다운인가 (USkillActivation::Label)
+	UPROPERTY()
+	FName ActivationLabel;
+
 	UPROPERTY()
 	int32 RemainingTurns = 0;
 
 	bool operator==(const FSkillCooldown& Other) const
 	{
-		return SkillAsset == Other.SkillAsset && RemainingTurns == Other.RemainingTurns;
+		return SkillAsset == Other.SkillAsset && ActivationLabel == Other.ActivationLabel && RemainingTurns == Other.RemainingTurns;
 	}
 };
 
 
-// Skill Cost Structure
+// 유닛이 가진 자원 하나의 양
 USTRUCT(BlueprintType)
 struct FSkillResource
 {
@@ -95,46 +96,17 @@ enum class ESkillTargetFlags : uint8
 };
 ENUM_CLASS_FLAGS(ESkillTargetFlags)
 
+// 숫자 칸 하나 (Effect·값·조건·비용·사거리 등)
 USTRUCT(BlueprintType)
-struct FSkillTargetingRule
-{
-	GENERATED_BODY()
-
-	// 타일을 선택할 때, 선택 가능한 타일의 개수제한을 설정합니다. 0이면 제한 없음.
-	UPROPERTY(EditAnywhere, Category = "Targeting")
-	int32 RequiredTileSelectionCount = 1;
-
-
-	// 어느 칸을 클릭할 수 있나 (칸 위의 것과 시전자의 관계). 범위 스킬이 빈 칸을 고르려면 EmptyTile
-	UPROPERTY(EditAnywhere, Category = "Targeting", meta = (Bitmask, BitmaskEnum = "/Script/SynchroPost.ESkillTargetFlags"))
-	int32 SelectionMask = static_cast<int32>(ESkillTargetFlags::Enemy | ESkillTargetFlags::Obstacle);
-
-	// 범위 안에서 누가 효과를 받나
-	UPROPERTY(EditAnywhere, Category = "Targeting", meta = (Bitmask, BitmaskEnum = "/Script/SynchroPost.ESkillTargetFlags"))
-	int32 TargetMask = static_cast<int32>(ESkillTargetFlags::Enemy | ESkillTargetFlags::Obstacle);
-
-
-	// 타일을 선택했을때, 그 지점을 기준으로 퍼지는 범위 패턴을 설정합니다.
-	UPROPERTY(EditAnywhere, Category = "Targeting")
-	TArray<FIntPoint> RangePatternOffsets;
-
-	// 유닛을 기준으로 스킬을 시전할 수 있는 최대 범위를 설정합니다. 0이면 제한 없음.
-	UPROPERTY(EditAnywhere, Category = "Targeting")
-	int32 CastRange = 1;
-
-	// 패턴을 시전자의 방향에 맞춰 회전시킬지 여부를 설정합니다. true이면 시전자의 방향에 맞춰 패턴이 회전합니다.
-	UPROPERTY(EditAnywhere, Category = "Targeting")
-	bool bRotatePatternToCasterDirection = false;
-};
-
-// Effect·값·조건의 숫자 칸 하나
-USTRUCT(BlueprintType)
-struct FEffectNumber
+struct SYNCHROPOST_API FEffectNumber
 {
 	GENERATED_BODY()
 
 	FEffectNumber() = default;
 	FEffectNumber(int32 InValue) : Value(InValue) {}
+
+	// 파라미터 이름이 있으면 그 값, 없는 이름이면 경고하고 칸에 적힌 값. SourceAsset은 로그용
+	int32 Resolve(const TMap<FName, int32>& Params, const UObject* SourceAsset) const;
 
 	// 퍼센트 칸이면 0.1% 단위 (1000 = 100%)
 	UPROPERTY(EditAnywhere, Category = "Number")
@@ -145,59 +117,40 @@ struct FEffectNumber
 	FName ParamName;
 };
 
-// Skill Data Structure
+// 발동할 때 내는 자원
 USTRUCT(BlueprintType)
-struct FSkillData
+struct FSkillCost
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill")
-	FText SkillName;
+	UPROPERTY(EditAnywhere, Category = "Cost", meta = (Categories = "Skill.Resource"))
+	FGameplayTag ResourceTag;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill")
-	TObjectPtr<UTexture2D> SkillIcon;
-
-	// 스킬 사용 후 다시 쓸 수 있을 때까지 기다리는 턴 수. 0이면 쿨 타임 없음
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill", meta = (ClampMin = "0"))
-	int32 BaseCooldown = 0;
-
-	// 스킬을 시전하기 위한 자원을 설정합니다.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill")
-	TArray<FSkillResource> SkillCost;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill")
-	FSkillTargetingRule TargetingRule;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill" ,meta = (Categories = "Skill.StatusEffect"))
-	FGameplayTagContainer BlockingTags;
-
-	FSkillData()
-	{
-		BlockingTags.AddTag(SPTags::StatusEffect::CC::Silence);
-		BlockingTags.AddTag(SPTags::StatusEffect::CC::Stun);
-	}
-	
+	// 0보다 작으면 0으로 본다
+	UPROPERTY(EditAnywhere, Category = "Cost")
+	FEffectNumber Amount;
 };
 
+/** 파라미터 값의 단위. 표시와 DA 검사에만 쓰고 계산은 보지 않는다. */
+UENUM(BlueprintType)
+enum class ESkillParamUnit : uint8
+{
+	/** 숫자 그대로. 턴 수, 칸 수, 스택 수, 고정 피해 등. */
+	Flat UMETA(DisplayName = "Flat"),
 
-// 스킬이 조건을 검사하기위해서 사용하는 컨텍스트 구조체.
+	/** 0.1% 단위. 1000 = 100%. 퍼센트 칸이 읽는 파라미터는 이것이어야 한다. */
+	Percent UMETA(DisplayName = "Percent"),
+};
+
+// DA에 적는 파라미터 하나의 기본값
 USTRUCT(BlueprintType)
-struct FSkillExecutionContext
+struct FSkillParam
 {
 	GENERATED_BODY()
 
-	UPROPERTY(BlueprintReadWrite)
-	FGameplayTagContainer StateTags;
+	UPROPERTY(EditAnywhere, Category = "Param")
+	int32 Value = 0;
 
-	UPROPERTY(BlueprintReadWrite)
-	FIntPoint CasterCoordinate = FIntPoint::ZeroValue;
-
-	UPROPERTY(BlueprintReadWrite)
-	EFaction CasterFaction = EFaction::Neutral;
-
-	UPROPERTY(BlueprintReadWrite, meta = (Categories = "Skill.Slot"))
-	FGameplayTag SkillSlotTag;
-
-	UPROPERTY(BlueprintReadWrite)
-	FIntPoint AimCoordinate = FIntPoint::ZeroValue;
+	UPROPERTY(EditAnywhere, Category = "Param")
+	ESkillParamUnit Unit = ESkillParamUnit::Flat;
 };

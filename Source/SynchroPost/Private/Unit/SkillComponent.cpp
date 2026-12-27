@@ -1,11 +1,12 @@
 ﻿
 #include "Unit/SkillComponent.h"
-#include "Skill/SkillBase.h"
+#include "Skill/SkillInstance.h"
 #include "Unit/UnitDataAsset.h"
 #include "Unit/UnitStatDataAsset.h"
 #include "Net/UnrealNetwork.h"
 #include "Skill/SkillDataAsset.h"
-#include "Unit/StateComponent.h"
+#include "Skill/SkillActivation.h"
+#include "Unit/StatComponent.h"
 #include "Framework/TurnManager.h"
 #include "Framework/CombatEventComponent.h"
 #include "Unit/Unit.h"
@@ -26,8 +27,6 @@ void USkillComponent::BeginPlay()
 	Super::BeginPlay();
 
 	OwnerUnit = Cast<AUnit>(GetOwner());
-	CachedStateComponent = GetOwner()->FindComponentByClass<UStateComponent>();
-	
 }
 
 
@@ -48,14 +47,14 @@ void USkillComponent::InitializeSkillComponent(const UUnitDataAsset* UnitDataAss
 		const FGameplayTag& SkillSlotTag = Pair.Key;
 		USkillDataAsset* SkillDataAsset = Pair.Value;
 
-		if (SkillDataAsset == nullptr || SkillDataAsset->SkillLogicClass == nullptr)
+		if (SkillDataAsset == nullptr)
 		{
-			UE_LOG(LogTemp, Warning, TEXT("USkillComponent::InitializeSkillComponent - SkillDataAsset or SkillLogicClass is null for tag: %s"), *SkillSlotTag.ToString());
+			UE_LOG(LogTemp, Warning, TEXT("USkillComponent::InitializeSkillComponent - SkillDataAsset is null for tag: %s"), *SkillSlotTag.ToString());
 			continue;
 		}
 
 		// Create the skill instance
-		USkillBase* SkillInstance = GetOrCreateInstance(SkillDataAsset);
+		USkillInstance* SkillInstance = GetOrCreateInstance(SkillDataAsset);
 		if (SkillInstance)
 		{
 			FSkillEntry& Entry = SkillEntries.AddDefaulted_GetRef();
@@ -90,15 +89,21 @@ int32 USkillComponent::GetRemainingCooldownTurns(const FGameplayTag& SkillSlotTa
 		return 0;
 	}
 
-	const USkillDataAsset* SkillAsset = Entry->Skill->GetSkillAsset();
-	const FSkillCooldown* Cooldown = SkillCooldowns.FindByPredicate([SkillAsset](const FSkillCooldown& SkillCooldown)
+	const USkillActivation_Manual* Manual = Entry->Skill->GetManualActivation();
+	if (Manual == nullptr)
 	{
-		return SkillCooldown.SkillAsset.Get() == SkillAsset;
+		return 0;
+	}
+
+	const USkillDataAsset* SkillAsset = Entry->Skill->GetSkillAsset();
+	const FSkillCooldown* Cooldown = SkillCooldowns.FindByPredicate([SkillAsset, Manual](const FSkillCooldown& SkillCooldown)
+	{
+		return SkillCooldown.SkillAsset.Get() == SkillAsset && SkillCooldown.ActivationLabel == Manual->Label;
 	});
 	return Cooldown != nullptr ? Cooldown->RemainingTurns : 0;
 }
 
-USkillBase* USkillComponent::FindSkillByTag(const FGameplayTag& SkillSlotTag) const
+USkillInstance* USkillComponent::FindSkillByTag(const FGameplayTag& SkillSlotTag) const
 {
 	
 	for (const FSkillEntry& Entry : SkillEntries)
@@ -128,128 +133,77 @@ USkillBase* USkillComponent::FindSkillByTag(const FGameplayTag& SkillSlotTag) co
 
 bool USkillComponent::CanExecuteSkill(const FGameplayTag& SkillSlotTag) const
 {
-	return CanExecuteSkill(SkillSlotTag, BuildExecutionContext());
-}
-
-bool USkillComponent::CanExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkillExecutionContext& Context) const
-{
-	if (CheckCommonState() == false)
-	{
-		return false;
-	}
-
-	USkillBase* Skill = FindSkillByTag(SkillSlotTag);
-	if (Skill == nullptr)
-	{
-		return false;
-	}
-
-
-	const FSkillData& SkillData = Skill->GetSkillData();
-
-	// Blocking Tag 검사
-	if (Context.StateTags.HasAny(SkillData.BlockingTags))
-	{
-		return false;
-	}
-
-	// 쿨다운 검사
-	if (Skill->GetCurrentCooldown() > 0)
-	{
-		return false;
-	}
-
-	// 스킬 리소스 검사
-	for (const FSkillResource& Cost : SkillData.SkillCost)
-	{
-		if (HasEnoughResource(Cost.ResourceTag, Cost.Value) == false)
-		{
-			return false;
-		}
-	}
-
-	return Skill->CheckSkillCondition(Context);
+	const USkillInstance* Skill = FindSkillByTag(SkillSlotTag);
+	const USkillActivation_Manual* Manual = Skill != nullptr ? Skill->GetManualActivation() : nullptr;
+	return Manual != nullptr && Skill->S_CanActivate(*Manual);
 }
 
 bool USkillComponent::ExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkillTargetData& Target)
 {
 	if (GetOwnerRole() != ROLE_Authority)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("ExecuteSkill should be called on the server."));
+		UE_LOG(LogSP, Warning, TEXT("[Skill] 서버가 아닌 곳에서 실행 시도 | Owner=%s"), *GetNameSafe(GetOwner()));
 		return false;
 	}
-	
+
 	// 스킬을 하나의 액션으로 묶기
 	FCombatActionScope ActionScope(OwnerUnit ? OwnerUnit->GetCombatEventComponent() : nullptr);
-	
-	USkillBase* Skill = FindSkillByTag(SkillSlotTag);
+
+	USkillInstance* Skill = FindSkillByTag(SkillSlotTag);
 	if (Skill == nullptr)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Skill not found for tag: %s"), *SkillSlotTag.ToString());
 		return false;
 	}
 
-	// 스킬 실행 컨텍스트를 구성
-	FSkillExecutionContext Context = BuildExecutionContext();
-	Context.SkillSlotTag = SkillSlotTag;
-	Context.AimCoordinate = Target.SelectedTiles.IsEmpty() ? Context.CasterCoordinate : Target.SelectedTiles[0];
-
-	if (CanExecuteSkill(SkillSlotTag, Context) == false)
+	if (Skill->S_ExecuteManual(Target) == false)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Cannot execute skill for tag: %s"), *SkillSlotTag.ToString());
+		UE_LOG(LogSP, Warning, TEXT("[Skill] 실행 거부 | Owner=%s 슬롯=%s 찍은 칸=%d개"),
+			*GetNameSafe(GetOwner()), *SkillSlotTag.ToString(), Target.SelectedTiles.Num());
 		return false;
 	}
-	if(Skill->CanExecuteOnTarget(Target, Context) == false)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Skill cannot be executed on the provided target for tag: %s"), *SkillSlotTag.ToString());
-		return false;
-	}
-
-	const FSkillData& SkillData = Skill->GetSkillData();
-	for (const FSkillResource& Cost : SkillData.SkillCost)
-	{
-		ConsumeResource(Cost.ResourceTag, Cost.Value);
-	}
-	Skill->ExecuteSkill(Target, Context);
 	S_RefreshSkillCooldowns();
-
 	return true;
+}
+
+int32 USkillComponent::GetSelectionCount(const FGameplayTag& SkillSlotTag) const
+{
+	const USkillInstance* Skill = FindSkillByTag(SkillSlotTag);
+	return Skill != nullptr ? Skill->GetSelectionCount() : 1;
 }
 
 TArray<FIntPoint> USkillComponent::GetSkillRangeTiles(const FGameplayTag& SkillSlotTag) const
 {
-	USkillBase* Skill = FindSkillByTag(SkillSlotTag);
-	return Skill ? Skill->GetRangeTiles(BuildExecutionContext()) : TArray<FIntPoint>();
+	const USkillInstance* Skill = FindSkillByTag(SkillSlotTag);
+	return Skill != nullptr ? Skill->GetRangeTiles() : TArray<FIntPoint>();
 }
 
-TArray<FIntPoint> USkillComponent::GetValidTargetTiles(const FGameplayTag& SkillSlotTag) const
+TArray<FIntPoint> USkillComponent::GetSelectableTiles(const FGameplayTag& SkillSlotTag) const
 {
-	USkillBase* Skill = FindSkillByTag(SkillSlotTag);
-	return Skill ? Skill->GetValidTargetTiles(BuildExecutionContext()) : TArray<FIntPoint>();
+	const USkillInstance* Skill = FindSkillByTag(SkillSlotTag);
+	return Skill != nullptr ? Skill->GetSelectableTiles() : TArray<FIntPoint>();
 }
 
-TArray<FIntPoint> USkillComponent::GetAffectedTiles(const FGameplayTag& SkillSlotTag, const FIntPoint& TargetCoord) const
+TArray<FIntPoint> USkillComponent::GetAffectedTiles(const FGameplayTag& SkillSlotTag, const FIntPoint& Center) const
 {
-	USkillBase* Skill = FindSkillByTag(SkillSlotTag);
-	return Skill ? Skill->GetAffectedTiles(TargetCoord, BuildExecutionContext()) : TArray<FIntPoint>();
+	const USkillInstance* Skill = FindSkillByTag(SkillSlotTag);
+	return Skill != nullptr ? Skill->GetAffectedTiles(Center) : TArray<FIntPoint>();
 }
 
-USkillBase* USkillComponent::GetOrCreateInstance(USkillDataAsset* SkillAsset)
+USkillInstance* USkillComponent::GetOrCreateInstance(USkillDataAsset* SkillAsset)
 {
-	if (SkillAsset == nullptr || SkillAsset->SkillLogicClass == nullptr)
+	if (SkillAsset == nullptr)
 	{
-		UE_LOG(LogSP, Warning, TEXT("[Skill] 인스턴스 생성 실패: %s (DA 또는 LogicClass 없음)"), *GetNameSafe(SkillAsset));
+		UE_LOG(LogSP, Warning, TEXT("[Skill] 인스턴스 생성 실패: DA 없음 | Owner=%s"), *GetNameSafe(GetOwner()));
 		return nullptr;
 	}
 
-	if (TObjectPtr<USkillBase>* Found = SkillInstanceByAsset.Find(SkillAsset))
+	if (TObjectPtr<USkillInstance>* Found = SkillInstanceByAsset.Find(SkillAsset))
 	{
 		return *Found;
 	}
 
-	USkillBase* Instance = NewObject<USkillBase>(this, SkillAsset->SkillLogicClass);
-	Instance->InitializeSkill(SkillAsset);
-	Instance->SetOwnerComponent(this);
+	USkillInstance* Instance = NewObject<USkillInstance>(this);
+	Instance->InitializeSkill(SkillAsset, this);
 	SkillInstanceByAsset.Add(SkillAsset, Instance);
 	return Instance;
 }
@@ -276,11 +230,11 @@ void USkillComponent::ReduceCooldownsByOneTurn()
 	{
 		return;
 	}
-	for (const TPair<TObjectPtr<USkillDataAsset>, TObjectPtr<USkillBase>>& Pair : SkillInstanceByAsset)
+	for (const TPair<TObjectPtr<USkillDataAsset>, TObjectPtr<USkillInstance>>& Pair : SkillInstanceByAsset)
 	{
 		if (Pair.Value)
 		{
-			Pair.Value->DecreaseCooldown();
+			Pair.Value->S_ReduceCooldownsByOneTurn();
 		}
 	}
 	S_RefreshSkillCooldowns();
@@ -292,12 +246,6 @@ void USkillComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 
 	DOREPLIFETIME(USkillComponent, CurrentResources);
 	DOREPLIFETIME(USkillComponent, SkillCooldowns);
-}
-
-FSkillData USkillComponent::GetSkillData(const FGameplayTag& SkillSlotTag) const
-{
-	USkillBase* Skill = FindSkillByTag(SkillSlotTag);
-	return Skill->GetSkillData();
 }
 
 void USkillComponent::OnRep_CurrentResources()
@@ -313,36 +261,12 @@ bool USkillComponent::HasEnoughResource(const FGameplayTag& ResourceTag, int32 R
 	return false;
 }
 
-bool USkillComponent::CheckCommonState() const
+void USkillComponent::S_ConsumeResource(const FGameplayTag& ResourceTag, int32 Amount)
 {
-	return true;
-}
-
-FGameplayTagContainer USkillComponent::GetSiblingStateTag() const
-{
-	if (CachedStateComponent)
+	if (GetOwnerRole() != ROLE_Authority)
 	{
-		return CachedStateComponent->GetStateTags();
+		return;
 	}
-	return FGameplayTagContainer::EmptyContainer;
-}
-
-FSkillExecutionContext USkillComponent::BuildExecutionContext() const
-{
-	FSkillExecutionContext Context;
-
-	Context.StateTags = GetSiblingStateTag();
-	if (OwnerUnit)
-	{
-		Context.CasterCoordinate = OwnerUnit->GetGridPosition();
-		Context.CasterFaction = OwnerUnit->GetFaction();
-	}
-
-	return Context;
-}
-
-void USkillComponent::ConsumeResource(const FGameplayTag& ResourceTag, int32 Amount)
-{
 	if (FSkillResource* Found = FindResource(ResourceTag))
 	{
 		Found->Value = FMath::Max(0, Found->Value - Amount);
@@ -385,11 +309,16 @@ void USkillComponent::S_RefreshSkillCooldowns()
 	TArray<FSkillCooldown> UpdatedCooldowns;
 	for (const auto& [SkillAsset, Skill] : SkillInstanceByAsset)
 	{
-		if (Skill != nullptr && Skill->GetCurrentCooldown() > 0)
+		if (Skill == nullptr)
+		{
+			continue;
+		}
+		for (const TPair<FName, int32>& Pair : Skill->GetRemainingTurnsByLabel())
 		{
 			FSkillCooldown& Cooldown = UpdatedCooldowns.AddDefaulted_GetRef();
 			Cooldown.SkillAsset = SkillAsset;
-			Cooldown.RemainingTurns = Skill->GetCurrentCooldown();
+			Cooldown.ActivationLabel = Pair.Key;
+			Cooldown.RemainingTurns = Pair.Value;
 		}
 	}
 

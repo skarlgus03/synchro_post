@@ -3,9 +3,12 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Misc/DataValidation.h"
+#include "Skill/CombatHitArea.h"
 #include "Skill/Effect_HealthChange.h"
 #include "Skill/PresentationCondition.h"
 #include "Skill/ProjectileActor.h"
+#include "Skill/SkillActivation.h"
+#include "Skill/SkillAimRule.h"
 #include "Skill/SkillDataAsset.h"
 #include "Skill/Step_Branch.h"
 #include "Skill/Step_LaunchProjectiles.h"
@@ -223,7 +226,7 @@ bool FPresentationBranchTest::RunTest(const FString& Parameters)
 {
 	using namespace CombatPresentationTests;
 
-	// 갈래: 처치하면 A 큐, 시전 표시가 없으면 B 큐, 그 외는 바로 표시
+	// 갈래: 처치하면 A 큐, 시전 시 조건이 거짓이었으면 B 큐, 그 외는 바로 표시
 	auto PlayBranch = [this](FFixture& Test, int32 HealthAfter, bool bMarked)
 	{
 		if (Test.Setup(*this) == false)
@@ -233,17 +236,17 @@ bool FPresentationBranchTest::RunTest(const FString& Parameters)
 		Test.AddHealth(Test.Enemy, TEXT("Slash"), 30, HealthAfter, 30);
 		if (bMarked)
 		{
-			Test.Payload.CastMarks.Add(TEXT("Empowered"));
+			Test.Payload.MetCastConditions.Add(TEXT("Empowered"));
 		}
 
 		UStep_Branch* Branch = NewObject<UStep_Branch>(Test.Presentation);
 		UPresentationCondition_ResultCount* Killed = NewObject<UPresentationCondition_ResultCount>(Branch);
 		Killed->EffectName = TEXT("Slash");
 		Killed->CountType = EEffectResultCount::Kill;
-		UPresentationCondition_CastMark* Marked = NewObject<UPresentationCondition_CastMark>(Branch);
-		Marked->Mark = TEXT("Empowered");
+		UPresentationCondition_CastConditionMet* Empowered = NewObject<UPresentationCondition_CastConditionMet>(Branch);
+		Empowered->CastConditionName = TEXT("Empowered");
 		UPresentationCondition_Not* NotMarked = NewObject<UPresentationCondition_Not>(Branch);
-		NotMarked->Condition = Marked;
+		NotMarked->Condition = Empowered;
 
 		Branch->Cases.SetNum(2);
 		Branch->Cases[0].Condition = Killed;
@@ -291,17 +294,28 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPresentationValidationTest, "SynchroPost.Comba
 bool FPresentationValidationTest::RunTest(const FString& Parameters)
 {
 	USkillDataAsset* Skill = NewObject<USkillDataAsset>();
+	USkillActivation_Manual* Manual = NewObject<USkillActivation_Manual>(Skill);
+	Manual->AimRule = NewObject<USkillAimRule_SelectTiles>(Manual);
+	Skill->Activations.Add(Manual);
+	Skill->HitArea = NewObject<UCombatHitArea_Pattern>(Skill);
 	UEffect_Heal* Heal = NewObject<UEffect_Heal>(Skill);
 	Heal->EffectName = TEXT("Heal");
-	Skill->Effects.Add(Heal);
-	Skill->Presentation = NewObject<UCombatPresentation>(Skill);
-	UStep_Branch* Branch = NewObject<UStep_Branch>(Skill->Presentation);
+	Skill->EffectSet.Effects.Add(Heal);
+	UStep_Branch* Branch = NewObject<UStep_Branch>(Skill);
 	UStep_PresentResult* Result = NewObject<UStep_PresentResult>(Branch);
 	Result->EffectNames.Add(TEXT("Heal"));
 	Branch->ElseSteps.Add(Result);
-	Skill->Presentation->Steps.Add(Branch);
+	Skill->EffectSet.PresentationSteps.Add(Branch);
 
 	FDataValidationContext Good;
+	// 재생할 때는 분기 안쪽까지 복제해야 한다. 원본을 같이 쓰면 두 번째 재생이 멈춘다
+	UCombatPresentation* Playing = NewObject<UCombatPresentation>();
+	Playing->CopyStepsFrom(Skill->EffectSet.PresentationSteps);
+	const UStep_Branch* BranchCopy = Playing->Steps.Num() == 1 ? Cast<UStep_Branch>(Playing->Steps[0]) : nullptr;
+	TestTrue(TEXT("Steps are copied"), BranchCopy != nullptr && BranchCopy != Branch && BranchCopy->IsIn(Playing));
+	TestTrue(TEXT("Steps inside a branch are copied"), BranchCopy != nullptr && BranchCopy->ElseSteps.Num() == 1
+		&& BranchCopy->ElseSteps[0] != Result && BranchCopy->ElseSteps[0]->IsIn(Playing));
+
 	TestTrue(TEXT("Known name"), Skill->IsDataValid(Good) != EDataValidationResult::Invalid);
 
 	Result->EffectNames.Add(TEXT("Heel"));

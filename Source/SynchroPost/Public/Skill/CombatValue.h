@@ -61,7 +61,7 @@ public:
 	FGameplayTag StatTag;
 
 	// 0.1% 단위. 1000 = 100%
-	UPROPERTY(EditAnywhere, Category = "Value")
+	UPROPERTY(EditAnywhere, Category = "Value", meta = (EffectUnit = "Percent"))
 	FEffectNumber Percent = StatMath::PercentScale;
 };
 
@@ -95,7 +95,7 @@ public:
 	ECombatHealthType HealthType = ECombatHealthType::Current;
 
 	// 0.1% 단위. 1000 = 100%
-	UPROPERTY(EditAnywhere, Category = "Value")
+	UPROPERTY(EditAnywhere, Category = "Value", meta = (EffectUnit = "Percent"))
 	FEffectNumber Percent = StatMath::PercentScale;
 };
 
@@ -130,7 +130,7 @@ struct FCombatStatePercent
 	FGameplayTag StateTag;
 
 	// 이 상태가 걸려 있으면 더하는 비율. 0.1% 단위 (1000 = 100%)
-	UPROPERTY(EditAnywhere, Category = "Value")
+	UPROPERTY(EditAnywhere, Category = "Value", meta = (EffectUnit = "Percent"))
 	FEffectNumber Percent;
 
 	// 켜면 비율에 스택 수를 곱한다
@@ -177,7 +177,7 @@ public:
 	FName RecordName;
 
 	// 0.1% 단위. 1000 = 100%. 예: 준 피해의 절반만큼 회복 = 500
-	UPROPERTY(EditAnywhere, Category = "Value")
+	UPROPERTY(EditAnywhere, Category = "Value", meta = (EffectUnit = "Percent"))
 	FEffectNumber Percent = StatMath::PercentScale;
 };
 

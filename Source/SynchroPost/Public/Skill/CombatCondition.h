@@ -70,7 +70,10 @@ public:
 	TObjectPtr<UCombatValue> B;
 };
 
-/** 걸려 있는 상태의 태그로 판단한다. 유닛이 아니면 태그가 없는 것으로 본다 */
+/**
+ * 지금 걸려 있는 상태(독, 기절 등)를 태그로 검사한다. 같은 스킬의 앞 Effect가 방금 건 것도 포함한다.
+ * 유닛이 아니면 태그가 없는 것으로 본다
+ */
 UCLASS(meta = (DisplayName = "태그"))
 class SYNCHROPOST_API UCombatCondition_Tag : public UCombatCondition
 {
@@ -104,6 +107,26 @@ public:
 	// 하나라도 해당하면 참. EmptyTile은 의미 없음
 	UPROPERTY(EditAnywhere, Category = "Condition", meta = (Bitmask, BitmaskEnum = "/Script/SynchroPost.ESkillTargetFlags"))
 	int32 RelationMask = static_cast<int32>(ESkillTargetFlags::Enemy);
+};
+
+/**
+ * 스킬을 쓰는 순간 이 조건이 참이었나. 지금 상태를 다시 보지 않으므로 앞 Effect가 독을 걸거나 풀어도 결과가 같다.
+ * 지금 상태를 보려면 "태그" 조건을 쓴다.
+ */
+UCLASS(meta = (DisplayName = "시전 시 조건이 참이었음"))
+class SYNCHROPOST_API UCombatCondition_CastConditionMet : public UCombatCondition
+{
+	GENERATED_BODY()
+
+	// ========================================= FUNCTIONS ========================================
+public:
+	virtual bool Check(const FEffectExecution& Execution, const AActor* Target) const override { return Execution.MetCastConditions.Contains(CastConditionName); }
+
+	// ======================================== PROPERTIES ========================================
+public:
+	// Cast Conditions에 적은 이름. 발동 방식의 이름도 된다 (예: Manual = 직접 쓴 스킬)
+	UPROPERTY(EditAnywhere, Category = "Condition")
+	FName CastConditionName;
 };
 
 /** 전부 참이어야 참 (AND) */

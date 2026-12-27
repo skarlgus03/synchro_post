@@ -1,6 +1,8 @@
 ﻿#include "UI/SkillFlyoutWidget.h"
 #include "Components/PanelWidget.h"
 #include "Unit/Unit.h"
+#include "Skill/SkillDataAsset.h"
+#include "Skill/SkillInstance.h"
 #include "Unit/SkillComponent.h"
 #include "Framework/SPPlayerController.h"
 #include "UI/SkillButtonWidget.h"
@@ -70,8 +72,8 @@ void USkillFlyoutWidget::RefreshSkillButtons()
 		USkillButtonWidget* SkillButton = CreateWidget<USkillButtonWidget>(this, SkillButtonClass);
 		if (SkillButton)
 		{
-			const FSkillData SkillData = Component->GetSkillData(Entry.SkillSlotTag);
-			SkillButton->SetSkillInfo(Entry.SkillSlotTag, SkillData.SkillIcon);
+			const USkillDataAsset* SkillAsset = Entry.Skill->GetSkillAsset();
+			SkillButton->SetSkillInfo(Entry.SkillSlotTag, SkillAsset != nullptr ? SkillAsset->SkillIcon : nullptr);
 			SkillButton->OnSkillSelectedEvent.AddDynamic(this, &USkillFlyoutWidget::HandleSkillSelected);
 
 			Panel_SkillButtons->AddChild(SkillButton);

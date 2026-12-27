@@ -23,6 +23,10 @@ class SYNCHROPOST_API UUnitDataAsset : public UPrimaryDataAsset
 
 	// ========================================= FUNCTIONS ========================================
 public:
+#if WITH_EDITOR
+	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
+#endif
+
 	FHealthBarSettings GetHealthBarSettings() const
 	{
 		FHealthBarSettings Settings;

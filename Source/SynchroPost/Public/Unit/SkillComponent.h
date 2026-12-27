@@ -6,11 +6,10 @@
 #include "SkillComponent.generated.h"
 
 
-class USkillBase;
+class USkillInstance;
 class USkillDataAsset;
 class UUnitDataAsset;
 class AUnit;
-class UStateComponent;
 class UTurnManager;
 class UUnitStatDataAsset;
 
@@ -41,36 +40,30 @@ public:
 	// Initialize the skill component with the provided unit data asset
 	void InitializeSkillComponent(const UUnitDataAsset* UnitDataAsset);
 
-	UFUNCTION(BlueprintCallable, Category = "Skill")
-	USkillBase* FindSkillByTag(const FGameplayTag& SkillSlotTag) const;
+	USkillInstance* FindSkillByTag(const FGameplayTag& SkillSlotTag) const;
 
 	const TArray<FSkillEntry>& GetSkillEntries() const { return SkillEntries; }
+	// 수동 발동 방식의 남은 쿨다운
 	int32 GetRemainingCooldownTurns(const FGameplayTag& SkillSlotTag) const;
 
-	// 서버의 스킬 인스턴스로 판정한다. 클라이언트 UI는 GetRemainingCooldownTurns로 복제된 쿨다운을 읽는다.
+	// 수동 발동 방식의 상태·쿨다운·비용을 서버의 스킬 인스턴스로 판정한다. 클라이언트 UI는 GetRemainingCooldownTurns로 복제된 쿨다운을 읽는다.
 	bool CanExecuteSkill(const FGameplayTag& SkillSlotTag) const;
-	bool CanExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkillExecutionContext& Context) const;
 
-	UFUNCTION(BlueprintCallable, Category = "Skill")
+	// 서버 전용. 수동 발동 방식으로 쓴다
 	bool ExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkillTargetData& Target);
 
-	// Get the tiles that are within the skill's range.
-	UFUNCTION(BlueprintCallable, Category = "Skill")
+	// === 수동 조준 (클라 미리보기용). 없는 슬롯이면 빈 목록 ===
+
+	int32 GetSelectionCount(const FGameplayTag& SkillSlotTag) const;
 	TArray<FIntPoint> GetSkillRangeTiles(const FGameplayTag& SkillSlotTag) const;
-
-	// Get the valid target tiles for the skill.
-	UFUNCTION(BlueprintCallable, Category = "Skill")
-	TArray<FIntPoint> GetValidTargetTiles(const FGameplayTag& SkillSlotTag) const;
-
-	// Get the tiles that will be affected by the skill when targeting a specific tile.
-	UFUNCTION(BlueprintCallable, Category = "Skill")
-	TArray<FIntPoint> GetAffectedTiles(const FGameplayTag& SkillSlotTag, const FIntPoint& TargetCoord) const;
+	TArray<FIntPoint> GetSelectableTiles(const FGameplayTag& SkillSlotTag) const;
+	TArray<FIntPoint> GetAffectedTiles(const FGameplayTag& SkillSlotTag, const FIntPoint& Center) const;
 
 	/*
 	* 이 DA의 스킬 인스턴스를 찾고 없으면 생성한다. 서버,클라가 각자 로컬로 생성한다.
 	* 슬롯 기본 스킬, 덮어쓰기 스킬, 연출이 받은 스킬 모두 이 입구를 거친다.
 	*/
-	USkillBase* GetOrCreateInstance(USkillDataAsset* SkillAsset);
+	USkillInstance* GetOrCreateInstance(USkillDataAsset* SkillAsset);
 
 	FORCEINLINE const FSkillResource* FindResource(const FGameplayTag& ResourceTag) const
 	{
@@ -98,13 +91,11 @@ public:
 
 	void ReduceCooldownsByOneTurn();
 
+	bool HasEnoughResource(const FGameplayTag& ResourceTag, int32 RequireValue) const;
+	void S_ConsumeResource(const FGameplayTag& ResourceTag, int32 Amount);
+
 	// SkillCue 를 브로드캐스트하는 함수. (AnimNotify_SkillCue에서 호출)
 	void BroadcastSkillCue(FGameplayTag CueTag) { OnSkillCueEvent.Broadcast(CueTag); }
-
-	// Getter
-
-	UFUNCTION(BlueprintCallable, Category = "Skill")
-	FSkillData GetSkillData(const FGameplayTag& SkillSlotTag) const;
 
 protected:
 	// Called when the game starts
@@ -112,19 +103,6 @@ protected:
 
 	UFUNCTION()
 	void OnRep_CurrentResources();
-
-	bool HasEnoughResource(const FGameplayTag& ResourceTag, int32 RequireValue) const;
-
-	bool CheckCommonState() const;
-
-	UFUNCTION(BlueprintCallable, Category = "Skill")
-	FGameplayTagContainer GetSiblingStateTag() const;
-
-	UFUNCTION(BlueprintCallable, Category = "Skill")
-	FSkillExecutionContext BuildExecutionContext() const;
-
-	UFUNCTION(BlueprintCallable, Category = "Skill")
-	void ConsumeResource(const FGameplayTag& ResourceTag, int32 Amount);
 
 	/*자원을 스탯 최대치로 채움*/
 	void RefillResource();
@@ -143,13 +121,10 @@ protected:
 	TArray<FSkillEntry> SkillEntries;
 
 	UPROPERTY()
-	TMap<TObjectPtr<USkillDataAsset>, TObjectPtr<USkillBase>> SkillInstanceByAsset;
+	TMap<TObjectPtr<USkillDataAsset>, TObjectPtr<USkillInstance>> SkillInstanceByAsset;
 
 	UPROPERTY()
 	TObjectPtr<AUnit> OwnerUnit;
-
-	UPROPERTY()
-	TObjectPtr<UStateComponent> CachedStateComponent;
 
 	UPROPERTY()
 	TObjectPtr<UTurnManager> CachedTurnManager;
