@@ -52,7 +52,11 @@ const USkillActivation_Manual* USkillInstance::GetManualActivation() const
 bool USkillInstance::S_CanActivate(const USkillActivation& Activation) const
 {
 	const AUnit* Owner = GetOwnerUnit();
-	const UStateComponent* States = Owner != nullptr ? Owner->GetStateComponent() : nullptr;
+	if (Owner == nullptr || Owner->HasAuthority() == false)
+	{
+		return false;
+	}
+	const UStateComponent* States = Owner->GetStateComponent();
 	if (States != nullptr && States->GetStateTags().HasAny(Activation.BlockingTags))
 	{
 		return false;
@@ -73,6 +77,13 @@ bool USkillInstance::S_CanActivate(const USkillActivation& Activation) const
 
 bool USkillInstance::S_ExecuteManual(const FSkillTargetData& TargetData)
 {
+	// 자기 스킬로 죽어도 턴은 바로 넘어가지 않는다. 죽은 뒤에 발동하는 방식이 있을 수 있어 수동에서만 막는다
+	const AUnit* Owner = GetOwnerUnit();
+	if (Owner == nullptr || Owner->IsDead())
+	{
+		return false;
+	}
+
 	const USkillActivation_Manual* Manual = GetManualActivation();
 	const USkillAimRule* AimRule = GetAimRule();
 	if (AimRule == nullptr || S_CanActivate(*Manual) == false
@@ -164,7 +175,10 @@ void USkillInstance::S_Execute(const USkillActivation& Activation, const TArray<
 		UE_LOG(LogSP, Warning, TEXT("[Skill] 맞는 범위가 비어 있음 → 대상 없음 | 스킬=%s"), *GetNameSafe(SkillDataAsset));
 	}
 
-	Execution.MetCastConditions.Add(Activation.Label);
+	if (Activation.Label.IsNone() == false)
+	{
+		Execution.MetCastConditions.Add(Activation.Label);
+	}
 	const AActor* BaseTarget = Context.Grid != nullptr && Centers.IsEmpty() == false ? Context.Grid->GetOccupantAt(Centers[0]) : nullptr;
 	SkillDataAsset->EffectSet.S_Execute(Execution, BaseTarget);
 

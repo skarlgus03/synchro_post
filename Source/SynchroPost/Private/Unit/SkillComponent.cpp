@@ -263,6 +263,10 @@ bool USkillComponent::HasEnoughResource(const FGameplayTag& ResourceTag, int32 R
 
 void USkillComponent::S_ConsumeResource(const FGameplayTag& ResourceTag, int32 Amount)
 {
+	if (GetOwnerRole() != ROLE_Authority)
+	{
+		return;
+	}
 	if (FSkillResource* Found = FindResource(ResourceTag))
 	{
 		Found->Value = FMath::Max(0, Found->Value - Amount);

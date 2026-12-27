@@ -8,7 +8,8 @@ void FCombatEffectSet::S_Execute(FEffectExecution& Execution, const AActor* Base
 {
 	for (const FCombatCastCondition& CastCondition : CastConditions)
 	{
-		if (CastCondition.Name.IsNone() == false && UCombatCondition::CheckOrPass(CastCondition.Condition, Execution, BaseTarget))
+		// Effect의 조건과 달리 비우면 거짓이다. 내용을 안 적은 이름이 항상 참이 되면 안 된다
+		if (CastCondition.Name.IsNone() == false && CastCondition.Condition != nullptr && CastCondition.Condition->Check(Execution, BaseTarget))
 		{
 			Execution.MetCastConditions.AddUnique(CastCondition.Name);
 		}

@@ -168,7 +168,7 @@ bool FSkillActivationTest::RunTest(const FString& Parameters)
 	Test.Manual->Cooldown = 2;
 	Test.Equip();
 
-	AddExpectedMessage(TEXT("실행 거부"), ELogVerbosity::Warning, EAutomationExpectedErrorFlags::Contains, 3);
+	AddExpectedMessage(TEXT("실행 거부"), ELogVerbosity::Warning, EAutomationExpectedErrorFlags::Contains, 4);
 	TestFalse(TEXT("Out of range is rejected"), Test.Use({ FIntPoint(9, 9) }));
 	TestEqual(TEXT("Rejection spends nothing"), Test.Skills->FindResource(Test.AP)->Value, 3);
 
@@ -199,6 +199,10 @@ bool FSkillActivationTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Stunned"), Test.Use({ EnemyCoord }));
 	Test.Manual->BlockingTags.Reset();
 	TestTrue(TEXT("Not blocked without the tag"), Test.Skills->CanExecuteSkill(Test.Slot));
+
+	Test.Caster->GetStatComponent()->S_SetCurrentHealthForDebug(0);
+	TestTrue(TEXT("Caster is dead"), Test.Caster->IsDead());
+	TestFalse(TEXT("Dead units cannot use skills"), Test.Use({ EnemyCoord }));
 	return true;
 }
 
@@ -318,6 +322,12 @@ bool FSkillCastConditionTest::RunTest(const FString& Parameters)
 	Test.Grid->MoveUnitAt(FIntPoint(3, 3), Test.Enemy);
 	TestTrue(TEXT("Aim at an empty tile"), Test.Use({ FIntPoint(2, 3) }));
 	TestEqual(TEXT("Hit without the condition"), FFixture::Health(Test.Enemy), 89);
+
+	FCombatEffectSet EmptyCondition;
+	EmptyCondition.CastConditions.AddDefaulted_GetRef().Name = TEXT("Forgotten");
+	FEffectExecution Forgotten;
+	EmptyCondition.S_Execute(Forgotten, Test.Enemy);
+	TestTrue(TEXT("A condition without a body is not met"), Forgotten.MetCastConditions.IsEmpty());
 
 	FEffectExecution Execution;
 	Execution.MetCastConditions = { TEXT("Manual") };
