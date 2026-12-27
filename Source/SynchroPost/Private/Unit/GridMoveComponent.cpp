@@ -54,7 +54,6 @@ bool UGridMoveComponent::RequestMove(const FIntPoint& Destination)
 	}
 
 	UCombatEventComponent* Events = OwnerUnit->GetCombatEventComponent();
-	const bool bPlayerMove = OwnerUnit->GetControllingPlayerState() != nullptr;
 	int32 Walked = 0;
 	{
 		FCombatActionScope ActionScope(Events);
@@ -76,12 +75,11 @@ bool UGridMoveComponent::RequestMove(const FIntPoint& Destination)
 		});
 	}
 
-	// AI는 자신의 실행 루프에서 종료한다. 플레이어는 사망 후 입력을 기다리지 않는다.
-	if (Walked > 0 && bPlayerMove && IsValid(OwnerUnit) && OwnerUnit->IsDead())
+	if (Walked > 0)
 	{
 		if (UTurnManager* Turns = GetWorld()->GetSubsystem<UTurnManager>())
 		{
-			Turns->S_FinishDeadMover(OwnerUnit);
+			Turns->S_FinishTurnIfDead(OwnerUnit);
 		}
 	}
 	return Walked > 0;

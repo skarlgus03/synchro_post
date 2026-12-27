@@ -51,6 +51,8 @@ void UTurnManager::EndCurrentUnitTurn()
 	AUnit* Unit = TurnState->GetCurrentUnit();
 	ActedThisRound.Add(Unit);
 	// 다음 유닛을 고르기 전에 만료, 사망 반응, 승패 판정까지 마친다.
+	// 행동 중에 죽은 AI 유닛도 여기로 온다. 죽은 유닛에게는 종료 효과를 실행하지 않는다.
+	if (Unit->IsDead() == false)
 	{
 		FCombatActionScope ActionScope(GetCombatEventComponent());
 		Unit->HandleTurnEnd(Unit);
@@ -58,14 +60,25 @@ void UTurnManager::EndCurrentUnitTurn()
 	AdvanceToNextUnit();
 }
 
-void UTurnManager::S_FinishDeadMover(AUnit* Unit)
+void UTurnManager::S_FinishTurnIfDead(AUnit* Unit)
 {
 	if (bCombatActive == false || IsValid(Unit) == false || Unit->HasAuthority() == false
 		|| GetCurrentUnit() != Unit || Unit->IsDead() == false || ActedThisRound.Contains(Unit))
 	{
 		return;
 	}
-	// 이동 행동의 사망·승패 판정이 끝났다. 턴 시작 사망과 같이 종료 효과를 반복하지 않는다.
+	// AI는 자신의 실행 루프에서 턴을 끝낸다
+	if (Unit->GetControllingPlayerState() == nullptr)
+	{
+		return;
+	}
+	// 더 큰 행동 안에서 쓴 스킬이면 그 행동이 끝난 뒤에 다시 불린다
+	const UCombatEventComponent* EventComp = GetCombatEventComponent();
+	if (EventComp != nullptr && EventComp->IsInAction())
+	{
+		return;
+	}
+	// 행동의 사망·승패 판정이 끝났다. 턴 시작 사망과 같이 종료 효과를 반복하지 않는다.
 	ActedThisRound.Add(Unit);
 	AdvanceToNextUnit();
 }

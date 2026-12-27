@@ -146,22 +146,28 @@ bool USkillComponent::ExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkil
 		return false;
 	}
 
-	// 스킬을 하나의 액션으로 묶기
-	FCombatActionScope ActionScope(OwnerUnit ? OwnerUnit->GetCombatEventComponent() : nullptr);
-
 	USkillInstance* Skill = FindSkillByTag(SkillSlotTag);
 	if (Skill == nullptr)
 	{
 		return false;
 	}
 
-	if (Skill->S_ExecuteManual(Target) == false)
 	{
-		UE_LOG(LogSP, Warning, TEXT("[Skill] 실행 거부 | Owner=%s 슬롯=%s 찍은 칸=%d개"),
-			*GetNameSafe(GetOwner()), *SkillSlotTag.ToString(), Target.SelectedTiles.Num());
-		return false;
+		// 스킬을 하나의 액션으로 묶기
+		FCombatActionScope ActionScope(OwnerUnit ? OwnerUnit->GetCombatEventComponent() : nullptr);
+		if (Skill->S_ExecuteManual(Target) == false)
+		{
+			UE_LOG(LogSP, Warning, TEXT("[Skill] 실행 거부 | Owner=%s 슬롯=%s 찍은 칸=%d개"),
+				*GetNameSafe(GetOwner()), *SkillSlotTag.ToString(), Target.SelectedTiles.Num());
+			return false;
+		}
+		S_RefreshSkillCooldowns();
 	}
-	S_RefreshSkillCooldowns();
+
+	if (UTurnManager* Turns = GetWorld()->GetSubsystem<UTurnManager>())
+	{
+		Turns->S_FinishTurnIfDead(OwnerUnit);
+	}
 	return true;
 }
 

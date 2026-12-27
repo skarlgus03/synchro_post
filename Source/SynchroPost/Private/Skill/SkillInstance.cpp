@@ -77,7 +77,7 @@ bool USkillInstance::S_CanActivate(const USkillActivation& Activation) const
 
 bool USkillInstance::S_ExecuteManual(const FSkillTargetData& TargetData)
 {
-	// 자기 스킬로 죽어도 턴은 바로 넘어가지 않는다. 죽은 뒤에 발동하는 방식이 있을 수 있어 수동에서만 막는다
+	// 죽은 뒤에 발동하는 방식이 있을 수 있어 수동에서만 막는다
 	const AUnit* Owner = GetOwnerUnit();
 	if (Owner == nullptr || Owner->IsDead())
 	{
