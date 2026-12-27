@@ -23,6 +23,7 @@ class UUnitAnimSetDataAsset;
 class UUnitHealthBarComponent;
 class UMeshComponent;
 class UUnitAIBrain;
+enum class ECombatIncidentType : uint8;
 
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnUnitDied, AUnit*, DeadUnit);
@@ -203,6 +204,8 @@ private:
 
 	// 체력바를 갱신한다. (DA 변경 시 호출)
 	void RefreshHealthBar();
+
+	void S_ReportTurnIncident(ECombatIncidentType Type);
 
 	UFUNCTION()
 	void TryApplyInitialSync();

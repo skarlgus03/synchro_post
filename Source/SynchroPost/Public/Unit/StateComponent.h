@@ -55,8 +55,11 @@ public:
 	UFUNCTION()
 	void HandleUnitTurnStart(AUnit* Unit);
 
+	// 상태의 턴 끝 효과만 실행한다. 지속 시간은 턴 끝 반응이 다 끝난 뒤 S_ReduceDurationByOneTurn으로 줄인다
 	UFUNCTION()
 	void HandleUnitTurnEnd(AUnit* Unit);
+
+	void S_ReduceDurationByOneTurn();
 
 protected:
 	virtual void BeginPlay() override;
@@ -67,10 +70,6 @@ protected:
 
 	// 상태이상 제거. Entry로 제거함. OnRemove를 호출함.
 	void RemoveStatusEffect(FStateTagEntry Entry);
-
-private:
-	// 턴 이벤트로 호출
-	void ReduceDurationByOneTurn();
 
 	// ======================================== PROPERTIES ========================================
 protected:

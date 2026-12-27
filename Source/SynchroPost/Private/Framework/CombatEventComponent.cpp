@@ -1,5 +1,6 @@
 ﻿#include "Framework/CombatEventComponent.h"
 #include "Unit/Unit.h"
+#include "Skill/CombatIncident.h"
 #include "Skill/CombatPresentation.h"
 #include "Skill/SkillDataAsset.h"
 #include "SynchroPost.h"
@@ -7,6 +8,7 @@
 #include "Framework/SPGameState.h"
 #include "Framework/SPPlayerController.h"
 #include "Framework/SynchroPostSettings.h"
+#include "Framework/TurnManager.h"
 #include "GameFramework/PlayerState.h"
 #include "HAL/IConsoleManager.h"
 #include "Interfaces/StateSyncable.h"
@@ -435,6 +437,35 @@ void UCombatEventComponent::ExtendTimeout(int32 Serial, float Seconds)
 		FMath::Max(Seconds, PresentationTimeoutSeconds), false);
 }
 
+void UCombatEventComponent::S_PushEffectEvent(const FEffectEventPayload& Payload)
+{
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
+	{
+		return;
+	}
+
+	FCombatEvent Event;
+	Event.Source = Payload.Subject;
+	Event.Payload = FInstancedStruct::Make(Payload);
+	PushEvent(Event);
+
+	for (const FCombatIncident& Incident : FCombatIncident::CollectFromRecords(Payload.Records, Payload.Instigator.Get()))
+	{
+		S_ReportIncident(Incident);
+	}
+}
+
+void UCombatEventComponent::S_ReportIncident(const FCombatIncident& Incident)
+{
+	// 행동 밖이면 줄을 비워 줄 사람이 없다
+	const UTurnManager* Turns = GetWorld() != nullptr ? GetWorld()->GetSubsystem<UTurnManager>() : nullptr;
+	if (ActionDepth <= 0 || Turns == nullptr)
+	{
+		return;
+	}
+	TriggerQueue.S_Enqueue(Incident, Turns->GetParticipants());
+}
+
 void UCombatEventComponent::BeginAction()
 {
 	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
@@ -457,15 +488,15 @@ void UCombatEventComponent::EndAction()
 		return;
 	}
 
-	--ActionDepth;
+	// 깊이를 줄이기 전에 정리한다: 정리하는 중에 생긴 사망도 보류함을 거쳐 일으킨 이벤트 뒤에 나가고, 승패 판정은 정리가 끝난 뒤에 한다
+	S_Settle();
 
-	// 액션이 끝났는데, 보류중인 여파가 있으면 흘려보낸다.
+	--ActionDepth;
 	if (ActionDepth > 0)
 	{
 		return;
 	}
-
-	FlushPendingReactions();
+	TriggerQueue.EndAction();
 
 	// 행동의 마지막 이벤트: 이 시점의 상태로 화면을 맞추는 상태 동기화 이벤트. 전투 종료(아래 OnActionFinished에서 나감)보다 앞선다
 	PushStateSync();
@@ -546,6 +577,23 @@ void UCombatEventComponent::FlushPendingReactions()
 			PushEvent(Event);
 		}
 	}
+}
+
+void UCombatEventComponent::S_Settle()
+{
+	if (SettleLockCount > 0)
+	{
+		return;
+	}
+
+	// 실행한 스킬이 다시 정리를 부르지 않게 한다. 새로 난 사건은 줄 뒤에 선다
+	const FCombatSettleLock SettleLock(this);
+	do
+	{
+		FlushPendingReactions();
+	}
+	while (TriggerQueue.S_RunNext());
+	TriggerQueue.EndChain();
 }
 
 void UCombatEventComponent::SetProcessing(bool bNewProcessing)

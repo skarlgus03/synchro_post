@@ -1,4 +1,5 @@
 ﻿#include "Unit/StatComponent.h"
+#include "Framework/CombatEventComponent.h"
 #include "Unit/UnitDataAsset.h"
 #include "Framework/SynchroPostSettings.h"
 #include "UObject/UObjectGlobals.h"
@@ -369,7 +370,11 @@ static FAutoConsoleCommandWithWorldAndArgs GUnitSetHealth(
 
 		const int32 MaxHealth = Stats->GetStat(SPTags::Stat::Combat::Primary::MaxHealth);
 		const int32 NewHealth = Args[1].Equals(TEXT("max"), ESearchCase::IgnoreCase) ? MaxHealth : FCString::Atoi(*Args[1]);
-		Stats->S_SetCurrentHealthForDebug(NewHealth);
+		{
+			// 전투 중 체력바는 연출과 상태 동기화로만 바뀐다. 행동으로 묶으면 끝날 때 상태 동기화가 나간다
+			FCombatActionScope ActionScope(Unit->GetCombatEventComponent());
+			Stats->S_SetCurrentHealthForDebug(NewHealth);
+		}
 		UE_LOG(LogSP, Display, TEXT("[Unit] 체력 설정 | Slot=%s Unit=%s 체력=%d/%d 사망=%s"),
 			*Args[0], *Unit->GetName(), Stats->GetCurrentHealth(), MaxHealth, Unit->IsDead() ? TEXT("예") : TEXT("아니오"));
 	}));

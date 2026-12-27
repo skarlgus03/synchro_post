@@ -1,4 +1,5 @@
 ﻿#include "Unit/Unit.h"
+#include "Skill/CombatIncident.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Unit/UnitDataAsset.h"
 #include "Unit/SkillComponent.h"
@@ -409,7 +410,9 @@ void AUnit::HandleTurnStart(AUnit* Unit)
 	}
 
 	{
-		FCombatActionScope ActionScope(HasAuthority() ? GetCombatEventComponent() : nullptr);
+		UCombatEventComponent* EventComp = HasAuthority() ? GetCombatEventComponent() : nullptr;
+		FCombatActionScope ActionScope(EventComp);
+		const FCombatSettleLock SettleLock(EventComp);
 		if (GridMoveComponent)
 		{
 			GridMoveComponent->RefillMovePoint();
@@ -422,6 +425,7 @@ void AUnit::HandleTurnStart(AUnit* Unit)
 		{
 			StateComponent->HandleUnitTurnStart(this);
 		}
+		S_ReportTurnIncident(ECombatIncidentType::TurnStart);
 	}
 
 	if (HasAuthority() && AIBrain && IsDead() == false && GetControllingPlayerState() == nullptr)
@@ -441,15 +445,44 @@ void AUnit::HandleTurnEnd(AUnit* Unit)
 		return;
 	}
 
-	if (SkillComponent)
+	UCombatEventComponent* EventComp = HasAuthority() ? GetCombatEventComponent() : nullptr;
 	{
-		SkillComponent->HandleUnitTurnEnd(this);
+		// 구간이 닫힐 때 턴 끝의 반응을 다 실행한다. 이번 턴에 끝나는 상태도 그때까지는 걸려 있다
+		FCombatActionScope TurnEndScope(EventComp);
+		const FCombatSettleLock SettleLock(EventComp);
+		if (SkillComponent)
+		{
+			SkillComponent->HandleUnitTurnEnd(this);
+		}
+		if (StateComponent)
+		{
+			StateComponent->HandleUnitTurnEnd(this);
+		}
+		S_ReportTurnIncident(ECombatIncidentType::TurnEnd);
 	}
 
-	if (StateComponent)
+	// 턴 끝에 쓰러졌으면 줄일 것이 없다. 줄이면 사망 뒤에 만료 이벤트가 나가고 다른 유닛이 거기에 반응한다
+	if (StateComponent && HasAuthority() && IsDead() == false)
 	{
-		StateComponent->HandleUnitTurnEnd(this);
+		FCombatActionScope ExpirationScope(EventComp);
+		const FCombatSettleLock SettleLock(EventComp);
+		StateComponent->S_ReduceDurationByOneTurn();
 	}
+}
+
+void AUnit::S_ReportTurnIncident(ECombatIncidentType Type)
+{
+	// 턴 효과로 이미 쓰러졌으면 그 유닛의 턴에 반응할 것이 없다
+	UCombatEventComponent* EventComp = GetCombatEventComponent();
+	if (HasAuthority() == false || EventComp == nullptr || IsDead())
+	{
+		return;
+	}
+	FCombatIncident Incident;
+	Incident.Type = Type;
+	Incident.Victim = this;
+	Incident.VictimCoordinate = GetGridPosition();
+	EventComp->S_ReportIncident(Incident);
 }
 
 FSPHealthActionData AUnit::ApplyHealthChange_Implementation(const FSPHealthActionData& ActionData)

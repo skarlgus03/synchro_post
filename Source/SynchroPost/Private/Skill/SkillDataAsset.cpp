@@ -9,6 +9,31 @@
 
 #define LOCTEXT_NAMESPACE "SkillDataAsset"
 
+namespace SkillDataAssetPrivate
+{
+	void CollectAutoErrors(const USkillActivation_Auto& Auto, const UCombatHitArea* HitArea, TArray<FText>& OutErrors)
+	{
+		const FAutoTrigger& Trigger = Auto.Trigger;
+		const FText Label = FText::FromName(Auto.Label);
+
+		const bool bTurnIncident = Trigger.IncidentType == ECombatIncidentType::TurnStart || Trigger.IncidentType == ECombatIncidentType::TurnEnd;
+		if (bTurnIncident && (Trigger.MyRole == ECombatIncidentRole::Instigator || Trigger.Center == EAutoTriggerCenter::Instigator))
+		{
+			OutErrors.Add(FText::Format(LOCTEXT("TurnInstigator", "자동 발동 {0}: 턴에는 일으킨 쪽이 없어 발동하지 않는다. Victim(턴의 주인)을 쓴다."), Label));
+		}
+
+		// 서버에는 유닛이 바라보는 방향이 없다. 범위는 나에게서 기준 유닛 쪽으로만 돌릴 수 있다
+		const bool bCenterIsMe = Trigger.Center == EAutoTriggerCenter::Self
+			|| (Trigger.Center == EAutoTriggerCenter::Victim && Trigger.MyRole == ECombatIncidentRole::Victim)
+			|| (Trigger.Center == EAutoTriggerCenter::Instigator && Trigger.MyRole == ECombatIncidentRole::Instigator);
+		const UCombatHitArea_Pattern* Pattern = Cast<UCombatHitArea_Pattern>(HitArea);
+		if (bCenterIsMe && Pattern != nullptr && Pattern->bRotateToCasterDirection)
+		{
+			OutErrors.Add(FText::Format(LOCTEXT("NoDirection", "자동 발동 {0}: 기준이 나라서 방향이 없는데 맞는 범위를 돌리게 되어 있다. 기준을 상대로 바꾸거나 Rotate To Caster Direction을 끈다."), Label));
+		}
+	}
+}
+
 EDataValidationResult USkillDataAsset::IsDataValid(FDataValidationContext& Context) const
 {
 	const EDataValidationResult Result = Super::IsDataValid(Context);
@@ -55,6 +80,10 @@ EDataValidationResult USkillDataAsset::IsDataValid(FDataValidationContext& Conte
 			{
 				Errors.Add(LOCTEXT("EmptyAimRule", "수동 발동 방식에 찍기 규칙이 없다."));
 			}
+		}
+		else if (const USkillActivation_Auto* Auto = Cast<USkillActivation_Auto>(Activation))
+		{
+			SkillDataAssetPrivate::CollectAutoErrors(*Auto, HitArea, Errors);
 		}
 	}
 	if (Activations.IsEmpty())

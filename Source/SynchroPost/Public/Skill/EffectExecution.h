@@ -5,6 +5,8 @@
 #include "Types/SPSkillStructure.h"
 #include "EffectExecution.generated.h"
 
+struct FCombatIncident;
+
 /** 값이나 조건이 누구를 보는가. */
 UENUM(BlueprintType)
 enum class ECombatValueOwner : uint8
@@ -51,6 +53,9 @@ struct SYNCHROPOST_API FEffectExecution
 
 	// 시전하는 순간 참이었던 조건의 이름들. 발동 방식의 이름(Manual 등)이 맨 앞에 들어 있다
 	TArray<FName> MetCastConditions;
+
+	// 자동 발동을 일으킨 사건. 직접 쓴 스킬이면 nullptr
+	const FCombatIncident* Incident = nullptr;
 
 	// 업그레이드까지 반영된 최종 파라미터
 	TMap<FName, int32> Params;

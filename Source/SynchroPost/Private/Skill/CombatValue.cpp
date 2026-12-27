@@ -1,5 +1,6 @@
 ﻿#include "Skill/CombatValue.h"
 #include "Interfaces/Damageable.h"
+#include "Skill/CombatIncident.h"
 #include "Types/SPGameplayTags.h"
 #include "Unit/StatComponent.h"
 #include "Unit/StateComponent.h"
@@ -102,6 +103,36 @@ double UCombatValue_Recorded::Evaluate(const FEffectExecution& Execution, const 
 double UCombatValue_ResultCount::Evaluate(const FEffectExecution& Execution, const AActor* Target) const
 {
 	return EffectRecords::CountResults(Execution.Records, EffectName, CountType);
+}
+
+double UCombatValue_TargetCount::Evaluate(const FEffectExecution& Execution, const AActor* Target) const
+{
+	return Execution.Targets.Num();
+}
+
+double UCombatValue_IncidentAmount::Evaluate(const FEffectExecution& Execution, const AActor* Target) const
+{
+	if (Execution.Incident == nullptr)
+	{
+		return 0.0;
+	}
+
+	int32 Total = 0;
+	for (const FEffectRecord& Record : Execution.Incident->Records)
+	{
+		if (const FHealthRecord* Health = Record.Data.GetPtr<FHealthRecord>())
+		{
+			Total += FMath::Abs(Health->HealthAfter - Health->HealthBefore);
+		}
+		else if (const FStateRecord* State = Record.Data.GetPtr<FStateRecord>())
+		{
+			if (StateTag.IsValid() == false || State->StateTag == StateTag)
+			{
+				Total += FMath::Abs(State->StacksAfter - State->StacksBefore);
+			}
+		}
+	}
+	return StatMath::ApplyPercent(Total, Execution.ResolveNumber(Percent));
 }
 
 double UCombatValue_Sum::Evaluate(const FEffectExecution& Execution, const AActor* Target) const

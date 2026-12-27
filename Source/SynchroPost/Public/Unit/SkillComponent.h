@@ -43,6 +43,10 @@ public:
 	USkillInstance* FindSkillByTag(const FGameplayTag& SkillSlotTag) const;
 
 	const TArray<FSkillEntry>& GetSkillEntries() const { return SkillEntries; }
+
+	// 자동 발동의 순서. 엔트리는 DA의 맵에 적은 순서라 슬롯 순서와 다를 수 있다. 두 슬롯에 같은 스킬이 있으면 한 번만 나온다
+	TArray<USkillInstance*> GetSkillsInSlotOrder() const;
+
 	// 수동 발동 방식의 남은 쿨다운
 	int32 GetRemainingCooldownTurns(const FGameplayTag& SkillSlotTag) const;
 
@@ -91,6 +95,9 @@ public:
 
 	void ReduceCooldownsByOneTurn();
 
+	// 스킬 인스턴스의 쿨다운이 바뀌었다. 클라가 볼 값을 다시 만든다
+	void S_RefreshSkillCooldowns();
+
 	bool HasEnoughResource(const FGameplayTag& ResourceTag, int32 RequireValue) const;
 	void S_ConsumeResource(const FGameplayTag& ResourceTag, int32 Amount);
 
@@ -110,8 +117,6 @@ protected:
 	void RebuildMaxResources();
 
 private:
-	void S_RefreshSkillCooldowns();
-
 	UFUNCTION()
 	void OnRep_SkillCooldowns();
 

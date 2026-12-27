@@ -40,13 +40,18 @@ public:
 	void EndCurrentUnitTurn();
 
 	void EndCombat(ECombatResult Result);
-	void S_FinishDeadMover(AUnit* Unit);
+
+	// 플레이어 유닛이 자기 턴의 행동(이동, 스킬)으로 죽었으면 입력을 기다리지 않고 턴을 넘긴다. 행동이 다 끝난 뒤에 부른다
+	void S_FinishTurnIfDead(AUnit* Unit);
 
 	// === Getter ===
 
 	AUnit* GetCurrentUnit() const;
 	int32 GetCurrentRound() const;
 	const TArray<AUnit*>& GetPendingQueue() const;
+
+	// 죽은 유닛도 들어 있다. 전투 중이 아니면 비어 있다
+	const TArray<TObjectPtr<AUnit>>& GetParticipants() const { return Participants; }
 
 protected:
 	UFUNCTION()
