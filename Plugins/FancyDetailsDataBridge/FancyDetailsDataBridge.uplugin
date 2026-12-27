@@ -1,0 +1,34 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1",
+	"FriendlyName": "FancyDetails DataBridge Integration",
+	"Description": "Thin bridge plugin connecting FancyDetails toolbar/GUI with DataBridge headless pipeline (Export, Describe, Dry-Run Diff/Stale-guarded Commit, CI Commandlet).",
+	"Category": "Editor",
+	"CreatedBy": "SynchroPost",
+	"CreatedByURL": "",
+	"DocsURL": "",
+	"MarketplaceURL": "",
+	"SupportURL": "",
+	"CanContainContent": false,
+	"IsBetaVersion": true,
+	"IsExperimentalVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "FancyDetailsDataBridge",
+			"Type": "Editor",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "FancyDetails",
+			"Enabled": true
+		},
+		{
+			"Name": "DataBridge",
+			"Enabled": true
+		}
+	]
+}

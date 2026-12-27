@@ -34,7 +34,8 @@ public:
 		const UClass* TargetClass,
 		const FFancyLayoutModel& FallbackModel,
 		FFancyLayoutModel& OutModel,
-		TArray<FString>& OutWarnings);
+		TArray<FString>& OutWarnings,
+		bool bIncludeLocalOverrides = true);
 
 	static bool SaveLocalOverrideStyle(const FFancyLayoutModel& Model, FString* OutSavedPath = nullptr);
 
