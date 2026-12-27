@@ -152,7 +152,7 @@ void UStateComponent::RemoveStatusEffect(FStateTagEntry Entry)
 }
 
 
-void UStateComponent::ReduceDurationByOneTurn()
+void UStateComponent::S_ReduceDurationByOneTurn()
 {
 	// 서버에서만 호출 가능
 	if (GetOwnerRole() != ROLE_Authority)
@@ -172,7 +172,7 @@ void UStateComponent::ReduceDurationByOneTurn()
 		Record.StacksBefore = Record.StacksAfter + ExpiredEntry.StackCount;
 		S_PushStateEvent(ExpiredEntry.DataAsset, FInstancedStruct::Make(Record));
 	}
-
+	OnStateTagRefreshedEvent.Broadcast();
 }
 
 void UStateComponent::S_PushStateEvent(const UStatusEffectDataAsset* StateData, FInstancedStruct RecordData)
@@ -239,7 +239,4 @@ void UStateComponent::HandleUnitTurnEnd(AUnit* Unit)
 			Entry.EffectInstance->OnTurnEnd(Entry);
 		}
 	}
-
-	ReduceDurationByOneTurn();
-	OnStateTagRefreshedEvent.Broadcast();
 }
