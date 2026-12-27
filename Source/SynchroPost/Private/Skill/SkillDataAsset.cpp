@@ -26,10 +26,26 @@ EDataValidationResult USkillDataAsset::IsDataValid(FDataValidationContext& Conte
 
 		// 발동 방식의 이름도 시전 시 조건처럼 읽으므로 한 묶음으로 겹침을 본다
 		bool bAlreadyUsed = false;
-		Names.CastConditions.Add(Activation->Label, &bAlreadyUsed);
+		if (Activation->Label.IsNone() == false)
+		{
+			Names.CastConditions.Add(Activation->Label, &bAlreadyUsed);
+		}
 		if (Activation->Label.IsNone() || bAlreadyUsed)
 		{
 			Errors.Add(FText::Format(LOCTEXT("BadLabel", "발동 방식의 이름이 비었거나 겹친다: {0}"), FText::FromName(Activation->Label)));
+		}
+
+		// 비용은 자원마다 한 줄이라고 보고 한 줄씩 검사한다
+		TSet<FGameplayTag> CostTags;
+		for (const FSkillCost& Cost : Activation->Cost)
+		{
+			bool bAlreadyPaid = false;
+			CostTags.Add(Cost.ResourceTag, &bAlreadyPaid);
+			if (Cost.ResourceTag.IsValid() == false || bAlreadyPaid)
+			{
+				Errors.Add(FText::Format(LOCTEXT("BadCost", "발동 방식 {0}의 비용에 자원 태그가 비었거나 겹친다: {1}"),
+					FText::FromName(Activation->Label), FText::FromName(Cost.ResourceTag.GetTagName())));
+			}
 		}
 
 		if (const USkillActivation_Manual* Manual = Cast<USkillActivation_Manual>(Activation))
@@ -61,7 +77,7 @@ EDataValidationResult USkillDataAsset::IsDataValid(FDataValidationContext& Conte
 	{
 		Context.AddError(Error);
 	}
-	return Errors.IsEmpty() ? Result : EDataValidationResult::Invalid;
+	return CombineDataValidationResults(Result, Errors.IsEmpty() ? EDataValidationResult::Valid : EDataValidationResult::Invalid);
 }
 
 #undef LOCTEXT_NAMESPACE

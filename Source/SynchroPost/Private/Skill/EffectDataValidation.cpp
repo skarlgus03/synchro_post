@@ -13,7 +13,6 @@ namespace EffectDataValidationPrivate
 {
 	struct FReferenceCheck
 	{
-		const UObject& Asset;
 		const TMap<FName, FSkillParam>& Params;
 		const TSet<FName>& CastConditions;
 		TArray<FText>& OutErrors;
@@ -35,9 +34,17 @@ namespace EffectDataValidationPrivate
 			{
 				OutErrors.Add(FText::Format(LOCTEXT("UnknownParam", "{Owner}의 {Property}이(가) 없는 파라미터를 가리킨다: {Param}"), Args));
 			}
-			else if (Param->Unit != ESkillParamUnit::Percent && Property.GetMetaData(TEXT("EffectUnit")) == TEXT("Percent"))
+			else
 			{
-				OutErrors.Add(FText::Format(LOCTEXT("FlatParamInPercent", "{Owner}의 {Property}은(는) 퍼센트 칸인데 Flat 파라미터를 가리킨다: {Param}"), Args));
+				const bool bPercentField = Property.GetMetaData(TEXT("EffectUnit")) == TEXT("Percent");
+				if (bPercentField && Param->Unit != ESkillParamUnit::Percent)
+				{
+					OutErrors.Add(FText::Format(LOCTEXT("FlatParamInPercent", "{Owner}의 {Property}은(는) 퍼센트 칸인데 Flat 파라미터를 가리킨다: {Param}"), Args));
+				}
+				else if (bPercentField == false && Param->Unit == ESkillParamUnit::Percent)
+				{
+					OutErrors.Add(FText::Format(LOCTEXT("PercentParamInFlat", "{Owner}의 {Property}은(는) 숫자를 그대로 쓰는 칸인데 Percent 파라미터를 가리킨다: {Param}"), Args));
+				}
 			}
 		}
 
@@ -77,10 +84,11 @@ namespace EffectDataValidationPrivate
 					{
 						continue;
 					}
-					// 디테일 창에는 정상으로 보이지만 저장하면 빈 칸이 되고, 연출 Step이면 복제되지 않아 대본이 멈춘다
-					if (Part->IsIn(&Asset) == false)
+					// 디테일 창에는 정상으로 보인다. 에셋 밖의 객체면 저장할 때 빈 칸이 되고,
+					// 분기 안의 Step이 분기에 속하지 않으면 재생할 때 복제되지 않아 연출이 멈춘다 (DuplicateDataWriter.cpp GetDuplicatedObject)
+					if (Part->IsIn(&Object) == false)
 					{
-						OutErrors.Add(FText::Format(LOCTEXT("PartOutsideAsset", "{0}의 {1}이(가) 이 에셋 밖의 객체를 가리켜 저장되지 않는다. 칸을 지우고 새로 만든다: {2}"),
+						OutErrors.Add(FText::Format(LOCTEXT("PartOfOtherObject", "{0}의 {1}이(가) 다른 객체에 속한 부품을 가리킨다. 칸을 지우고 새로 만든다: {2}"),
 							Object.GetClass()->GetDisplayNameText(), ObjectProperty->GetDisplayNameText(), Part->GetClass()->GetDisplayNameText()));
 						continue;
 					}
@@ -105,6 +113,10 @@ void EffectDataValidation::CollectEffectSetErrors(const FCombatEffectSet& Effect
 		if (bAlreadyUsed)
 		{
 			OutErrors.Add(FText::Format(LOCTEXT("DuplicateCastCondition", "시전 시 조건의 이름이 겹친다 (발동 방식 이름 포함): {0}"), FText::FromName(CastCondition.Name)));
+		}
+		if (CastCondition.Condition == nullptr)
+		{
+			OutErrors.Add(FText::Format(LOCTEXT("EmptyCastConditionBody", "시전 시 조건에 검사할 내용이 비어 있다: {0}"), FText::FromName(CastCondition.Name)));
 		}
 	}
 
@@ -140,7 +152,7 @@ void EffectDataValidation::CollectEffectSetErrors(const FCombatEffectSet& Effect
 
 void EffectDataValidation::CollectReferenceErrors(const UObject& Asset, const TMap<FName, FSkillParam>& Params, const TSet<FName>& CastConditions, TArray<FText>& OutErrors)
 {
-	EffectDataValidationPrivate::FReferenceCheck Check{ Asset, Params, CastConditions, OutErrors, {} };
+	EffectDataValidationPrivate::FReferenceCheck Check{ Params, CastConditions, OutErrors, {} };
 	Check.CheckObject(Asset);
 }
 

@@ -16,6 +16,7 @@
 #include "Skill/SkillActivation.h"
 #include "Skill/SkillAimRule.h"
 #include "Skill/SkillDataAsset.h"
+#include "Skill/Step_Branch.h"
 #include "Skill/Step_Wait.h"
 #include "StatusEffect/StatusEffectDataAsset.h"
 #include "StatusEffect/StatusEffect_Buff.h"
@@ -354,6 +355,16 @@ bool FSkillDataValidationTest::RunTest(const FString& Parameters)
 		return static_cast<int32>(Context.GetNumErrors());
 	};
 	TestEqual(TEXT("Good skill"), CountErrors(), 0);
+	FDataValidationContext GoodContext;
+	TestTrue(TEXT("Good skill is reported as valid"), Test.Asset->IsDataValid(GoodContext) == EDataValidationResult::Valid);
+
+	Test.Manual->Cost.AddDefaulted_GetRef().ResourceTag = Test.AP;
+	TestEqual(TEXT("One cost per resource"), CountErrors(), 0);
+	Test.Manual->Cost.AddDefaulted_GetRef().ResourceTag = Test.AP;
+	TestEqual(TEXT("Same resource twice"), CountErrors(), 1);
+	Test.Manual->Cost[1].ResourceTag = FGameplayTag();
+	TestEqual(TEXT("Empty resource"), CountErrors(), 1);
+	Test.Manual->Cost.Reset();
 
 	// 조각 배열 안에 끼운 값 부품까지 따라가야 찾는다
 	UEffect_Damage* Damage = Cast<UEffect_Damage>(Test.Asset->EffectSet.Effects[0]);
@@ -365,14 +376,21 @@ bool FSkillDataValidationTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Flat param in a percent field"), CountErrors(), 1);
 	Test.Asset->Params[TEXT("Ratio")].Unit = ESkillParamUnit::Percent;
 	TestEqual(TEXT("Percent param"), CountErrors(), 0);
+	Test.Manual->Cooldown.ParamName = TEXT("Ratio");
+	TestEqual(TEXT("Percent param in a flat field"), CountErrors(), 1);
+	Test.Manual->Cooldown.ParamName = NAME_None;
 
 	UCombatCondition_CastConditionMet* WasMet = NewObject<UCombatCondition_CastConditionMet>(Damage);
 	WasMet->CastConditionName = TEXT("Burning");
 	Damage->Condition = WasMet;
 	TestEqual(TEXT("Unknown cast condition"), CountErrors(), 1);
 	Test.Asset->EffectSet.CastConditions.AddDefaulted_GetRef().Name = TEXT("Burning");
+	TestEqual(TEXT("Cast condition without a body"), CountErrors(), 1);
+	Test.Asset->EffectSet.CastConditions[0].Condition = NewObject<UCombatCondition_Tag>(Test.Asset);
 	TestEqual(TEXT("Known cast condition"), CountErrors(), 0);
-	Test.Asset->EffectSet.CastConditions.AddDefaulted_GetRef().Name = TEXT("Manual");
+	FCombatCastCondition& Colliding = Test.Asset->EffectSet.CastConditions.AddDefaulted_GetRef();
+	Colliding.Name = TEXT("Manual");
+	Colliding.Condition = NewObject<UCombatCondition_Tag>(Test.Asset);
 	TestEqual(TEXT("Cast condition collides with the label"), CountErrors(), 1);
 	Test.Asset->EffectSet.CastConditions.Pop();
 
@@ -386,6 +404,15 @@ bool FSkillDataValidationTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Step outside the asset"), CountErrors(), 1);
 	Steps.Pop();
 
+	// 분기 안의 Step은 분기에 속해야 재생할 때 같이 복제된다
+	UStep_Branch* Branch = NewObject<UStep_Branch>(Test.Asset);
+	Steps.Add(Branch);
+	Branch->ElseSteps.Add(NewObject<UStep_Wait>(Branch));
+	TestEqual(TEXT("Step inside its branch"), CountErrors(), 0);
+	Branch->ElseSteps[0] = NewObject<UStep_Wait>(Test.Asset);
+	TestEqual(TEXT("Branch step that belongs to the asset"), CountErrors(), 1);
+	Steps.Pop();
+
 	Test.Asset->HitArea = nullptr;
 	Test.Manual->AimRule = nullptr;
 	TestEqual(TEXT("Missing hit area and aim rule"), CountErrors(), 2);
@@ -395,6 +422,10 @@ bool FSkillDataValidationTest::RunTest(const FString& Parameters)
 	FDataValidationContext Silenced;
 	Unit->IsDataValid(Silenced);
 	TestEqual(TEXT("Skill1 blocked by silence"), static_cast<int32>(Silenced.GetNumWarnings()), 1);
+	Test.Manual->BlockingTags = FGameplayTagContainer(SPTags::StatusEffect::CC::Silence.GetTag().RequestDirectParent());
+	FDataValidationContext ParentTag;
+	Unit->IsDataValid(ParentTag);
+	TestEqual(TEXT("Skill1 blocked by a parent of silence"), static_cast<int32>(ParentTag.GetNumWarnings()), 1);
 	return true;
 }
 #endif
