@@ -461,7 +461,8 @@ void AUnit::HandleTurnEnd(AUnit* Unit)
 		S_ReportTurnIncident(ECombatIncidentType::TurnEnd);
 	}
 
-	if (StateComponent && HasAuthority())
+	// 턴 끝에 쓰러졌으면 줄일 것이 없다. 줄이면 사망 뒤에 만료 이벤트가 나가고 다른 유닛이 거기에 반응한다
+	if (StateComponent && HasAuthority() && IsDead() == false)
 	{
 		FCombatActionScope ExpirationScope(EventComp);
 		const FCombatSettleLock SettleLock(EventComp);
