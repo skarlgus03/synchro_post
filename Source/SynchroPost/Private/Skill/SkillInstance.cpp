@@ -1,6 +1,8 @@
 ﻿#include "Skill/SkillInstance.h"
 #include "Framework/CombatEventComponent.h"
 #include "Framework/GridManager.h"
+#include "Skill/CombatCondition.h"
+#include "Skill/CombatIncident.h"
 #include "Skill/EffectExecution.h"
 #include "Skill/CombatHitArea.h"
 #include "Skill/CombatTargetingContext.h"
@@ -92,8 +94,54 @@ bool USkillInstance::S_ExecuteManual(const FSkillTargetData& TargetData)
 		return false;
 	}
 	S_CommitCost(*Manual);
-	S_Execute(*Manual, TargetData.SelectedTiles);
+
+	FEffectExecution Execution = MakeExecution(*Manual, TargetData.SelectedTiles);
+	const UGridManager* Grid = MakeTargetingContext().Grid;
+	S_Execute(Execution, TargetData.SelectedTiles, Grid != nullptr ? Grid->GetOccupantAt(TargetData.SelectedTiles[0]) : nullptr);
 	return true;
+}
+
+bool USkillInstance::S_TryExecuteAuto(const USkillActivation_Auto& Auto, const FCombatIncident& Incident)
+{
+	AUnit* Owner = GetOwnerUnit();
+	if (Owner == nullptr)
+	{
+		return false;
+	}
+	// 죽은 유닛은 자기 사망에만 반응한다 (자폭)
+	const bool bOwnDeath = Incident.Type == ECombatIncidentType::Death && Incident.Victim == Owner;
+	if (Owner->IsDead() && bOwnDeath == false)
+	{
+		return false;
+	}
+
+	const AActor* CenterActor = nullptr;
+	FIntPoint CenterCoordinate = FIntPoint::ZeroValue;
+	if (Auto.Trigger.FindCenter(Incident, Owner, CenterActor, CenterCoordinate) == false)
+	{
+		return false;
+	}
+	const int32 Range = ResolveNonNegative(Auto.TriggerRange);
+	const FIntPoint Delta = CenterCoordinate - Owner->GetGridPosition();
+	if (Range > 0 && FMath::Abs(Delta.X) + FMath::Abs(Delta.Y) > Range)
+	{
+		return false;
+	}
+
+	FEffectExecution Execution = MakeExecution(Auto, { CenterCoordinate });
+	Execution.Incident = &Incident;
+	if (UCombatCondition::CheckOrPass(Auto.Trigger.Condition, Execution, CenterActor) == false || S_CanActivate(Auto) == false)
+	{
+		return false;
+	}
+	S_CommitCost(Auto);
+	S_Execute(Execution, { CenterCoordinate }, CenterActor);
+	return true;
+}
+
+int32 USkillInstance::GetMaxUsesPerAction(const USkillActivation_Auto& Auto) const
+{
+	return ResolveNonNegative(Auto.MaxUsesPerAction);
 }
 
 void USkillInstance::S_ReduceCooldownsByOneTurn()
@@ -152,21 +200,19 @@ void USkillInstance::S_CommitCost(const USkillActivation& Activation)
 	if (Cooldown > 0)
 	{
 		RemainingTurnsByLabel.Add(Activation.Label, Cooldown);
+		OwnerComp->S_RefreshSkillCooldowns();
 	}
 }
 
-void USkillInstance::S_Execute(const USkillActivation& Activation, const TArray<FIntPoint>& Centers)
+FEffectExecution USkillInstance::MakeExecution(const USkillActivation& Activation, const TArray<FIntPoint>& Centers) const
 {
-	AUnit* Caster = GetOwnerUnit();
-	UCombatEventComponent* EventComp = Caster != nullptr ? Caster->GetCombatEventComponent() : nullptr;
-	const FCombatSettleLock SettleLock(EventComp);
 	const FCombatTargetingContext Context = MakeTargetingContext();
 
 	FEffectExecution Execution;
 	Execution.Source = this;
 	Execution.SourceAsset = SkillDataAsset;
 	Execution.Origin = Context.CasterCoordinate;
-	Execution.Instigator = Caster;
+	Execution.Instigator = GetOwnerUnit();
 	Execution.Params = FinalParams;
 	if (SkillDataAsset->HitArea != nullptr)
 	{
@@ -181,7 +227,14 @@ void USkillInstance::S_Execute(const USkillActivation& Activation, const TArray<
 	{
 		Execution.MetCastConditions.Add(Activation.Label);
 	}
-	const AActor* BaseTarget = Context.Grid != nullptr && Centers.IsEmpty() == false ? Context.Grid->GetOccupantAt(Centers[0]) : nullptr;
+	return Execution;
+}
+
+void USkillInstance::S_Execute(FEffectExecution& Execution, const TArray<FIntPoint>& Centers, const AActor* BaseTarget)
+{
+	AUnit* Caster = GetOwnerUnit();
+	UCombatEventComponent* EventComp = Caster != nullptr ? Caster->GetCombatEventComponent() : nullptr;
+	const FCombatSettleLock SettleLock(EventComp);
 	SkillDataAsset->EffectSet.S_Execute(Execution, BaseTarget);
 
 	// 스킬 1회 = 이벤트 1개. 체력을 안 바꾼 스킬도 보낸다 (시전 연출이 재생돼야 하므로)
@@ -193,7 +246,7 @@ void USkillInstance::S_Execute(const USkillActivation& Activation, const TArray<
 	FEffectEventPayload Payload = Execution.MakeEventPayload();
 	Payload.Subject = Caster;
 	Payload.bHasAim = Centers.IsEmpty() == false;
-	Payload.AimCoordinate = Payload.bHasAim ? Centers[0] : Context.CasterCoordinate;
+	Payload.AimCoordinate = Payload.bHasAim ? Centers[0] : Execution.Origin;
 	EventComp->S_PushEffectEvent(Payload);
 }
 

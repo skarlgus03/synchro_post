@@ -1,5 +1,6 @@
 ﻿
 #include "Unit/SkillComponent.h"
+#include "Algo/StableSort.h"
 #include "Skill/SkillInstance.h"
 #include "Unit/UnitDataAsset.h"
 #include "Unit/UnitStatDataAsset.h"
@@ -11,6 +12,7 @@
 #include "Framework/CombatEventComponent.h"
 #include "Unit/Unit.h"
 #include "SynchroPost.h"
+#include "Types/SPGameplayTags.h"
 
 // Sets default values for this component's properties
 USkillComponent::USkillComponent()
@@ -76,6 +78,33 @@ void USkillComponent::InitializeSkillComponent(const UUnitDataAsset* UnitDataAss
 
 	S_RefreshSkillCooldowns();
 	OnSkillEntriesChangedEvent.Broadcast();
+}
+
+TArray<USkillInstance*> USkillComponent::GetSkillsInSlotOrder() const
+{
+	const TArray<FGameplayTag> SlotOrder = {
+		SPTags::Skill::Slot::Unit::Passive,
+		SPTags::Skill::Slot::Unit::Skill1,
+		SPTags::Skill::Slot::Unit::Skill2,
+		SPTags::Skill::Slot::Unit::Skill3,
+		SPTags::Skill::Slot::Unit::Ultimate };
+
+	TArray<FSkillEntry> SortedEntries = SkillEntries;
+	// 목록에 없는 슬롯은 맨 뒤 (INDEX_NONE을 부호 없는 수로 바꾸면 가장 크다)
+	Algo::StableSortBy(SortedEntries, [&SlotOrder](const FSkillEntry& Entry)
+	{
+		return static_cast<uint32>(SlotOrder.IndexOfByKey(Entry.SkillSlotTag));
+	});
+
+	TArray<USkillInstance*> Result;
+	for (const FSkillEntry& Entry : SortedEntries)
+	{
+		if (Entry.Skill != nullptr)
+		{
+			Result.AddUnique(Entry.Skill);
+		}
+	}
+	return Result;
 }
 
 int32 USkillComponent::GetRemainingCooldownTurns(const FGameplayTag& SkillSlotTag) const
@@ -161,7 +190,6 @@ bool USkillComponent::ExecuteSkill(const FGameplayTag& SkillSlotTag, const FSkil
 				*GetNameSafe(GetOwner()), *SkillSlotTag.ToString(), Target.SelectedTiles.Num());
 			return false;
 		}
-		S_RefreshSkillCooldowns();
 	}
 
 	if (UTurnManager* Turns = GetWorld()->GetSubsystem<UTurnManager>())

@@ -50,6 +50,9 @@ public:
 	int32 GetCurrentRound() const;
 	const TArray<AUnit*>& GetPendingQueue() const;
 
+	// 죽은 유닛도 들어 있다. 전투 중이 아니면 비어 있다
+	const TArray<TObjectPtr<AUnit>>& GetParticipants() const { return Participants; }
+
 protected:
 	UFUNCTION()
 	void HandleUnitRevived(AUnit* Unit);

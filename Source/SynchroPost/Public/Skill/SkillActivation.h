@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "UObject/Object.h"
 #include "GameplayTagContainer.h"
+#include "Skill/AutoTrigger.h"
 #include "Types/SPSkillStructure.h"
 #include "SkillActivation.generated.h"
 
@@ -52,4 +53,30 @@ public:
 	// 어느 칸을 찍을 수 있나
 	UPROPERTY(EditAnywhere, Instanced, Category = "Activation")
 	TObjectPtr<USkillAimRule> AimRule;
+};
+
+/** 어떤 일이 벌어지면 저절로 쓴다. 한 스킬에 여러 개 둘 수 있다. 맞는 범위와 Effect는 수동과 같은 것을 쓴다 */
+UCLASS(DisplayName = "자동")
+class SYNCHROPOST_API USkillActivation_Auto : public USkillActivation
+{
+	GENERATED_BODY()
+
+	// ========================================= FUNCTIONS ========================================
+public:
+	// 기절에만 막힌다. 침묵은 직접 쓰는 것만 막는다
+	USkillActivation_Auto();
+
+	// ======================================== PROPERTIES ========================================
+public:
+	UPROPERTY(EditAnywhere, Category = "Activation")
+	FAutoTrigger Trigger;
+
+	// 나에게서 기준 유닛까지의 거리가 이 칸 수보다 멀면 발동하지 않는다. 0 이하면 제한 없음
+	UPROPERTY(EditAnywhere, Category = "Activation")
+	FEffectNumber TriggerRange;
+
+	// 행동 하나(스킬 한 번, 이동 한 번, 턴 끝 등)에 뒤따르는 발동까지 합쳐 최대 몇 번. 0 이하면 제한 없음.
+	// 이 칸과 상관없이, 이어지는 반응 안에서 같은 상대에게는 한 번만 나간다
+	UPROPERTY(EditAnywhere, Category = "Activation")
+	FEffectNumber MaxUsesPerAction;
 };

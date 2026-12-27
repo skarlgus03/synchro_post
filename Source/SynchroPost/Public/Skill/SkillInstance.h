@@ -7,12 +7,15 @@
 
 class AUnit;
 class USkillActivation;
+class USkillActivation_Auto;
 class USkillActivation_Manual;
 class USkillAimRule;
 class USkillDataAsset;
 class USkillComponent;
 enum class ETargetRelation : uint8;
+struct FCombatIncident;
 struct FCombatTargetingContext;
+struct FEffectExecution;
 
 /**
  * 유닛이 가진 스킬 하나. 서버와 클라가 각자 만들고 복제하지 않는다.
@@ -39,6 +42,13 @@ public:
 	// 수동 발동: 검사 → 비용·쿨다운 확정 → 실행. 못 쓰는 상황이면 아무것도 바꾸지 않고 false
 	bool S_ExecuteManual(const FSkillTargetData& TargetData);
 
+	// 자동 발동: 기준 → 맞는 대상 → 조건 → 막는 상태·쿨다운·비용을 보고 실행한다. 어디서든 막히면 아무것도 바꾸지 않고 false.
+	// 맞을 대상이 없어도 발동한다. 막으려면 조건에 "맞는 대상 수"를 쓴다
+	bool S_TryExecuteAuto(const USkillActivation_Auto& Auto, const FCombatIncident& Incident);
+
+	// 0이면 제한 없음
+	int32 GetMaxUsesPerAction(const USkillActivation_Auto& Auto) const;
+
 	void S_ReduceCooldownsByOneTurn();
 
 	// 쿨다운이 남은 발동 방식만 들어 있다
@@ -57,7 +67,12 @@ public:
 private:
 	int32 ResolveNonNegative(const FEffectNumber& Number) const;
 	void S_CommitCost(const USkillActivation& Activation);
-	void S_Execute(const USkillActivation& Activation, const TArray<FIntPoint>& Centers);
+
+	// 맞는 대상까지 모은 실행 정보. 게임 상태를 바꾸지 않는다
+	FEffectExecution MakeExecution(const USkillActivation& Activation, const TArray<FIntPoint>& Centers) const;
+
+	// Effect를 실행하고 연출에 보낸다. BaseTarget은 시전 시 조건의 대상이고 없을 수 있다
+	void S_Execute(FEffectExecution& Execution, const TArray<FIntPoint>& Centers, const AActor* BaseTarget);
 
 	const USkillAimRule* GetAimRule() const;
 	FCombatTargetingContext MakeTargetingContext() const;

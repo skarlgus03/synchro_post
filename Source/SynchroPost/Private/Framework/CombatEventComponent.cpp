@@ -1,5 +1,6 @@
 ﻿#include "Framework/CombatEventComponent.h"
 #include "Unit/Unit.h"
+#include "Skill/CombatIncident.h"
 #include "Skill/CombatPresentation.h"
 #include "Skill/SkillDataAsset.h"
 #include "SynchroPost.h"
@@ -7,6 +8,7 @@
 #include "Framework/SPGameState.h"
 #include "Framework/SPPlayerController.h"
 #include "Framework/SynchroPostSettings.h"
+#include "Framework/TurnManager.h"
 #include "GameFramework/PlayerState.h"
 #include "HAL/IConsoleManager.h"
 #include "Interfaces/StateSyncable.h"
@@ -446,6 +448,22 @@ void UCombatEventComponent::S_PushEffectEvent(const FEffectEventPayload& Payload
 	Event.Source = Payload.Subject;
 	Event.Payload = FInstancedStruct::Make(Payload);
 	PushEvent(Event);
+
+	for (const FCombatIncident& Incident : FCombatIncident::CollectFromRecords(Payload.Records, Payload.Instigator.Get()))
+	{
+		S_ReportIncident(Incident);
+	}
+}
+
+void UCombatEventComponent::S_ReportIncident(const FCombatIncident& Incident)
+{
+	// 행동 밖이면 줄을 비워 줄 사람이 없다
+	const UTurnManager* Turns = GetWorld() != nullptr ? GetWorld()->GetSubsystem<UTurnManager>() : nullptr;
+	if (ActionDepth <= 0 || Turns == nullptr)
+	{
+		return;
+	}
+	TriggerQueue.S_Enqueue(Incident, Turns->GetParticipants());
 }
 
 void UCombatEventComponent::BeginAction()
@@ -478,6 +496,7 @@ void UCombatEventComponent::EndAction()
 	{
 		return;
 	}
+	TriggerQueue.EndAction();
 
 	// 행동의 마지막 이벤트: 이 시점의 상태로 화면을 맞추는 상태 동기화 이벤트. 전투 종료(아래 OnActionFinished에서 나감)보다 앞선다
 	PushStateSync();
@@ -566,7 +585,15 @@ void UCombatEventComponent::S_Settle()
 	{
 		return;
 	}
-	FlushPendingReactions();
+
+	// 실행한 스킬이 다시 정리를 부르지 않게 한다. 새로 난 사건은 줄 뒤에 선다
+	const FCombatSettleLock SettleLock(this);
+	do
+	{
+		FlushPendingReactions();
+	}
+	while (TriggerQueue.S_RunNext());
+	TriggerQueue.EndChain();
 }
 
 void UCombatEventComponent::SetProcessing(bool bNewProcessing)

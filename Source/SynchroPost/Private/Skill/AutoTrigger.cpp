@@ -18,6 +18,7 @@ bool FAutoTrigger::Matches(const FCombatIncident& Incident, const AActor* Me) co
 
 bool FAutoTrigger::FindCenter(const FCombatIncident& Incident, AActor* Me, const AActor*& OutActor, FIntPoint& OutCoordinate) const
 {
+	OutActor = nullptr;
 	switch (Center)
 	{
 	case EAutoTriggerCenter::Self:       OutActor = Me; break;

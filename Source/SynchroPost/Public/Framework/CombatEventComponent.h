@@ -3,12 +3,14 @@
 #include "CoreMinimal.h"
 #include "TimerManager.h"
 #include "Components/ActorComponent.h"
+#include "Framework/CombatTriggerQueue.h"
 #include "Types/SPCombatEventStructure.h"
 #include "CombatEventComponent.generated.h"
 
 
 class APlayerState;
 class UCombatPresentation;
+struct FCombatIncident;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPresentingChanged, bool, bPresenting);
 DECLARE_MULTICAST_DELEGATE(FOnCombatActionFinished);
@@ -59,8 +61,11 @@ public:
 	// 다음 스테이지의 새 유닛을 이전 그리드에 맞추지 않도록 스테이지 전환에도 수신 이력을 유지한다.
 	bool HasReceivedCombatEvent() const { return LastReceivedSerial > 0; }
 
-	// 본체(Effect 묶음) 하나가 한 일을 방송한다. 그 본체로 생긴 사망·부활은 이 이벤트 뒤에 나간다
+	// 본체(Effect 묶음) 하나가 한 일을 방송하고, 결과에서 사건을 뽑아 줄 세운다. 그 본체로 생긴 사망·부활은 이 이벤트 뒤에 나간다
 	void S_PushEffectEvent(const FEffectEventPayload& Payload);
+
+	// 이 일을 기다리던 자동 발동을 줄 세운다. 실행은 하던 일이 끝난 뒤. 전투 밖이나 행동 밖의 일은 무시한다
+	void S_ReportIncident(const FCombatIncident& Incident);
 
 	/*
 	* 주 행동을 감싸고, 이 사이에 발생한 여파는 보류되었다가 
@@ -123,7 +128,7 @@ protected:
 	
 	void FlushPendingReactions();
 
-	// 하던 일 하나가 끝났다: 보류된 여파를 정리한다
+	// 하던 일 하나가 끝났다: 사망·부활을 보내고, 줄 선 자동 발동을 하나씩 실행한다. 줄이 빌 때까지 반복한다
 	void S_Settle();
 
 	void ForceFinishPresentation();
@@ -186,6 +191,8 @@ protected:
 	// 서버에서만 사용되는 펜딩 리액션 배열
 	UPROPERTY()
 	TArray<FCombatEvent> PendingReactions;
+
+	FCombatTriggerQueue TriggerQueue;
 
 	// 무한으로 쌓이는 것을 방지하기 위해 걸어놓는 제한.
 	static constexpr int32 MaxReactionChain = 16;
