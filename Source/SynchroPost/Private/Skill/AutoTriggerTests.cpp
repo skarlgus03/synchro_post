@@ -1,8 +1,10 @@
 ﻿#include "Skill/AutoTrigger.h"
+#include "Skill/AutoTriggerTestReceiver.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Framework/CombatEventComponent.h"
 #include "Framework/GridManager.h"
+#include "Framework/RunProgressComponent.h"
 #include "Framework/SPGameState.h"
 #include "Framework/TurnManager.h"
 #include "GameFramework/PlayerState.h"
@@ -26,6 +28,7 @@
 #include "StatusEffect/StatusEffect_Buff.h"
 #include "Tests/AutomationCommon.h"
 #include "Types/SPGameplayTags.h"
+#include "Unit/GridMoveComponent.h"
 #include "Unit/SkillComponent.h"
 #include "Unit/StatComponent.h"
 #include "Unit/StateComponent.h"
@@ -142,7 +145,23 @@ namespace AutoTriggerTests
 			Events->S_PushEffectEvent(Payload);
 		}
 
-		// 쌓인 이벤트의 순서. 스킬 = DA 이름(번호 제외), 사망 = "Death"를 죽은 수만큼
+		// 그리드 트리거는 전투 단계에서만 돈다. Start 뒤에 부른다
+		AAutoTriggerTestReceiver* AddGridTrigger(EGridTriggerEvent Event, const FIntPoint& Coord, TFunction<bool()> OnTriggered)
+		{
+			URunProgressComponent::Get(State)->S_SetRunPhase(ERunPhase::Combat);
+			AAutoTriggerTestReceiver* Receiver = WorldWrapper.GetTestWorld()->SpawnActor<AAutoTriggerTestReceiver>();
+			UGridTriggerDataAsset* Definition = NewObject<UGridTriggerDataAsset>();
+			Definition->Events.Add(Event);
+			// 점유 변경은 등록하는 순간에도 한 번 검사하므로 등록한 뒤에 할 일을 넣는다
+			if (Grid->S_RegisterGridTrigger(Definition, { Coord }, Receiver, nullptr) == 0)
+			{
+				return nullptr;
+			}
+			Receiver->OnTriggered = MoveTemp(OnTriggered);
+			return Receiver;
+		}
+
+		// 쌓인 이벤트의 순서. 스킬 = DA 이름(번호 제외), 사망 = "Death"를 죽은 수만큼, 이동 구간 = "Move"
 		TArray<FString> HeldEvents() const
 		{
 			const FArrayProperty* Property = FindFProperty<FArrayProperty>(UCombatEventComponent::StaticClass(), TEXT("LocalPresentationQueue"));
@@ -159,6 +178,10 @@ namespace AutoTriggerTests
 					{
 						Names.Add(TEXT("Death"));
 					}
+				}
+				else if (Event.Payload.GetPtr<FMoveEventPayload>() != nullptr)
+				{
+					Names.Add(TEXT("Move"));
 				}
 			}
 			return Names;
@@ -574,6 +597,132 @@ bool FAutoTriggerSettleTest::RunTest(const FString& Parameters)
 		}
 		TestEqual(TEXT("An inner scope settles before the outer one ends"), Test.HeldEvents().Num(), 2);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoTriggerGridTriggerTest, "SynchroPost.AutoTrigger.GridTrigger",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAutoTriggerGridTriggerTest::RunTest(const FString& Parameters)
+{
+	using namespace AutoTriggerTests;
+	FFixture Test;
+	if (Test.Setup(*this) == false)
+	{
+		return false;
+	}
+	AUnit* A = Test.SpawnUnit(EFaction::Player, FIntPoint(2, 2));
+	AUnit* B = Test.SpawnUnit(EFaction::Enemy, FIntPoint(5, 2), 10);
+	AUnit* Trapper = Test.SpawnUnit(EFaction::Enemy, FIntPoint(8, 8));
+	AddAttack(Test, A, 10);
+	USkillDataAsset* Trap = Test.AddSkill(Trapper, Skill1(), TEXT("Trap"));
+	AddManual(Trap);
+	AddDamage(Trap, 10);
+	USkillDataAsset* Recover = Test.AddSkill(A, Passive(), TEXT("Recover"));
+	SetHitArea(Recover, {}, ESkillTargetFlags::Self);
+	AddHeal(Recover, 3);
+	AddAuto(Recover, ECombatIncidentType::Damage, ECombatIncidentRole::Victim, EAutoTriggerCenter::Self);
+	Test.Start();
+	auto FireTrap = [A, Trapper]() { return FFixture::Use(Trapper, Skill1(), A->GetGridPosition()); };
+
+	// 이동 도중의 함정: 반응까지 끝난 뒤에 다음 칸으로 간다
+	if (TestNotNull(TEXT("Trap registered"), Test.AddGridTrigger(EGridTriggerEvent::UnitEnter, FIntPoint(2, 3), FireTrap)) == false)
+	{
+		return false;
+	}
+	Test.HoldEvents();
+	TestTrue(TEXT("Moved"), A->GetGridMoveComponent()->RequestMove(FIntPoint(2, 4)));
+	TestTrue(TEXT("Reached the goal"), A->GetGridPosition() == FIntPoint(2, 4));
+	TestEqual(TEXT("Trap and reaction"), FFixture::Health(A), 93);
+	TestEqual(TEXT("The reaction finishes before the next step"), FString::Join(Test.HeldEvents(), TEXT(" ")),
+		FString(TEXT("Move Trap Recover Move")));
+
+	// 본체 도중 유닛이 죽어 발판이 작동한다: 안쪽 스킬이 끝나도 사망은 죽인 공격 뒤에 나간다
+	if (TestNotNull(TEXT("Plate registered"), Test.AddGridTrigger(EGridTriggerEvent::OccupancyChanged, FIntPoint(5, 2), FireTrap)) == false)
+	{
+		return false;
+	}
+	const int32 EventsBefore = Test.HeldEvents().Num();
+	TestTrue(TEXT("Attack"), FFixture::Use(A, Skill1(), FIntPoint(5, 2)));
+	TestTrue(TEXT("B is dead"), B->IsDead());
+	TArray<FString> Events = Test.HeldEvents();
+	Events.RemoveAt(0, EventsBefore);
+	TestEqual(TEXT("The death waits for the attack that caused it"), FString::Join(Events, TEXT(" ")),
+		FString(TEXT("Trap Attack Death Recover")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoTriggerExpirationTest, "SynchroPost.AutoTrigger.Expiration",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAutoTriggerExpirationTest::RunTest(const FString& Parameters)
+{
+	using namespace AutoTriggerTests;
+	FFixture Test;
+	if (Test.Setup(*this) == false)
+	{
+		return false;
+	}
+	AUnit* A = Test.SpawnUnit(EFaction::Player, FIntPoint(2, 2));
+	AUnit* Doomed = Test.SpawnUnit(EFaction::Player, FIntPoint(4, 4), 10);
+	AUnit* Watcher = Test.SpawnUnit(EFaction::Enemy, FIntPoint(8, 8));
+	auto AddSelfDamage = [&Test](AUnit* Unit, ECombatIncidentType Type, ECombatIncidentRole MyRole, int32 Amount)
+	{
+		USkillDataAsset* Asset = Test.AddSkill(Unit, Passive(), TEXT("SelfDamage"));
+		SetHitArea(Asset, {}, ESkillTargetFlags::Self);
+		AddDamage(Asset, Amount);
+		AddAuto(Asset, Type, MyRole, EAutoTriggerCenter::Self);
+	};
+	AddSelfDamage(A, ECombatIncidentType::StateRemoved, ECombatIncidentRole::Victim, 1);
+	AddSelfDamage(Doomed, ECombatIncidentType::TurnEnd, ECombatIncidentRole::Victim, 10);
+	AddSelfDamage(Watcher, ECombatIncidentType::StateRemoved, ECombatIncidentRole::Any, 1);
+	Test.Start();
+
+	// 일으킨 쪽이 없는 사건 둘은 서로 다른 일이다
+	A->GetStateComponent()->ApplyStatusEffect(MakeState(SPTags::StatusEffect::DoT::Burn), 1, Watcher);
+	A->GetStateComponent()->ApplyStatusEffect(MakeState(SPTags::StatusEffect::DoT::Poison), 1, Watcher);
+	Test.Turns->EndCurrentUnitTurn();
+	TestEqual(TEXT("Once per expired state"), FFixture::Health(A), 98);
+
+	const int32 WatcherHealth = FFixture::Health(Watcher);
+	Doomed->GetStateComponent()->ApplyStatusEffect(MakeState(SPTags::StatusEffect::DoT::Burn), 1, Watcher);
+	Test.Turns->EndCurrentUnitTurn();
+	TestTrue(TEXT("Died at its turn end"), Doomed->IsDead());
+	TestEqual(TEXT("States of the dead do not expire"), FFixture::Health(Watcher), WatcherHealth);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoTriggerWipeTest, "SynchroPost.AutoTrigger.BothSidesDie",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAutoTriggerWipeTest::RunTest(const FString& Parameters)
+{
+	using namespace AutoTriggerTests;
+	FFixture Test;
+	if (Test.Setup(*this) == false)
+	{
+		return false;
+	}
+	AUnit* A = Test.SpawnUnit(EFaction::Player, FIntPoint(2, 2));
+	AUnit* B = Test.SpawnUnit(EFaction::Enemy, FIntPoint(3, 2));
+	AddAttack(Test, A, 100);
+	USkillDataAsset* Explosion = Test.AddSkill(B, Passive(), TEXT("Explosion"));
+	SetHitArea(Explosion, { FIntPoint(-1, 0) }, ESkillTargetFlags::Enemy);
+	AddDamage(Explosion, 100);
+	AddAuto(Explosion, ECombatIncidentType::Death, ECombatIncidentRole::Victim, EAutoTriggerCenter::Self);
+
+	UUnitSlotComponent* Slots = Test.State->GetUnitSlotComponent();
+	Slots->EnsureSlotsInitialized();
+	Slots->GetUnitSlotByIndex(0)->SetUnit(A);
+	Slots->S_SetSlotOwner(0, Test.WorldWrapper.GetTestWorld()->SpawnActor<APlayerState>());
+	Test.Start();
+	FFixture::SetHealth(A, 100);
+	AAutoTriggerTestReceiver* Listener = Test.WorldWrapper.GetTestWorld()->SpawnActor<AAutoTriggerTestReceiver>();
+	Test.Turns->OnCombatEndEvent.AddDynamic(Listener, &AAutoTriggerTestReceiver::HandleCombatEnd);
+
+	FFixture::Use(A, Skill1(), FIntPoint(3, 2));
+	TestTrue(TEXT("Both are dead"), A->IsDead() && B->IsDead());
+	TestTrue(TEXT("Everyone dead is a defeat"), Listener->CombatResult.IsSet() && Listener->CombatResult.GetValue() == ECombatResult::Defeat);
 	return true;
 }
 
