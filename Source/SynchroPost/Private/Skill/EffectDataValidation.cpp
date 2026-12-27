@@ -4,6 +4,7 @@
 #include "Skill/CombatCondition.h"
 #include "Skill/CombatEffect.h"
 #include "Skill/CombatEffectSet.h"
+#include "Skill/CombatValue.h"
 #include "Skill/PresentationStep.h"
 #include "UObject/UnrealType.h"
 
@@ -48,6 +49,36 @@ namespace EffectDataValidationPrivate
 			}
 		}
 
+		// 실행할 때 빈 조건은 통과, 빈 값은 0이라 "항상 참"이 되기 쉽다. 자동 발동이면 매번 나간다
+		void CheckEmptyParts(const UObject& Object)
+		{
+			bool bHasEmptyPart = false;
+			if (const UCombatCondition_Compare* Compare = Cast<UCombatCondition_Compare>(&Object))
+			{
+				bHasEmptyPart = Compare->A == nullptr || Compare->B == nullptr;
+			}
+			else if (const UCombatCondition_All* All = Cast<UCombatCondition_All>(&Object))
+			{
+				bHasEmptyPart = All->Conditions.IsEmpty() || All->Conditions.Contains(nullptr);
+			}
+			else if (const UCombatCondition_Any* Any = Cast<UCombatCondition_Any>(&Object))
+			{
+				bHasEmptyPart = Any->Conditions.IsEmpty() || Any->Conditions.Contains(nullptr);
+			}
+			else if (const UCombatCondition_Not* Not = Cast<UCombatCondition_Not>(&Object))
+			{
+				bHasEmptyPart = Not->Condition == nullptr;
+			}
+			else if (const UCombatCondition_StackCrossed* Crossed = Cast<UCombatCondition_StackCrossed>(&Object))
+			{
+				bHasEmptyPart = Crossed->StateTag.IsValid() == false;
+			}
+			if (bHasEmptyPart)
+			{
+				OutErrors.Add(FText::Format(LOCTEXT("EmptyConditionPart", "조건 \"{0}\"에 빈 칸이 있다."), Object.GetClass()->GetDisplayNameText()));
+			}
+		}
+
 		void CheckObject(const UObject& Object)
 		{
 			bool bAlreadyVisited = false;
@@ -57,6 +88,7 @@ namespace EffectDataValidationPrivate
 				return;
 			}
 
+			CheckEmptyParts(Object);
 			if (const UCombatCondition_CastConditionMet* Condition = Cast<UCombatCondition_CastConditionMet>(&Object))
 			{
 				if (CastConditions.Contains(Condition->CastConditionName) == false)

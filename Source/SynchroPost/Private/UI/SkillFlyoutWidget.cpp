@@ -65,7 +65,8 @@ void USkillFlyoutWidget::RefreshSkillButtons()
 
 	for (const FSkillEntry& Entry : Component->GetSkillEntries())
 	{
-		if (Entry.Skill == nullptr)
+		// 자동으로만 나가는 스킬은 누를 것이 없다
+		if (Entry.Skill == nullptr || Entry.Skill->GetManualActivation() == nullptr)
 		{
 			continue;
 		}
