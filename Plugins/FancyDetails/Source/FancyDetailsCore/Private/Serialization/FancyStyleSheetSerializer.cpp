@@ -742,17 +742,20 @@ bool FFancyStyleSheetSerializer::TryLoadStyleForClass(
 	const UClass* TargetClass,
 	const FFancyLayoutModel& FallbackModel,
 	FFancyLayoutModel& OutModel,
-	TArray<FString>& OutWarnings)
+	TArray<FString>& OutWarnings,
+	bool bIncludeLocalOverrides)
 {
 	if (TargetClass == nullptr)
 	{
 		return false;
 	}
 
-	const FString CandidatePaths[2] = {
-		GetLocalOverrideStyleFilePath(TargetClass),
-		GetTeamStyleFilePath(TargetClass),
-	};
+	TArray<FString, TInlineAllocator<2>> CandidatePaths;
+	if (bIncludeLocalOverrides)
+	{
+		CandidatePaths.Add(GetLocalOverrideStyleFilePath(TargetClass));
+	}
+	CandidatePaths.Add(GetTeamStyleFilePath(TargetClass));
 
 	for (const FString& FilePath : CandidatePaths)
 	{
