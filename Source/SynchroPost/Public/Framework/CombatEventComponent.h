@@ -59,12 +59,20 @@ public:
 	// 다음 스테이지의 새 유닛을 이전 그리드에 맞추지 않도록 스테이지 전환에도 수신 이력을 유지한다.
 	bool HasReceivedCombatEvent() const { return LastReceivedSerial > 0; }
 
+	// 본체(Effect 묶음) 하나가 한 일을 방송한다. 그 본체로 생긴 사망·부활은 이 이벤트 뒤에 나간다
+	void S_PushEffectEvent(const FEffectEventPayload& Payload);
+
 	/*
 	* 주 행동을 감싸고, 이 사이에 발생한 여파는 보류되었다가 
 	* 주 행동이 만든 이벤트가 전부 큐에 들어간 뒤에 흘려보내진다.
+	* 안쪽 구간이 닫힐 때도 그때까지 보류된 여파를 보낸다 (본체를 실행하는 도중은 제외).
 	*/
 	void BeginAction();
 	void EndAction();
+
+	// 직접 부르지 않고 FCombatSettleLock을 쓴다
+	void S_AddSettleLock() { ++SettleLockCount; }
+	void S_RemoveSettleLock() { --SettleLockCount; }
 
 	/* 
 	* 여파 이벤트(부활, 반격, 등).현재 액션중이면 보류, 아니면 즉시 Push한다.
@@ -114,6 +122,9 @@ protected:
 	void ProcessNextQueuedEvent();
 	
 	void FlushPendingReactions();
+
+	// 하던 일 하나가 끝났다: 보류된 여파를 정리한다
+	void S_Settle();
 
 	void ForceFinishPresentation();
 
@@ -168,6 +179,9 @@ protected:
 	static constexpr float StepTimeoutMarginSeconds = 2.f;
 
 	int32 ActionDepth = 0;
+
+	// 서버 전용. 0보다 크면 하던 일이 끝나지 않아 여파를 정리하지 않는다
+	int32 SettleLockCount = 0;
 
 	// 서버에서만 사용되는 펜딩 리액션 배열
 	UPROPERTY()
@@ -227,6 +241,36 @@ struct SYNCHROPOST_API FCombatActionScope
 
 	FCombatActionScope(const FCombatActionScope&) = delete;
 	FCombatActionScope& operator=(const FCombatActionScope&) = delete;
+
+private:
+	UCombatEventComponent* Comp = nullptr;
+};
+
+/*
+* 하던 일 하나(본체, 턴 시작·끝 효과)가 끝날 때까지 여파를 정리하지 않게 막는다.
+* 본체 도중에도 발판 같은 그리드 트리거가 다른 스킬을 쓸 수 있다. 그 구간이 닫힐 때 정리하면 맞는 연출보다 사망이 먼저 나간다.
+*/
+struct SYNCHROPOST_API FCombatSettleLock
+{
+	explicit FCombatSettleLock(UCombatEventComponent* InComp)
+		: Comp(InComp)
+	{
+		if (Comp != nullptr)
+		{
+			Comp->S_AddSettleLock();
+		}
+	}
+
+	~FCombatSettleLock()
+	{
+		if (Comp != nullptr)
+		{
+			Comp->S_RemoveSettleLock();
+		}
+	}
+
+	FCombatSettleLock(const FCombatSettleLock&) = delete;
+	FCombatSettleLock& operator=(const FCombatSettleLock&) = delete;
 
 private:
 	UCombatEventComponent* Comp = nullptr;

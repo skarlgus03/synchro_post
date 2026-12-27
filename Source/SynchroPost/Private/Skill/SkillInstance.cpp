@@ -158,6 +158,8 @@ void USkillInstance::S_CommitCost(const USkillActivation& Activation)
 void USkillInstance::S_Execute(const USkillActivation& Activation, const TArray<FIntPoint>& Centers)
 {
 	AUnit* Caster = GetOwnerUnit();
+	UCombatEventComponent* EventComp = Caster != nullptr ? Caster->GetCombatEventComponent() : nullptr;
+	const FCombatSettleLock SettleLock(EventComp);
 	const FCombatTargetingContext Context = MakeTargetingContext();
 
 	FEffectExecution Execution;
@@ -183,7 +185,6 @@ void USkillInstance::S_Execute(const USkillActivation& Activation, const TArray<
 	SkillDataAsset->EffectSet.S_Execute(Execution, BaseTarget);
 
 	// 스킬 1회 = 이벤트 1개. 체력을 안 바꾼 스킬도 보낸다 (시전 연출이 재생돼야 하므로)
-	UCombatEventComponent* EventComp = Caster != nullptr ? Caster->GetCombatEventComponent() : nullptr;
 	if (EventComp == nullptr)
 	{
 		return;
@@ -193,11 +194,7 @@ void USkillInstance::S_Execute(const USkillActivation& Activation, const TArray<
 	Payload.Subject = Caster;
 	Payload.bHasAim = Centers.IsEmpty() == false;
 	Payload.AimCoordinate = Payload.bHasAim ? Centers[0] : Context.CasterCoordinate;
-
-	FCombatEvent Event;
-	Event.Source = Caster;
-	Event.Payload = FInstancedStruct::Make(Payload);
-	EventComp->PushEvent(Event);
+	EventComp->S_PushEffectEvent(Payload);
 }
 
 const USkillAimRule* USkillInstance::GetAimRule() const

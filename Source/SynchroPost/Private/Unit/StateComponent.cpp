@@ -197,10 +197,7 @@ void UStateComponent::S_PushStateEvent(const UStatusEffectDataAsset* StateData, 
 	Record.Coordinate = Payload.OriginCoordinate;
 	Record.Data = MoveTemp(RecordData);
 
-	FCombatEvent Event;
-	Event.Source = OwnerUnit;
-	Event.Payload = FInstancedStruct::Make(Payload);
-	EventComp->PushEvent(Event);
+	EventComp->S_PushEffectEvent(Payload);
 }
 
 void UStateComponent::OnRep_StateTags()

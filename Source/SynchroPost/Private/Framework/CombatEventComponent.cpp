@@ -435,6 +435,19 @@ void UCombatEventComponent::ExtendTimeout(int32 Serial, float Seconds)
 		FMath::Max(Seconds, PresentationTimeoutSeconds), false);
 }
 
+void UCombatEventComponent::S_PushEffectEvent(const FEffectEventPayload& Payload)
+{
+	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
+	{
+		return;
+	}
+
+	FCombatEvent Event;
+	Event.Source = Payload.Subject;
+	Event.Payload = FInstancedStruct::Make(Payload);
+	PushEvent(Event);
+}
+
 void UCombatEventComponent::BeginAction()
 {
 	if (GetOwner() == nullptr || GetOwner()->HasAuthority() == false)
@@ -457,15 +470,14 @@ void UCombatEventComponent::EndAction()
 		return;
 	}
 
-	--ActionDepth;
+	// 깊이를 줄이기 전에 정리한다: 정리하는 중에 생긴 사망도 보류함을 거쳐 일으킨 이벤트 뒤에 나가고, 승패 판정은 정리가 끝난 뒤에 한다
+	S_Settle();
 
-	// 액션이 끝났는데, 보류중인 여파가 있으면 흘려보낸다.
+	--ActionDepth;
 	if (ActionDepth > 0)
 	{
 		return;
 	}
-
-	FlushPendingReactions();
 
 	// 행동의 마지막 이벤트: 이 시점의 상태로 화면을 맞추는 상태 동기화 이벤트. 전투 종료(아래 OnActionFinished에서 나감)보다 앞선다
 	PushStateSync();
@@ -546,6 +558,15 @@ void UCombatEventComponent::FlushPendingReactions()
 			PushEvent(Event);
 		}
 	}
+}
+
+void UCombatEventComponent::S_Settle()
+{
+	if (SettleLockCount > 0)
+	{
+		return;
+	}
+	FlushPendingReactions();
 }
 
 void UCombatEventComponent::SetProcessing(bool bNewProcessing)
