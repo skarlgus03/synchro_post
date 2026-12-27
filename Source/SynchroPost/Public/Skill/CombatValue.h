@@ -201,6 +201,38 @@ public:
 	EEffectResultCount CountType = EEffectResultCount::All;
 };
 
+/** 맞는 범위 안의 대상 수. 자동 발동의 조건에 쓰면 "맞을 적이 있을 때만"을 만든다 (>= 1) */
+UCLASS(meta = (DisplayName = "맞는 대상 수"))
+class SYNCHROPOST_API UCombatValue_TargetCount : public UCombatValue
+{
+	GENERATED_BODY()
+
+	// ========================================= FUNCTIONS ========================================
+public:
+	virtual double Evaluate(const FEffectExecution& Execution, const AActor* Target) const override;
+};
+
+/** 자동 발동을 일으킨 사건에서 실제로 바뀐 체력이나 스택의 크기. 예: 받은 피해의 절반을 돌려줌. 직접 쓴 스킬이면 0 */
+UCLASS(meta = (DisplayName = "사건의 결과 값"))
+class SYNCHROPOST_API UCombatValue_IncidentAmount : public UCombatValue
+{
+	GENERATED_BODY()
+
+	// ========================================= FUNCTIONS ========================================
+public:
+	virtual double Evaluate(const FEffectExecution& Execution, const AActor* Target) const override;
+
+	// ======================================== PROPERTIES ========================================
+public:
+	// 상태 사건에서 이 상태의 스택만 센다. 비우면 그 사건의 모든 상태. 체력 사건은 이 칸을 보지 않는다
+	UPROPERTY(EditAnywhere, Category = "Value", meta = (Categories = "StatusEffect"))
+	FGameplayTag StateTag;
+
+	// 0.1% 단위. 1000 = 100%
+	UPROPERTY(EditAnywhere, Category = "Value", meta = (EffectUnit = "Percent"))
+	FEffectNumber Percent = StatMath::PercentScale;
+};
+
 UCLASS(meta = (DisplayName = "합"))
 class SYNCHROPOST_API UCombatValue_Sum : public UCombatValue
 {

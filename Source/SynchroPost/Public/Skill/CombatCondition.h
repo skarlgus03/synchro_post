@@ -129,6 +129,66 @@ public:
 	FName CastConditionName;
 };
 
+/** 기준값을 어느 쪽으로 넘어야 하나. */
+UENUM(BlueprintType)
+enum class ECombatCrossDirection : uint8
+{
+	/** 기준보다 작다가 기준 이상이 됐다. */
+	Rise UMETA(DisplayName = "Rise"),
+
+	/** 기준보다 크다가 기준 이하가 됐다. */
+	Fall UMETA(DisplayName = "Fall"),
+};
+
+/**
+ * 자동 발동을 일으킨 사건으로 당한 쪽의 스택이 기준을 넘었나. 이미 넘어 있었으면 거짓이라 "됐을 때 한 번"이 된다.
+ * 예: 화상이 5스택이 되면 폭발. 직접 쓴 스킬이면 거짓
+ */
+UCLASS(meta = (DisplayName = "이번에 스택이 N을 넘었음"))
+class SYNCHROPOST_API UCombatCondition_StackCrossed : public UCombatCondition
+{
+	GENERATED_BODY()
+
+	// ========================================= FUNCTIONS ========================================
+public:
+	virtual bool Check(const FEffectExecution& Execution, const AActor* Target) const override;
+
+	// ======================================== PROPERTIES ========================================
+public:
+	// 정확히 이 태그만 센다 (하위 태그 제외)
+	UPROPERTY(EditAnywhere, Category = "Condition", meta = (Categories = "StatusEffect"))
+	FGameplayTag StateTag;
+
+	UPROPERTY(EditAnywhere, Category = "Condition")
+	ECombatCrossDirection Direction = ECombatCrossDirection::Rise;
+
+	UPROPERTY(EditAnywhere, Category = "Condition")
+	FEffectNumber Threshold = 1;
+};
+
+/**
+ * 자동 발동을 일으킨 사건으로 당한 쪽의 체력이 최대 체력의 N%를 넘었나. 이미 넘어 있었으면 거짓이다.
+ * 예: 체력이 30% 이하가 되면 보호막. 유닛이 아니거나 직접 쓴 스킬이면 거짓
+ */
+UCLASS(meta = (DisplayName = "이번에 체력이 N%를 넘었음"))
+class SYNCHROPOST_API UCombatCondition_HealthCrossed : public UCombatCondition
+{
+	GENERATED_BODY()
+
+	// ========================================= FUNCTIONS ========================================
+public:
+	virtual bool Check(const FEffectExecution& Execution, const AActor* Target) const override;
+
+	// ======================================== PROPERTIES ========================================
+public:
+	UPROPERTY(EditAnywhere, Category = "Condition")
+	ECombatCrossDirection Direction = ECombatCrossDirection::Fall;
+
+	// 최대 체력의 비율. 0.1% 단위 (300 = 30%)
+	UPROPERTY(EditAnywhere, Category = "Condition", meta = (EffectUnit = "Percent"))
+	FEffectNumber Threshold = 300;
+};
+
 /** 전부 참이어야 참 (AND) */
 UCLASS(meta = (DisplayName = "모두"))
 class SYNCHROPOST_API UCombatCondition_All : public UCombatCondition
