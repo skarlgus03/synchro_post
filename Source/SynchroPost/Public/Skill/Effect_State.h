@@ -51,7 +51,7 @@ protected:
 
 	// ======================================== PROPERTIES ========================================
 public:
-	// 켜면 이 본체를 실행한 상태 자신만 줄인다. 상태이상 DA에서만 쓴다. 예: 한 번 쓰면 사라지는 버프, 턴마다 1스택씩 줄기
+	// 켜면 이 본체를 실행한 상태 자신만 줄인다. Target Type을 State Bearer로 둔다. 상태이상 DA에서만 쓴다. 예: 한 번 쓰면 사라지는 버프, 턴마다 1스택씩 줄기
 	UPROPERTY(EditAnywhere, Category = "State")
 	bool bOnlyThisState = false;
 

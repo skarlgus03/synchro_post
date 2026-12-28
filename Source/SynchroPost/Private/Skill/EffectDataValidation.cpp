@@ -122,12 +122,16 @@ namespace EffectDataValidationPrivate
 				CheckParamOverrides(*ApplyState);
 			}
 			const UEffect_RemoveState* RemoveState = Cast<UEffect_RemoveState>(&Object);
-			if ((RemoveState != nullptr && RemoveState->bOnlyThisState) || Object.IsA<UCombatValue_SourceStateStack>())
+			const UCombatEffect* Effect = Cast<UCombatEffect>(&Object);
+			const bool bReducesThisState = RemoveState != nullptr && RemoveState->bOnlyThisState;
+			const bool bTargetsBearer = Effect != nullptr && Effect->TargetType == ECombatEffectTarget::StateBearer;
+			if (bIsStateAsset == false && (bReducesThisState || bTargetsBearer || Object.IsA<UCombatValue_SourceStateStack>()))
 			{
-				if (bIsStateAsset == false)
-				{
-					OutErrors.Add(FText::Format(LOCTEXT("NotAState", "{0}: 자기 상태를 가리키는 부품은 상태이상 DA에서만 쓸 수 있다."), Object.GetClass()->GetDisplayNameText()));
-				}
+				OutErrors.Add(FText::Format(LOCTEXT("NotAState", "{0}: 자기 상태를 가리키는 부품은 상태이상 DA에서만 쓸 수 있다."), Object.GetClass()->GetDisplayNameText()));
+			}
+			else if (bReducesThisState && bTargetsBearer == false)
+			{
+				OutErrors.Add(LOCTEXT("ThisStateTarget", "상태 제거: Only This State를 켜면 Target Type을 State Bearer로 둔다."));
 			}
 			if (const UCombatCondition_CastConditionMet* Condition = Cast<UCombatCondition_CastConditionMet>(&Object))
 			{

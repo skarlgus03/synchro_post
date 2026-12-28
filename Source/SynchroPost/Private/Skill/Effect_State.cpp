@@ -82,9 +82,10 @@ int32 UEffect_RemoveState::Apply(FEffectExecution& Execution, const FAffectedTar
 	}
 
 	const int32 MaxStacks = Execution.ResolveNumber(Stacks);
-	if (bOnlyThisState && Execution.SourceState == nullptr)
+	// 상태의 번호는 유닛마다 따로 매기므로 다른 유닛에게 쓰면 엉뚱한 상태가 지워진다
+	if (bOnlyThisState && (Execution.SourceState == nullptr || Target.Actor != Execution.StateBearer))
 	{
-		UE_LOG(LogSP, Warning, TEXT("[Effect] 상태이상이 아닌데 자기 상태를 줄이려 함 → 건너뜀 | 출처=%s"), *GetNameSafe(Execution.SourceAsset));
+		UE_LOG(LogSP, Warning, TEXT("[Effect] 대상이 이 상태가 걸린 유닛이 아님 → 자기 상태를 줄이지 않음 | 출처=%s"), *GetNameSafe(Execution.SourceAsset));
 		return 0;
 	}
 	const int32 OnlyStateId = bOnlyThisState ? Execution.SourceState->StateId : 0;

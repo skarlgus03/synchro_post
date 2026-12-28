@@ -403,6 +403,7 @@ FEffectExecution UStateComponent::MakeExecution(const FStateTagEntry& State) con
 	Execution.StatBasis = State.DataAsset->InstigatorStatBasis;
 	Execution.Params = State.GetFinalParams();
 	Execution.SourceState = &State;
+	Execution.StateBearer = GetOwner();
 	return Execution;
 }
 
