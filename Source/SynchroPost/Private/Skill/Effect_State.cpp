@@ -13,11 +13,11 @@ namespace Effect_StatePrivate
 	}
 
 	// 이 태그의 스택을 줄이고 기록한다. MaxStacks가 0 이하면 전부. 반환: 줄어든 스택 수
-	int32 RemoveStacks(UStateComponent& States, const FGameplayTag& StateTag, int32 MaxStacks, FStateRecord& OutRecord)
+	int32 RemoveStacks(UStateComponent& States, const FGameplayTag& StateTag, int32 MaxStacks, FStateRecord& OutRecord, int32 OnlyStateId = 0)
 	{
 		OutRecord.StateTag = StateTag;
 		OutRecord.StacksBefore = States.GetStatusEffectCount(StateTag);
-		States.S_RemoveStacks(StateTag, MaxStacks);
+		OutRecord.ChangedStates = MakeShared<TArray<FStateTagEntry>>(States.S_RemoveStacks(StateTag, MaxStacks, OnlyStateId));
 		OutRecord.StacksAfter = States.GetStatusEffectCount(StateTag);
 		return OutRecord.StacksBefore - OutRecord.StacksAfter;
 	}
@@ -61,12 +61,14 @@ int32 UEffect_ApplyState::Apply(FEffectExecution& Execution, const FAffectedTarg
 	{
 		Spec.ParamOverrides.Add({ Pair.Key, Execution.ResolveNumber(Pair.Value) });
 	}
-	if (States->S_ApplyState(Spec).IsEmpty())
+	TArray<FStateTagEntry> AppliedStates = States->S_ApplyState(Spec);
+	if (AppliedStates.IsEmpty())
 	{
 		return 0;
 	}
 
 	Record.StacksAfter = States->GetStatusEffectCount(StateTag);
+	Record.ChangedStates = MakeShared<TArray<FStateTagEntry>>(MoveTemp(AppliedStates));
 	AddRecord(Execution, Target, FInstancedStruct::Make(Record));
 	return Record.StacksAfter - Record.StacksBefore;
 }
@@ -80,16 +82,23 @@ int32 UEffect_RemoveState::Apply(FEffectExecution& Execution, const FAffectedTar
 	}
 
 	const int32 MaxStacks = Execution.ResolveNumber(Stacks);
+	if (bOnlyThisState && Execution.SourceState == nullptr)
+	{
+		UE_LOG(LogSP, Warning, TEXT("[Effect] 상태이상이 아닌데 자기 상태를 줄이려 함 → 건너뜀 | 출처=%s"), *GetNameSafe(Execution.SourceAsset));
+		return 0;
+	}
+	const int32 OnlyStateId = bOnlyThisState ? Execution.SourceState->StateId : 0;
+
 	int32 RemovedStacks = 0;
 	for (const FGameplayTag& StateTag : States->GetStateTags())
 	{
-		if (StateTag.MatchesAny(StateTags) == false)
+		if (bOnlyThisState ? StateTag != Execution.SourceState->GetTag() : StateTag.MatchesAny(StateTags) == false)
 		{
 			continue;
 		}
 
 		FStateRecord Record;
-		const int32 Removed = Effect_StatePrivate::RemoveStacks(*States, StateTag, MaxStacks, Record);
+		const int32 Removed = Effect_StatePrivate::RemoveStacks(*States, StateTag, MaxStacks, Record, OnlyStateId);
 		if (Removed > 0)
 		{
 			RemovedStacks += Removed;

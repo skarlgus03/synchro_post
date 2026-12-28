@@ -51,8 +51,12 @@ protected:
 
 	// ======================================== PROPERTIES ========================================
 public:
+	// 켜면 이 본체를 실행한 상태 자신만 줄인다. 상태이상 DA에서만 쓴다. 예: 한 번 쓰면 사라지는 버프, 턴마다 1스택씩 줄기
+	UPROPERTY(EditAnywhere, Category = "State")
+	bool bOnlyThisState = false;
+
 	// 하위 태그도 포함한다. 예: StatusEffect.DoT = 독·화상·출혈 전부
-	UPROPERTY(EditAnywhere, Category = "State", meta = (Categories = "StatusEffect"))
+	UPROPERTY(EditAnywhere, Category = "State", meta = (Categories = "StatusEffect", EditCondition = "bOnlyThisState == false"))
 	FGameplayTagContainer StateTags;
 
 	// 상태마다 최대 몇 스택을 줄이나. 먼저 걸린 것부터 줄인다. 0 이하면 전부

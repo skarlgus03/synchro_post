@@ -1,6 +1,11 @@
 ﻿#include "Unit/StateComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "Framework/CombatEventComponent.h"
+#include "Framework/GridManager.h"
+#include "Skill/CombatCondition.h"
+#include "Skill/CombatHitArea.h"
+#include "Skill/CombatIncident.h"
+#include "Skill/CombatTargetingContext.h"
 #include "Skill/CombatValue.h"
 #include "Skill/EffectExecution.h"
 #include "StatusEffect/StatusEffectDataAsset.h"
@@ -180,7 +185,7 @@ bool UStateComponent::MergeState(FStateTagEntry& Existing, const FStateTagEntry&
 	return true;
 }
 
-TArray<FStateTagEntry> UStateComponent::S_RemoveStacks(const FGameplayTag& Tag, int32 MaxStacks)
+TArray<FStateTagEntry> UStateComponent::S_RemoveStacks(const FGameplayTag& Tag, int32 MaxStacks, int32 OnlyStateId)
 {
 	if (GetOwnerRole() != ROLE_Authority)
 	{
@@ -193,7 +198,7 @@ TArray<FStateTagEntry> UStateComponent::S_RemoveStacks(const FGameplayTag& Tag, 
 	for (int32 Index = 0; Index < StateTagList.Entries.Num() && StacksLeft > 0;)
 	{
 		FStateTagEntry& Entry = StateTagList.Entries[Index];
-		if (Entry.GetTag() != Tag)
+		if (Entry.GetTag() != Tag || (OnlyStateId != 0 && Entry.StateId != OnlyStateId))
 		{
 			++Index;
 			continue;
@@ -216,6 +221,82 @@ TArray<FStateTagEntry> UStateComponent::S_RemoveStacks(const FGameplayTag& Tag, 
 		HandleStatesChanged();
 	}
 	return RemovedStates;
+}
+
+bool UStateComponent::S_TryExecuteTrigger(const FStateTagEntry& QueuedState, int32 TriggerIndex, bool bIsRemoved, const FCombatIncident& Incident)
+{
+	if (GetOwnerRole() != ROLE_Authority || OwnerUnit == nullptr)
+	{
+		return false;
+	}
+	// 죽은 유닛의 상태는 자기 사망에만 반응한다 (죽으면 폭발)
+	const bool bOwnDeath = Incident.Type == ECombatIncidentType::Death && Incident.Victim == OwnerUnit;
+	if (OwnerUnit->IsDead() && bOwnDeath == false)
+	{
+		return false;
+	}
+
+	// 줄을 선 동안 스택이나 건 사람이 바뀌었을 수 있어 지금 것을 읽는다. 본체가 자기를 지울 수 있어 복사한다
+	FStateTagEntry State = QueuedState;
+	if (bIsRemoved == false)
+	{
+		const FStateTagEntry* CurrentState = StateTagList.Entries.FindByPredicate([&QueuedState](const FStateTagEntry& Entry)
+		{
+			return Entry.StateId == QueuedState.StateId;
+		});
+		if (CurrentState == nullptr || CurrentState->DataAsset != QueuedState.DataAsset)
+		{
+			return false;
+		}
+		State = *CurrentState;
+	}
+
+	const FStatusEffectTrigger& StateTrigger = State.DataAsset->Triggers[TriggerIndex];
+	const AActor* CenterActor = nullptr;
+	FIntPoint CenterCoordinate = FIntPoint::ZeroValue;
+	if (StateTrigger.Trigger.FindCenter(Incident, OwnerUnit, CenterActor, CenterCoordinate) == false)
+	{
+		return false;
+	}
+
+	FEffectExecution Execution = MakeExecution(State);
+	Execution.Incident = &Incident;
+	if (StateTrigger.HitArea != nullptr)
+	{
+		// 중심과 방향은 걸린 유닛, 적·아군은 건 사람 기준이다
+		FCombatTargetingContext Context;
+		Context.Grid = GetWorld()->GetSubsystem<UGridManager>();
+		Context.Caster = Execution.Instigator;
+		Context.CasterCoordinate = Execution.Origin;
+		Context.CasterFaction = State.Snapshot->Faction;
+		Context.Params = &Execution.Params;
+		Context.SourceAsset = State.DataAsset;
+		Execution.Targets = StateTrigger.HitArea->GatherTargets(Context, { CenterCoordinate });
+	}
+	else
+	{
+		FAffectedTarget& Target = Execution.Targets.AddDefaulted_GetRef();
+		Target.Actor = const_cast<AActor*>(CenterActor);
+		Target.Coordinate = CenterCoordinate;
+	}
+	if (UCombatCondition::CheckOrPass(StateTrigger.Trigger.Condition, Execution, CenterActor) == false)
+	{
+		return false;
+	}
+
+	UCombatEventComponent* EventComp = UCombatEventComponent::Get(this);
+	const FCombatSettleLock SettleLock(EventComp);
+	StateTrigger.EffectSet.S_Execute(Execution, CenterActor);
+	if (EventComp != nullptr)
+	{
+		FEffectEventPayload Payload = Execution.MakeEventPayload();
+		Payload.BodyIndex = TriggerIndex;
+		Payload.Subject = OwnerUnit;
+		Payload.bHasAim = true;
+		Payload.AimCoordinate = CenterCoordinate;
+		EventComp->S_PushEffectEvent(Payload);
+	}
+	return true;
 }
 
 void UStateComponent::S_ClearAllStates()
@@ -279,6 +360,7 @@ void UStateComponent::S_ReduceDurationByOneTurn()
 			Record.StacksAfter += ExpiredStates[Later].GetTag() == Record.StateTag ? ExpiredStates[Later].StackCount : 0;
 		}
 		Record.StacksBefore = Record.StacksAfter + ExpiredState.StackCount;
+		Record.ChangedStates = MakeShared<TArray<FStateTagEntry>>(TArray<FStateTagEntry>{ ExpiredState });
 		S_PushExpiredEvent(ExpiredState, Record);
 	}
 }
@@ -320,6 +402,7 @@ FEffectExecution UStateComponent::MakeExecution(const FStateTagEntry& State) con
 	Execution.Snapshot = State.Snapshot.Get();
 	Execution.StatBasis = State.DataAsset->InstigatorStatBasis;
 	Execution.Params = State.GetFinalParams();
+	Execution.SourceState = &State;
 	return Execution;
 }
 

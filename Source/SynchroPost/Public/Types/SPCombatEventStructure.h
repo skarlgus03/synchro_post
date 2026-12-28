@@ -9,6 +9,7 @@
 #include "SPCombatEventStructure.generated.h"
 
 class AUnit;
+struct FStateTagEntry;
 
 // 이동 중 한 번에 걸은 구간. 도중에 GridTrigger가 발동하면 거기서 끊긴다
 USTRUCT(BlueprintType)
@@ -72,6 +73,10 @@ struct FStateRecord
 
 	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
 	int32 StacksAfter = 0;
+
+	// 서버 전용 (UPROPERTY가 아니라 복제되지 않는다). 걸었으면 걸리거나 갱신된 상태, 제거했으면 완전히 풀린 상태.
+	// 풀린 상태는 유닛에게 더는 없으므로 "풀릴 때" 발동은 이 복사본으로 실행한다
+	TSharedPtr<const TArray<FStateTagEntry>> ChangedStates;
 };
 
 /*
@@ -87,7 +92,7 @@ struct FEffectEventPayload
 	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
 	TObjectPtr<const UObject> SourceAsset;
 
-	// 출처 DA의 몇 번째 본체인가. 스킬은 항상 0
+	// 출처 DA의 몇 번째 본체인가. 스킬은 항상 0, 상태이상은 Triggers의 순서. INDEX_NONE이면 본체 없이 난 일 (상태의 지속 시간이 끝남)
 	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
 	int32 BodyIndex = 0;
 

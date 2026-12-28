@@ -3,11 +3,14 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
+#include "Skill/AutoTrigger.h"
+#include "Skill/CombatEffectSet.h"
 #include "Skill/EffectExecution.h"
 #include "Types/SPSkillStructure.h"
 #include "Types/SPStateStructure.h"
 #include "StatusEffectDataAsset.generated.h"
 
+class UCombatHitArea;
 class UCombatValue;
 class UTexture2D;
 
@@ -26,6 +29,33 @@ struct FStateStatModifier
 	// 0.1% 단위. 100 = 10%
 	UPROPERTY(EditAnywhere, Category = "Stat Modifier", meta = (EffectUnit = "Percent"))
 	FEffectNumber PercentValue;
+};
+
+/** 상태가 걸려 있는 동안 어떤 일이 벌어지면 저절로 하는 일. "나" = 걸린 유닛, 일으킨 쪽(Instigator) = 건 사람. */
+USTRUCT(BlueprintType)
+struct FStatusEffectTrigger
+{
+	GENERATED_BODY()
+
+	// 언제. 예: 화상 피해 = Turn End + Victim + Self
+	UPROPERTY(EditAnywhere, Category = "Trigger")
+	FAutoTrigger Trigger;
+
+	// 상태 걸림·풀림 사건에서만 본다. 켜면 이 상태 자신이 걸리거나 완전히 풀렸을 때만, 끄면 다른 상태에도 발동한다.
+	// 스택만 줄었을 때 발동하려면 끄고 조건에 "이번에 스택이 N을 넘었음"을 쓴다
+	UPROPERTY(EditAnywhere, Category = "Trigger")
+	bool bOnlyThisState = true;
+
+	// 기준 유닛의 칸에서 누가 맞나. 비우면 기준 유닛 하나. 적·아군은 건 사람 기준이다
+	UPROPERTY(EditAnywhere, Instanced, Category = "Trigger")
+	TObjectPtr<UCombatHitArea> HitArea;
+
+	// 행동 하나에 뒤따르는 발동까지 합쳐 최대 몇 번. 0 이하면 제한 없음
+	UPROPERTY(EditAnywhere, Category = "Trigger")
+	FEffectNumber MaxUsesPerAction;
+
+	UPROPERTY(EditAnywhere, Category = "Trigger")
+	FCombatEffectSet EffectSet;
 };
 
 /**
@@ -77,4 +107,8 @@ public:
 	// 계산식이 건 사람의 스탯을 언제 것으로 읽나
 	UPROPERTY(EditAnywhere, Category = "StatusEffect|Stat")
 	EInstigatorStatBasis InstigatorStatBasis = EInstigatorStatBasis::Snapshot;
+
+	// 걸려 있는 동안 저절로 하는 일. 스킬의 자동 발동과 같은 줄에 서고, 한 유닛 안에서는 스킬보다 먼저 나간다
+	UPROPERTY(EditAnywhere, Category = "StatusEffect|Trigger")
+	TArray<FStatusEffectTrigger> Triggers;
 };

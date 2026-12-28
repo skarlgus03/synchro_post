@@ -10,6 +10,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnStateTagRefreshed);
 
 class AUnit;
 class UStatusEffectDataAsset;
+struct FCombatIncident;
 struct FEffectExecution;
 struct FStateRecord;
 
@@ -63,8 +64,13 @@ public:
 	TArray<FStateTagEntry> S_ApplyState(const FStateApplySpec& Spec);
 
 	// 이 태그의 스택을 오래된 묶음부터 줄인다. MaxStacks가 0 이하면 전부.
+	// OnlyStateId를 주면 그 상태 하나만 본다.
 	// 반환: 스택이 0이 되어 완전히 풀린 상태
-	TArray<FStateTagEntry> S_RemoveStacks(const FGameplayTag& Tag, int32 MaxStacks = 0);
+	TArray<FStateTagEntry> S_RemoveStacks(const FGameplayTag& Tag, int32 MaxStacks = 0, int32 OnlyStateId = 0);
+
+	// 줄 서 있던 발동을 실행한다: 기준 → 맞는 대상 → 조건. 막히거나 그 사이에 상태가 풀렸으면 false.
+	// bIsRemoved면 이미 풀린 상태의 "풀릴 때" 발동이라 QueuedState의 값으로 실행한다
+	bool S_TryExecuteTrigger(const FStateTagEntry& QueuedState, int32 TriggerIndex, bool bIsRemoved, const FCombatIncident& Incident);
 
 	// 전투가 끝났다. 풀림 사건이나 연출 없이 전부 지운다
 	void S_ClearAllStates();

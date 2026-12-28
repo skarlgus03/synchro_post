@@ -83,6 +83,9 @@ struct SYNCHROPOST_API FEffectExecution
 	// 자동 발동을 일으킨 사건. 직접 쓴 스킬이면 nullptr
 	const FCombatIncident* Incident = nullptr;
 
+	// 이 본체를 실행한 상태. 실행을 시작할 때의 복사본이라 도중에 풀려도 읽을 수 있다. 상태이상이 아니면 nullptr
+	const FStateTagEntry* SourceState = nullptr;
+
 	// 업그레이드까지 반영된 최종 파라미터
 	TMap<FName, int32> Params;
 

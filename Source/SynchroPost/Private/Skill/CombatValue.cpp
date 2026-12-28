@@ -53,6 +53,11 @@ double UCombatValue_StateStack::Evaluate(const FEffectExecution& Execution, cons
 	return GetStacks(Execution.GetOwnerActor(Owner, Target), StateTag);
 }
 
+double UCombatValue_SourceStateStack::Evaluate(const FEffectExecution& Execution, const AActor* Target) const
+{
+	return Execution.SourceState != nullptr ? Execution.SourceState->StackCount : 0;
+}
+
 double UCombatValue_StateTable::Evaluate(const FEffectExecution& Execution, const AActor* Target) const
 {
 	const AActor* StateOwner = Execution.GetOwnerActor(Owner, Target);

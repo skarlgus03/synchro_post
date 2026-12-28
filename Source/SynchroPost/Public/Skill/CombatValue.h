@@ -121,6 +121,20 @@ public:
 	FGameplayTag StateTag;
 };
 
+/**
+ * 이 본체를 실행한 상태 자신의 스택 수. 상태이상 DA에서만 쓴다 (스킬이면 0).
+ * 두 사람이 건 화상이 각자 자기 스택만큼 피해를 주려면 "상태 스택"이 아니라 이것을 쓴다: 상태 스택은 둘을 합친 수다
+ */
+UCLASS(meta = (DisplayName = "이 상태의 스택"))
+class SYNCHROPOST_API UCombatValue_SourceStateStack : public UCombatValue
+{
+	GENERATED_BODY()
+
+	// ========================================= FUNCTIONS ========================================
+public:
+	virtual double Evaluate(const FEffectExecution& Execution, const AActor* Target) const override;
+};
+
 USTRUCT(BlueprintType)
 struct FCombatStatePercent
 {

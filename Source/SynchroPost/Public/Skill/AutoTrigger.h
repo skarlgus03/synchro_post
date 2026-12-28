@@ -6,7 +6,7 @@
 
 class UCombatCondition;
 
-/** 벌어진 일에서 내가 어느 쪽이어야 발동하나. "나" = 스킬 주인. */
+/** 벌어진 일에서 내가 어느 쪽이어야 발동하나. "나" = 스킬 주인, 상태이상이면 걸린 유닛. */
 UENUM(BlueprintType)
 enum class ECombatIncidentRole : uint8
 {
@@ -34,7 +34,7 @@ enum class EAutoTriggerCenter : uint8
 	Instigator UMETA(DisplayName = "Instigator"),
 };
 
-/** 언제 저절로 발동하나. 스킬의 자동 발동이 쓰고, 상태이상도 같이 쓸 수 있게 스킬을 모른다. */
+/** 언제 저절로 발동하나. 스킬의 자동 발동과 상태이상이 같이 쓴다. */
 USTRUCT(BlueprintType)
 struct SYNCHROPOST_API FAutoTrigger
 {
