@@ -66,6 +66,12 @@ class SYNCHROPOST_API UStatusEffectDataAsset : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 
+	// ========================================= FUNCTIONS ========================================
+public:
+#if WITH_EDITOR
+	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
+#endif
+
 	// ======================================== PROPERTIES ========================================
 public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "StatusEffect", meta = (Categories = "StatusEffect"))
