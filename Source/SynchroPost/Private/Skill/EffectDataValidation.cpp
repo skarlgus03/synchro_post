@@ -54,11 +54,16 @@ namespace EffectDataValidationPrivate
 			}
 		}
 
-		void CheckParamOverrides(const UEffect_ApplyState& Effect)
+		void CheckApplyState(const UEffect_ApplyState& Effect)
 		{
+			if (Effect.StateData == nullptr)
+			{
+				OutErrors.Add(LOCTEXT("NoStateData", "상태 걸기에 State Data가 비어 있다."));
+				return;
+			}
 			for (const TPair<FName, FEffectNumber>& Pair : Effect.ParamOverrides)
 			{
-				const FSkillParam* StateParam = Effect.StateData != nullptr ? Effect.StateData->Params.Find(Pair.Key) : nullptr;
+				const FSkillParam* StateParam = Effect.StateData->Params.Find(Pair.Key);
 				if (StateParam == nullptr)
 				{
 					OutErrors.Add(FText::Format(LOCTEXT("UnknownStateParam", "상태 걸기가 상태 DA에 없는 파라미터를 바꾼다: {0}"), FText::FromName(Pair.Key)));
@@ -119,7 +124,7 @@ namespace EffectDataValidationPrivate
 			CheckEmptyParts(Object);
 			if (const UEffect_ApplyState* ApplyState = Cast<UEffect_ApplyState>(&Object))
 			{
-				CheckParamOverrides(*ApplyState);
+				CheckApplyState(*ApplyState);
 			}
 			const UEffect_RemoveState* RemoveState = Cast<UEffect_RemoveState>(&Object);
 			const UCombatEffect* Effect = Cast<UCombatEffect>(&Object);

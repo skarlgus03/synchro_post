@@ -508,6 +508,12 @@ bool FStatusEffectValidationTest::RunTest(const FString& Parameters)
 	Apply->ParamOverrides.Reset();
 	Apply->TargetType = ECombatEffectTarget::StateBearer;
 	TestEqual(TEXT("Skills have no bearer"), CountErrors(Skill), 1);
+
+	// 상태 DA가 비었으면 덮어쓰는 파라미터를 또 지적하지 않는다
+	Apply->TargetType = ECombatEffectTarget::Targets;
+	Apply->ParamOverrides.Add(TEXT("Ratio")) = 5;
+	Apply->StateData = nullptr;
+	TestEqual(TEXT("Empty state data"), CountErrors(Skill), 1);
 	return true;
 }
 
