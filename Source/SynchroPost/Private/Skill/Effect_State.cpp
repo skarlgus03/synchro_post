@@ -57,6 +57,10 @@ int32 UEffect_ApplyState::Apply(FEffectExecution& Execution, const FAffectedTarg
 	Spec.Stacks = Execution.ResolveNumber(Stacks);
 	Spec.Duration = Execution.ResolveNumber(Duration);
 	Spec.Instigator = Execution.Instigator;
+	for (const TPair<FName, FEffectNumber>& Pair : ParamOverrides)
+	{
+		Spec.ParamOverrides.Add({ Pair.Key, Execution.ResolveNumber(Pair.Value) });
+	}
 	if (States->S_ApplyState(Spec).IsEmpty())
 	{
 		return 0;

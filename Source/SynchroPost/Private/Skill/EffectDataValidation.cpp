@@ -5,7 +5,9 @@
 #include "Skill/CombatEffect.h"
 #include "Skill/CombatEffectSet.h"
 #include "Skill/CombatValue.h"
+#include "Skill/Effect_State.h"
 #include "Skill/PresentationStep.h"
+#include "StatusEffect/StatusEffectDataAsset.h"
 #include "UObject/UnrealType.h"
 
 #define LOCTEXT_NAMESPACE "EffectDataValidation"
@@ -45,6 +47,29 @@ namespace EffectDataValidationPrivate
 				else if (bPercentField == false && Param->Unit == ESkillParamUnit::Percent)
 				{
 					OutErrors.Add(FText::Format(LOCTEXT("PercentParamInFlat", "{Owner}의 {Property}은(는) 숫자를 그대로 쓰는 칸인데 Percent 파라미터를 가리킨다: {Param}"), Args));
+				}
+			}
+		}
+
+		void CheckParamOverrides(const UEffect_ApplyState& Effect)
+		{
+			for (const TPair<FName, FEffectNumber>& Pair : Effect.ParamOverrides)
+			{
+				const FSkillParam* StateParam = Effect.StateData != nullptr ? Effect.StateData->Params.Find(Pair.Key) : nullptr;
+				if (StateParam == nullptr)
+				{
+					OutErrors.Add(FText::Format(LOCTEXT("UnknownStateParam", "상태 걸기가 상태 DA에 없는 파라미터를 바꾼다: {0}"), FText::FromName(Pair.Key)));
+					continue;
+				}
+				if (Pair.Value.ParamName.IsNone())
+				{
+					continue;
+				}
+				const FSkillParam* Param = Params.Find(Pair.Value.ParamName);
+				if (Param == nullptr || Param->Unit != StateParam->Unit)
+				{
+					OutErrors.Add(FText::Format(LOCTEXT("BadStateParamValue", "상태 걸기가 {0}에 넣는 파라미터가 없거나 단위가 다르다: {1}"),
+						FText::FromName(Pair.Key), FText::FromName(Pair.Value.ParamName)));
 				}
 			}
 		}
@@ -89,6 +114,10 @@ namespace EffectDataValidationPrivate
 			}
 
 			CheckEmptyParts(Object);
+			if (const UEffect_ApplyState* ApplyState = Cast<UEffect_ApplyState>(&Object))
+			{
+				CheckParamOverrides(*ApplyState);
+			}
 			if (const UCombatCondition_CastConditionMet* Condition = Cast<UCombatCondition_CastConditionMet>(&Object))
 			{
 				if (CastConditions.Contains(Condition->CastConditionName) == false)
@@ -103,7 +132,8 @@ namespace EffectDataValidationPrivate
 			{
 				if (const FStructProperty* StructProperty = CastField<FStructProperty>(Pair.Key))
 				{
-					if (StructProperty->Struct == FEffectNumber::StaticStruct())
+					// 맵에 든 숫자(상태 걸기의 덮어쓸 파라미터)는 단위가 상태 DA에 있어 위에서 따로 검사한다
+					if (StructProperty->Struct == FEffectNumber::StaticStruct() && StructProperty->GetOwner<FMapProperty>() == nullptr)
 					{
 						CheckNumber(Object, *StructProperty, *static_cast<const FEffectNumber*>(Pair.Value));
 					}

@@ -30,6 +30,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "State")
 	FEffectNumber Duration = 1;
 
+	// 상태 DA의 파라미터 중 이번에만 다르게 걸 것 (상태의 파라미터 이름 → 값). 거는 순간 정해지고, 안 적은 것은 상태 DA의 기본값을 쓴다
+	UPROPERTY(EditAnywhere, Category = "State")
+	TMap<FName, FEffectNumber> ParamOverrides;
+
 	// 켜면 이미 걸려 있을 때 거는 대신 전부 제거한다 (토글)
 	UPROPERTY(EditAnywhere, Category = "State")
 	bool bRemoveIfPresent = false;
