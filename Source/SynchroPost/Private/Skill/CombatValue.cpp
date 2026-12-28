@@ -1,8 +1,6 @@
 ﻿#include "Skill/CombatValue.h"
-#include "Interfaces/Damageable.h"
 #include "Skill/CombatIncident.h"
 #include "Types/SPGameplayTags.h"
-#include "Unit/StatComponent.h"
 #include "Unit/StateComponent.h"
 #include "Unit/Unit.h"
 #include "SynchroPost.h"
@@ -27,35 +25,23 @@ double UCombatValue_Fixed::Evaluate(const FEffectExecution& Execution, const AAc
 	return Execution.ResolveNumber(Number);
 }
 
+double UCombatValue_RawParam::Evaluate(const FEffectExecution& Execution, const AActor* Target) const
+{
+	return Execution.ResolveNumber(Number);
+}
+
 double UCombatValue_Stat::Evaluate(const FEffectExecution& Execution, const AActor* Target) const
 {
-	const AUnit* Unit = Cast<AUnit>(Execution.GetOwnerActor(Owner, Target));
-	const UStatComponent* Stats = Unit != nullptr ? Unit->GetStatComponent() : nullptr;
-	if (Stats == nullptr)
-	{
-		return 0.0;
-	}
-	return StatMath::ApplyPercent(Stats->GetStat(StatTag), Execution.ResolveNumber(Percent));
+	return StatMath::ApplyPercent(Execution.GetStat(Owner, Target, StatTag), Execution.ResolveNumber(Percent));
 }
 
 double UCombatValue_Health::Evaluate(const FEffectExecution& Execution, const AActor* Target) const
 {
-	const AActor* Actor = Execution.GetOwnerActor(Owner, Target);
-	if (Actor == nullptr || Actor->Implements<UDamageable>() == false)
-	{
-		return 0.0;
-	}
-
-	int32 Health = IDamageable::Execute_GetCurrentHealth(Actor);
+	int32 Health = Execution.GetHealth(Owner, Target);
 	if (HealthType == ECombatHealthType::Missing)
 	{
-		const AUnit* Unit = Cast<AUnit>(Actor);
-		const UStatComponent* Stats = Unit != nullptr ? Unit->GetStatComponent() : nullptr;
-		if (Stats == nullptr)
-		{
-			return 0.0;
-		}
-		Health = FMath::Max(0, Stats->GetStat(SPTags::Stat::Combat::Primary::MaxHealth) - Health);
+		// 최대 체력이 없는 액터(장애물)는 0이 된다
+		Health = FMath::Max(0, Execution.GetStat(Owner, Target, SPTags::Stat::Combat::Primary::MaxHealth) - Health);
 	}
 	return StatMath::ApplyPercent(Health, Execution.ResolveNumber(Percent));
 }
@@ -70,6 +56,11 @@ int32 UCombatValue_StateStack::GetStacks(const AActor* Actor, const FGameplayTag
 double UCombatValue_StateStack::Evaluate(const FEffectExecution& Execution, const AActor* Target) const
 {
 	return GetStacks(Execution.GetOwnerActor(Owner, Target), StateTag);
+}
+
+double UCombatValue_SourceStateStack::Evaluate(const FEffectExecution& Execution, const AActor* Target) const
+{
+	return Execution.SourceState != nullptr ? Execution.SourceState->StackCount : 0;
 }
 
 double UCombatValue_StateTable::Evaluate(const FEffectExecution& Execution, const AActor* Target) const

@@ -1,7 +1,9 @@
 ﻿#include "Skill/CombatCondition.h"
 #include "Skill/CombatIncident.h"
 #include "Skill/CombatValue.h"
+#include "Skill/SkillDataAsset.h"
 #include "Skill/SkillTargetRules.h"
+#include "StatusEffect/StatusEffectDataAsset.h"
 #include "Types/SPGameplayTags.h"
 #include "Unit/StatComponent.h"
 #include "Unit/StateComponent.h"
@@ -57,6 +59,21 @@ bool UCombatCondition_Relation::Check(const FEffectExecution& Execution, const A
 
 	const ETargetRelation Relation = SkillTargetRules::GetRelationIncludingDead(Target, InstigatorUnit, InstigatorUnit->GetFaction());
 	return Relation != ETargetRelation::None && SkillTargetRules::Allows(RelationMask, Relation);
+}
+
+bool UCombatCondition_IncidentSource::Check(const FEffectExecution& Execution, const AActor* Target) const
+{
+	const UObject* SourceAsset = Execution.Incident != nullptr ? Execution.Incident->SourceAsset.Get() : nullptr;
+	if (SourceAsset == nullptr)
+	{
+		return false;
+	}
+	switch (IncidentSource)
+	{
+	case ECombatIncidentSource::Skill: return SourceAsset->IsA<USkillDataAsset>();
+	case ECombatIncidentSource::State: return SourceAsset->IsA<UStatusEffectDataAsset>();
+	}
+	return false;
 }
 
 bool UCombatCondition_StackCrossed::Check(const FEffectExecution& Execution, const AActor* Target) const

@@ -17,6 +17,9 @@ enum class ECombatEffectTarget : uint8
 
 	/** 효과를 일으킨 쪽 하나 (스킬이면 시전자). 없으면 건너뛴다. */
 	Instigator UMETA(DisplayName = "Instigator"),
+
+	/** 이 본체를 실행한 상태가 걸린 유닛 하나. 상태이상 DA에서만 쓴다. */
+	StateBearer UMETA(DisplayName = "State Bearer"),
 };
 
 /**

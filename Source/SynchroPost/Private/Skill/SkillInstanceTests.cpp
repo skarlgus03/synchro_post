@@ -19,7 +19,6 @@
 #include "Skill/Step_Branch.h"
 #include "Skill/Step_Wait.h"
 #include "StatusEffect/StatusEffectDataAsset.h"
-#include "StatusEffect/StatusEffect_Buff.h"
 #include "Tests/AutomationCommon.h"
 #include "Types/SPGameplayTags.h"
 #include "Unit/SkillComponent.h"
@@ -195,8 +194,7 @@ bool FSkillActivationTest::RunTest(const FString& Parameters)
 
 	UStatusEffectDataAsset* Stun = NewObject<UStatusEffectDataAsset>();
 	Stun->StatusEffectTag = SPTags::StatusEffect::CC::Stun;
-	Stun->Logic = NewObject<UStatusEffect_Buff>(Stun);
-	Test.Caster->GetStateComponent()->ApplyStatusEffect(Stun, 1, Test.Enemy);
+	Test.Caster->GetStateComponent()->S_ApplyState({ Stun, 1, 1, Test.Enemy });
 	TestFalse(TEXT("Stunned"), Test.Use({ EnemyCoord }));
 	Test.Manual->BlockingTags.Reset();
 	TestTrue(TEXT("Not blocked without the tag"), Test.Skills->CanExecuteSkill(Test.Slot));

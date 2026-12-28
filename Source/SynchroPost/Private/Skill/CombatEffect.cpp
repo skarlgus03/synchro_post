@@ -9,12 +9,12 @@ void UCombatEffect::Execute(FEffectExecution& Execution) const
 	{
 		LineTargets = Execution.Targets;
 	}
-	else if (Execution.Instigator != nullptr)
+	else if (AActor* SingleTarget = TargetType == ECombatEffectTarget::Instigator ? Execution.Instigator : Execution.StateBearer)
 	{
-		const AUnit* InstigatorUnit = Cast<AUnit>(Execution.Instigator);
-		FAffectedTarget& Self = LineTargets.AddDefaulted_GetRef();
-		Self.Actor = Execution.Instigator;
-		Self.Coordinate = InstigatorUnit != nullptr ? InstigatorUnit->GetGridPosition() : Execution.Origin;
+		const AUnit* SingleUnit = Cast<AUnit>(SingleTarget);
+		FAffectedTarget& Target = LineTargets.AddDefaulted_GetRef();
+		Target.Actor = SingleTarget;
+		Target.Coordinate = SingleUnit != nullptr ? SingleUnit->GetGridPosition() : Execution.Origin;
 	}
 
 	int32 LineTotal = 0;

@@ -129,6 +129,33 @@ public:
 	FName CastConditionName;
 };
 
+/** 사건을 일으킨 것의 종류. */
+UENUM(BlueprintType)
+enum class ECombatIncidentSource : uint8
+{
+	/** 스킬. 직접 쓴 것과 자동 발동 둘 다. */
+	Skill UMETA(DisplayName = "Skill"),
+
+	/** 걸려 있는 상태이상. 화상 피해, 가시 갑옷 등. */
+	State UMETA(DisplayName = "State"),
+};
+
+/** 자동 발동을 일으킨 사건이 무엇에서 났나. 예: 화상 피해에는 반격하지 않음 = Skill. 직접 쓴 스킬과 턴 사건이면 거짓 */
+UCLASS(meta = (DisplayName = "사건의 출처"))
+class SYNCHROPOST_API UCombatCondition_IncidentSource : public UCombatCondition
+{
+	GENERATED_BODY()
+
+	// ========================================= FUNCTIONS ========================================
+public:
+	virtual bool Check(const FEffectExecution& Execution, const AActor* Target) const override;
+
+	// ======================================== PROPERTIES ========================================
+public:
+	UPROPERTY(EditAnywhere, Category = "Condition")
+	ECombatIncidentSource IncidentSource = ECombatIncidentSource::Skill;
+};
+
 /** 기준값을 어느 쪽으로 넘어야 하나. */
 UENUM(BlueprintType)
 enum class ECombatCrossDirection : uint8

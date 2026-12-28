@@ -1,6 +1,20 @@
 ﻿#include "Skill/CombatIncident.h"
 #include "Unit/Unit.h"
 
+TArray<FStateTagEntry> FCombatIncident::CollectChangedStates() const
+{
+	TArray<FStateTagEntry> ChangedStates;
+	for (const FEffectRecord& Record : Records)
+	{
+		const FStateRecord* State = Record.Data.GetPtr<FStateRecord>();
+		if (State != nullptr && State->ChangedStates.IsValid())
+		{
+			ChangedStates.Append(*State->ChangedStates);
+		}
+	}
+	return ChangedStates;
+}
+
 TArray<FCombatIncident> FCombatIncident::CollectFromRecords(const TArray<FEffectRecord>& Records, AActor* Instigator)
 {
 	TArray<FCombatIncident> Incidents;

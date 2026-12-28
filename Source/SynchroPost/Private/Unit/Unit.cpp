@@ -421,10 +421,6 @@ void AUnit::HandleTurnStart(AUnit* Unit)
 		{
 			SkillComponent->HandleUnitTurnStart(this);
 		}
-		if (StateComponent)
-		{
-			StateComponent->HandleUnitTurnStart(this);
-		}
 		S_ReportTurnIncident(ECombatIncidentType::TurnStart);
 	}
 
@@ -454,9 +450,9 @@ void AUnit::HandleTurnEnd(AUnit* Unit)
 		{
 			SkillComponent->HandleUnitTurnEnd(this);
 		}
-		if (StateComponent)
+		if (StateComponent && HasAuthority())
 		{
-			StateComponent->HandleUnitTurnEnd(this);
+			StateComponent->S_BeginTurnEnd();
 		}
 		S_ReportTurnIncident(ECombatIncidentType::TurnEnd);
 	}

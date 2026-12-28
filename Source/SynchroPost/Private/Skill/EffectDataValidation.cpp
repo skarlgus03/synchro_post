@@ -1,11 +1,15 @@
 ﻿#include "Skill/EffectDataValidation.h"
 
 #if WITH_EDITOR
+#include "Skill/AutoTrigger.h"
 #include "Skill/CombatCondition.h"
 #include "Skill/CombatEffect.h"
 #include "Skill/CombatEffectSet.h"
+#include "Skill/CombatHitArea.h"
 #include "Skill/CombatValue.h"
+#include "Skill/Effect_State.h"
 #include "Skill/PresentationStep.h"
+#include "StatusEffect/StatusEffectDataAsset.h"
 #include "UObject/UnrealType.h"
 
 #define LOCTEXT_NAMESPACE "EffectDataValidation"
@@ -17,6 +21,7 @@ namespace EffectDataValidationPrivate
 		const TMap<FName, FSkillParam>& Params;
 		const TSet<FName>& CastConditions;
 		TArray<FText>& OutErrors;
+		const bool bIsStateAsset;
 		TSet<const UObject*> Visited;
 
 		void CheckNumber(const UObject& Owner, const FProperty& Property, const FEffectNumber& Number)
@@ -35,7 +40,7 @@ namespace EffectDataValidationPrivate
 			{
 				OutErrors.Add(FText::Format(LOCTEXT("UnknownParam", "{Owner}의 {Property}이(가) 없는 파라미터를 가리킨다: {Param}"), Args));
 			}
-			else
+			else if (Property.GetMetaData(TEXT("EffectUnit")) != TEXT("Any"))
 			{
 				const bool bPercentField = Property.GetMetaData(TEXT("EffectUnit")) == TEXT("Percent");
 				if (bPercentField && Param->Unit != ESkillParamUnit::Percent)
@@ -45,6 +50,34 @@ namespace EffectDataValidationPrivate
 				else if (bPercentField == false && Param->Unit == ESkillParamUnit::Percent)
 				{
 					OutErrors.Add(FText::Format(LOCTEXT("PercentParamInFlat", "{Owner}의 {Property}은(는) 숫자를 그대로 쓰는 칸인데 Percent 파라미터를 가리킨다: {Param}"), Args));
+				}
+			}
+		}
+
+		void CheckApplyState(const UEffect_ApplyState& Effect)
+		{
+			if (Effect.StateData == nullptr)
+			{
+				OutErrors.Add(LOCTEXT("NoStateData", "상태 걸기에 State Data가 비어 있다."));
+				return;
+			}
+			for (const TPair<FName, FEffectNumber>& Pair : Effect.ParamOverrides)
+			{
+				const FSkillParam* StateParam = Effect.StateData->Params.Find(Pair.Key);
+				if (StateParam == nullptr)
+				{
+					OutErrors.Add(FText::Format(LOCTEXT("UnknownStateParam", "상태 걸기가 상태 DA에 없는 파라미터를 바꾼다: {0}"), FText::FromName(Pair.Key)));
+					continue;
+				}
+				if (Pair.Value.ParamName.IsNone())
+				{
+					continue;
+				}
+				const FSkillParam* Param = Params.Find(Pair.Value.ParamName);
+				if (Param == nullptr || Param->Unit != StateParam->Unit)
+				{
+					OutErrors.Add(FText::Format(LOCTEXT("BadStateParamValue", "상태 걸기가 {0}에 넣는 파라미터가 없거나 단위가 다르다: {1}"),
+						FText::FromName(Pair.Key), FText::FromName(Pair.Value.ParamName)));
 				}
 			}
 		}
@@ -89,6 +122,22 @@ namespace EffectDataValidationPrivate
 			}
 
 			CheckEmptyParts(Object);
+			if (const UEffect_ApplyState* ApplyState = Cast<UEffect_ApplyState>(&Object))
+			{
+				CheckApplyState(*ApplyState);
+			}
+			const UEffect_RemoveState* RemoveState = Cast<UEffect_RemoveState>(&Object);
+			const UCombatEffect* Effect = Cast<UCombatEffect>(&Object);
+			const bool bReducesThisState = RemoveState != nullptr && RemoveState->bOnlyThisState;
+			const bool bTargetsBearer = Effect != nullptr && Effect->TargetType == ECombatEffectTarget::StateBearer;
+			if (bIsStateAsset == false && (bReducesThisState || bTargetsBearer || Object.IsA<UCombatValue_SourceStateStack>()))
+			{
+				OutErrors.Add(FText::Format(LOCTEXT("NotAState", "{0}: 자기 상태를 가리키는 부품은 상태이상 DA에서만 쓸 수 있다."), Object.GetClass()->GetDisplayNameText()));
+			}
+			else if (bReducesThisState && bTargetsBearer == false)
+			{
+				OutErrors.Add(LOCTEXT("ThisStateTarget", "상태 제거: Only This State를 켜면 Target Type을 State Bearer로 둔다."));
+			}
 			if (const UCombatCondition_CastConditionMet* Condition = Cast<UCombatCondition_CastConditionMet>(&Object))
 			{
 				if (CastConditions.Contains(Condition->CastConditionName) == false)
@@ -103,7 +152,8 @@ namespace EffectDataValidationPrivate
 			{
 				if (const FStructProperty* StructProperty = CastField<FStructProperty>(Pair.Key))
 				{
-					if (StructProperty->Struct == FEffectNumber::StaticStruct())
+					// 맵에 든 숫자(상태 걸기의 덮어쓸 파라미터)는 단위가 상태 DA에 있어 위에서 따로 검사한다
+					if (StructProperty->Struct == FEffectNumber::StaticStruct() && StructProperty->GetOwner<FMapProperty>() == nullptr)
 					{
 						CheckNumber(Object, *StructProperty, *static_cast<const FEffectNumber*>(Pair.Value));
 					}
@@ -182,9 +232,28 @@ void EffectDataValidation::CollectEffectSetErrors(const FCombatEffectSet& Effect
 	}
 }
 
+void EffectDataValidation::CollectTriggerErrors(const FAutoTrigger& Trigger, const UCombatHitArea* HitArea, const FText& TriggerName, TArray<FText>& OutErrors)
+{
+	const bool bTurnIncident = Trigger.IncidentType == ECombatIncidentType::TurnStart || Trigger.IncidentType == ECombatIncidentType::TurnEnd;
+	if (bTurnIncident && (Trigger.MyRole == ECombatIncidentRole::Instigator || Trigger.Center == EAutoTriggerCenter::Instigator))
+	{
+		OutErrors.Add(FText::Format(LOCTEXT("TurnInstigator", "자동 발동 {0}: 턴에는 일으킨 쪽이 없어 발동하지 않는다. Victim(턴의 주인)을 쓴다."), TriggerName));
+	}
+
+	// 서버에는 유닛이 바라보는 방향이 없다. 범위는 나에게서 기준 유닛 쪽으로만 돌릴 수 있다
+	const bool bCenterIsMe = Trigger.Center == EAutoTriggerCenter::Self
+		|| (Trigger.Center == EAutoTriggerCenter::Victim && Trigger.MyRole == ECombatIncidentRole::Victim)
+		|| (Trigger.Center == EAutoTriggerCenter::Instigator && Trigger.MyRole == ECombatIncidentRole::Instigator);
+	const UCombatHitArea_Pattern* Pattern = Cast<UCombatHitArea_Pattern>(HitArea);
+	if (bCenterIsMe && Pattern != nullptr && Pattern->bRotateToCasterDirection)
+	{
+		OutErrors.Add(FText::Format(LOCTEXT("NoDirection", "자동 발동 {0}: 기준이 나라서 방향이 없는데 맞는 범위를 돌리게 되어 있다. 기준을 상대로 바꾸거나 Rotate To Caster Direction을 끈다."), TriggerName));
+	}
+}
+
 void EffectDataValidation::CollectReferenceErrors(const UObject& Asset, const TMap<FName, FSkillParam>& Params, const TSet<FName>& CastConditions, TArray<FText>& OutErrors)
 {
-	EffectDataValidationPrivate::FReferenceCheck Check{ Params, CastConditions, OutErrors, {} };
+	EffectDataValidationPrivate::FReferenceCheck Check{ Params, CastConditions, OutErrors, Asset.IsA<UStatusEffectDataAsset>(), {} };
 	Check.CheckObject(Asset);
 }
 

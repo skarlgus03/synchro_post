@@ -1,4 +1,53 @@
 ﻿#include "Skill/EffectExecution.h"
+#include "Interfaces/Damageable.h"
+#include "Unit/StatComponent.h"
+#include "Unit/Unit.h"
+
+FInstigatorSnapshot FInstigatorSnapshot::Capture(const AActor* Instigator)
+{
+	FInstigatorSnapshot Snapshot;
+	if (const AUnit* Unit = Cast<AUnit>(Instigator))
+	{
+		Snapshot.Faction = Unit->GetFaction();
+		if (const UStatComponent* StatComponent = Unit->GetStatComponent())
+		{
+			Snapshot.Stats = StatComponent->CaptureFinalStats();
+			Snapshot.Health = StatComponent->GetCurrentHealth();
+		}
+	}
+	return Snapshot;
+}
+
+bool FEffectExecution::ReadsSnapshot(ECombatValueOwner Owner) const
+{
+	if (Owner != ECombatValueOwner::Instigator || Snapshot == nullptr)
+	{
+		return false;
+	}
+	const AUnit* Unit = Cast<AUnit>(Instigator);
+	return StatBasis == EInstigatorStatBasis::Snapshot || IsValid(Unit) == false || Unit->IsDead();
+}
+
+int32 FEffectExecution::GetStat(ECombatValueOwner Owner, const AActor* Target, const FGameplayTag& StatTag) const
+{
+	if (ReadsSnapshot(Owner))
+	{
+		return Snapshot->Stats.FindRef(StatTag);
+	}
+	const AUnit* Unit = Cast<AUnit>(GetOwnerActor(Owner, Target));
+	const UStatComponent* StatComponent = Unit != nullptr ? Unit->GetStatComponent() : nullptr;
+	return StatComponent != nullptr ? StatComponent->GetStat(StatTag) : 0;
+}
+
+int32 FEffectExecution::GetHealth(ECombatValueOwner Owner, const AActor* Target) const
+{
+	if (ReadsSnapshot(Owner))
+	{
+		return Snapshot->Health;
+	}
+	const AActor* Actor = GetOwnerActor(Owner, Target);
+	return Actor != nullptr && Actor->Implements<UDamageable>() ? IDamageable::Execute_GetCurrentHealth(Actor) : 0;
+}
 
 FEffectEventPayload FEffectExecution::MakeEventPayload() const
 {

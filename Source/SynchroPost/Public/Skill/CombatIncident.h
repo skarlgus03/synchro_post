@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Types/SPCombatEventStructure.h"
+#include "Types/SPStateStructure.h"
 #include "CombatIncident.generated.h"
 
 /** 전투에서 벌어진 일의 종류. 자동 발동이 기다리는 것. */
@@ -41,11 +42,17 @@ struct SYNCHROPOST_API FCombatIncident
 	// 없을 수 있다 (턴, 만료된 상태, 주인 없는 함정)
 	TWeakObjectPtr<AActor> Instigator;
 
+	// 이 일을 한 본체의 DA (스킬, 상태이상). 턴 사건은 비어 있다
+	TWeakObjectPtr<const UObject> SourceAsset;
+
 	TWeakObjectPtr<AActor> Victim;
 	FIntPoint VictimCoordinate = FIntPoint::ZeroValue;
 
 	// 이 일로 묶인 결과. 실행한 순서대로. 턴 사건은 비어 있다
 	TArray<FEffectRecord> Records;
+
+	// 상태 사건에서 걸리거나 완전히 풀린 상태들. FStateRecord::ChangedStates를 모은 것
+	TArray<FStateTagEntry> CollectChangedStates() const;
 
 	// 결과 하나가 피해이면서 사망일 수 있다. 순서 = 결과가 난 순서 (피해 → 사망)
 	static TArray<FCombatIncident> CollectFromRecords(const TArray<FEffectRecord>& Records, AActor* Instigator);

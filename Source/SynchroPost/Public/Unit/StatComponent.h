@@ -69,13 +69,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Stat")
 	void SetSlotModifiers(const TArray<FStatModifierEntry>& NewModifiers);
 
-	// 상태이상 모디파이어를 받아 저장합니다.
-	UFUNCTION(BlueprintCallable, Category = "Stat")
-	void AddStatusEffectModifiers(const TArray<FStatModifierEntry>& NewModifiers);
-
-	// this를 소스로 가진 상태이상 모디파이어를 제거합니다.
-	UFUNCTION(BlueprintCallable, Category = "Stat")
-	void RemoveStatusEffectModifiers(UObject* Source);
+	// 상태이상 보정 전체를 바꾼다. 상태 하나가 바뀌어도 목록을 통째로 다시 넣는다
+	void SetStatusEffectModifiers(const TArray<FStatModifierEntry>& NewModifiers);
 
 	// 기믹 스탯의 기본값을 바꾼다. 장비 보정은 따로 더해지므로 장비를 빼면 이 값으로 돌아온다
 	UFUNCTION(BlueprintCallable, Category = "Gimmick Stat")
@@ -85,6 +80,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Unit Stat")
 	int32 GetStat(FGameplayTag StatTag) const;
+
+	// 지금 최종 스탯 전부. 상태를 건 순간의 스탯을 남길 때 쓴다
+	TMap<FGameplayTag, int32> CaptureFinalStats() const;
 
 	UFUNCTION(BlueprintCallable, Category = "Unit Stat")
 	int32 GetResistance(FGameplayTag StatTag) const;

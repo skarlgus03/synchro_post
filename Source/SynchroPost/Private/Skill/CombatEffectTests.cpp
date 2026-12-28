@@ -7,7 +7,6 @@
 #include "Skill/Effect_HealthChange.h"
 #include "Skill/Effect_State.h"
 #include "StatusEffect/StatusEffectDataAsset.h"
-#include "StatusEffect/StatusEffect_Buff.h"
 #include "Tests/AutomationCommon.h"
 #include "Types/SPGameplayTags.h"
 #include "Unit/StatComponent.h"
@@ -105,9 +104,7 @@ namespace CombatEffectTests
 	{
 		UStatusEffectDataAsset* State = NewObject<UStatusEffectDataAsset>();
 		State->StatusEffectTag = StateTag;
-		State->StackingPolicy = EStackingPolicy::StackCounter;
 		State->MaxStackCount = 5;
-		State->Logic = NewObject<UStatusEffect_Buff>(State);
 		return State;
 	}
 }
@@ -181,8 +178,8 @@ bool FCombatValueTest::RunTest(const FString& Parameters)
 
 	const FGameplayTag Burn = SPTags::StatusEffect::DoT::Burn;
 	UStatusEffectDataAsset* BurnState = StackingState(Burn);
-	Test.Enemy->GetStateComponent()->ApplyStatusEffect(BurnState, 2, Test.Caster);
-	Test.Enemy->GetStateComponent()->ApplyStatusEffect(BurnState, 2, Test.Caster);
+	Test.Enemy->GetStateComponent()->S_ApplyState({ BurnState, 1, 2, Test.Caster });
+	Test.Enemy->GetStateComponent()->S_ApplyState({ BurnState, 1, 2, Test.Caster });
 	UCombatValue_StateTable* Table = NewObject<UCombatValue_StateTable>();
 	Table->Base = Attack(1000);
 	FCombatStatePercent& BurnRow = Table->States.AddDefaulted_GetRef();
@@ -247,7 +244,7 @@ bool FCombatConditionTest::RunTest(const FString& Parameters)
 	Stunned->Owner = ECombatValueOwner::Instigator;
 	Stunned->Query = FGameplayTagQuery::MakeQuery_MatchAnyTags(FGameplayTagContainer(Stun));
 	TestFalse(TEXT("Not stunned"), Stunned->Check(Execution, Test.Enemy));
-	Test.Caster->GetStateComponent()->ApplyStatusEffect(StackingState(Stun), 1, Test.Enemy);
+	Test.Caster->GetStateComponent()->S_ApplyState({ StackingState(Stun), 1, 1, Test.Enemy });
 	TestTrue(TEXT("Stunned"), Stunned->Check(Execution, Test.Enemy));
 	return true;
 }

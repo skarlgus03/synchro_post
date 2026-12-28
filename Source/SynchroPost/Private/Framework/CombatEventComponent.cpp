@@ -2,6 +2,7 @@
 #include "Unit/Unit.h"
 #include "Skill/CombatIncident.h"
 #include "Skill/CombatPresentation.h"
+#include "StatusEffect/StatusEffectDataAsset.h"
 #include "Skill/SkillDataAsset.h"
 #include "SynchroPost.h"
 #include "Framework/RunProgressComponent.h"
@@ -33,11 +34,17 @@ namespace CombatEventPrivate
 		return Override > 0.f ? Override : Default;
 	}
 
-	// 연출 Step을 가진 DA 종류가 늘면 여기에 추가한다 (TODO(Effect 5): 상태이상, TODO(Effect 6): 설치물)
+	// 연출 Step을 가진 DA 종류가 늘면 여기에 추가한다 (TODO(Effect 6): 설치물)
 	const TArray<TObjectPtr<UPresentationStep>>* FindPresentationSteps(const FEffectEventPayload& Payload)
 	{
-		const USkillDataAsset* SkillAsset = Cast<USkillDataAsset>(Payload.SourceAsset);
-		return SkillAsset != nullptr ? &SkillAsset->EffectSet.PresentationSteps : nullptr;
+		if (const USkillDataAsset* SkillAsset = Cast<USkillDataAsset>(Payload.SourceAsset))
+		{
+			return &SkillAsset->EffectSet.PresentationSteps;
+		}
+		// 지속 시간이 끝나 풀린 것은 본체가 없어 번호가 INDEX_NONE이다
+		const UStatusEffectDataAsset* StateData = Cast<UStatusEffectDataAsset>(Payload.SourceAsset);
+		return StateData != nullptr && StateData->Triggers.IsValidIndex(Payload.BodyIndex)
+			? &StateData->Triggers[Payload.BodyIndex].EffectSet.PresentationSteps : nullptr;
 	}
 }
 
@@ -449,8 +456,9 @@ void UCombatEventComponent::S_PushEffectEvent(const FEffectEventPayload& Payload
 	Event.Payload = FInstancedStruct::Make(Payload);
 	PushEvent(Event);
 
-	for (const FCombatIncident& Incident : FCombatIncident::CollectFromRecords(Payload.Records, Payload.Instigator.Get()))
+	for (FCombatIncident& Incident : FCombatIncident::CollectFromRecords(Payload.Records, Payload.Instigator.Get()))
 	{
+		Incident.SourceAsset = Payload.SourceAsset;
 		S_ReportIncident(Incident);
 	}
 }
