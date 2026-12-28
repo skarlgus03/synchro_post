@@ -25,7 +25,6 @@
 #include "Slot/UnitSlot.h"
 #include "Slot/UnitSlotComponent.h"
 #include "StatusEffect/StatusEffectDataAsset.h"
-#include "StatusEffect/StatusEffect_Buff.h"
 #include "Tests/AutomationCommon.h"
 #include "Types/SPGameplayTags.h"
 #include "Unit/GridMoveComponent.h"
@@ -269,8 +268,6 @@ namespace AutoTriggerTests
 	{
 		UStatusEffectDataAsset* StateData = NewObject<UStatusEffectDataAsset>();
 		StateData->StatusEffectTag = Tag;
-		StateData->Logic = NewObject<UStatusEffect_Buff>(StateData);
-		StateData->StackingPolicy = EStackingPolicy::StackCounter;
 		StateData->MaxStackCount = MaxStacks;
 		return StateData;
 	}
@@ -333,13 +330,13 @@ bool FAutoTriggerCounterTest::RunTest(const FString& Parameters)
 	FFixture::Use(A, Skill1(), FIntPoint(5, 2));
 	TestEqual(TEXT("Inside the trigger range"), FFixture::Health(A), 90);
 
-	B->GetStateComponent()->ApplyStatusEffect(MakeState(SPTags::StatusEffect::CC::Silence), 5, A);
+	B->GetStateComponent()->S_ApplyState({ MakeState(SPTags::StatusEffect::CC::Silence), 1, 5, A });
 	FFixture::Use(A, Skill1(), FIntPoint(5, 2));
 	TestEqual(TEXT("Silence does not block"), FFixture::Health(A), 85);
-	B->GetStateComponent()->ApplyStatusEffect(MakeState(SPTags::StatusEffect::CC::Stun), 5, A);
+	B->GetStateComponent()->S_ApplyState({ MakeState(SPTags::StatusEffect::CC::Stun), 1, 5, A });
 	FFixture::Use(A, Skill1(), FIntPoint(5, 2));
 	TestEqual(TEXT("Stun blocks"), FFixture::Health(A), 85);
-	B->GetStateComponent()->RemoveFirstEffectByTag(SPTags::StatusEffect::CC::Stun);
+	B->GetStateComponent()->S_RemoveStacks(SPTags::StatusEffect::CC::Stun);
 
 	FFixture::SetHealth(B, 5);
 	FFixture::Use(A, Skill1(), FIntPoint(5, 2));
@@ -498,7 +495,7 @@ bool FAutoTriggerTurnTest::RunTest(const FString& Parameters)
 	Test.Start();
 	UStatusEffectDataAsset* BurnState = MakeState(Burn);
 	BurnState->Rename(TEXT("BurnState"));
-	A->GetStateComponent()->ApplyStatusEffect(BurnState, 1, B);
+	A->GetStateComponent()->S_ApplyState({ BurnState, 1, 1, B });
 	Test.HoldEvents();
 
 	Test.Turns->EndCurrentUnitTurn();
@@ -679,13 +676,13 @@ bool FAutoTriggerExpirationTest::RunTest(const FString& Parameters)
 	Test.Start();
 
 	// 일으킨 쪽이 없는 사건 둘은 서로 다른 일이다
-	A->GetStateComponent()->ApplyStatusEffect(MakeState(SPTags::StatusEffect::DoT::Burn), 1, Watcher);
-	A->GetStateComponent()->ApplyStatusEffect(MakeState(SPTags::StatusEffect::DoT::Poison), 1, Watcher);
+	A->GetStateComponent()->S_ApplyState({ MakeState(SPTags::StatusEffect::DoT::Burn), 1, 1, Watcher });
+	A->GetStateComponent()->S_ApplyState({ MakeState(SPTags::StatusEffect::DoT::Poison), 1, 1, Watcher });
 	Test.Turns->EndCurrentUnitTurn();
 	TestEqual(TEXT("Once per expired state"), FFixture::Health(A), 98);
 
 	const int32 WatcherHealth = FFixture::Health(Watcher);
-	Doomed->GetStateComponent()->ApplyStatusEffect(MakeState(SPTags::StatusEffect::DoT::Burn), 1, Watcher);
+	Doomed->GetStateComponent()->S_ApplyState({ MakeState(SPTags::StatusEffect::DoT::Burn), 1, 1, Watcher });
 	Test.Turns->EndCurrentUnitTurn();
 	TestTrue(TEXT("Died at its turn end"), Doomed->IsDead());
 	TestEqual(TEXT("States of the dead do not expire"), FFixture::Health(Watcher), WatcherHealth);

@@ -18,6 +18,17 @@ enum class ECombatValueOwner : uint8
 	Target UMETA(DisplayName = "Target"),
 };
 
+/** 나중에 실행되는 효과(상태이상, 설치물)가 건 사람의 스탯을 언제 것으로 읽는가. */
+UENUM(BlueprintType)
+enum class EInstigatorStatBasis : uint8
+{
+	/** 건 순간의 스탯. 그 뒤에 건 사람이 강해지거나 죽어도 바뀌지 않는다. */
+	Snapshot UMETA(DisplayName = "Snapshot"),
+
+	/** 실행하는 순간의 스탯. 건 사람이 죽었거나 없으면 건 순간의 스탯을 쓴다. */
+	Live UMETA(DisplayName = "Live"),
+};
+
 /** 앞 Effect의 결과 중 무엇을 세는가. */
 UENUM(BlueprintType)
 enum class EEffectResultCount : uint8
@@ -30,6 +41,17 @@ enum class EEffectResultCount : uint8
 
 	/** 이 결과로 체력이 0이 된 것만. */
 	Kill UMETA(DisplayName = "Kill"),
+};
+
+/** 상태를 걸거나 설치물을 놓은 순간의 원인 제공자. 서버에서만 쓰고 복제하지 않는다. */
+struct SYNCHROPOST_API FInstigatorSnapshot
+{
+	// 유닛이 아니면 스탯은 비어 있고 진영은 중립이다
+	static FInstigatorSnapshot Capture(const AActor* Instigator);
+
+	TMap<FGameplayTag, int32> Stats;
+	int32 Health = 0;
+	EFaction Faction = EFaction::Neutral;
 };
 
 /**
@@ -47,6 +69,10 @@ struct SYNCHROPOST_API FEffectExecution
 
 	// 처치·피해가 누구 것인가. 맵 기믹처럼 없을 수 있다
 	AActor* Instigator = nullptr;
+
+	// 나중에 실행되는 출처만 채운다. 바로 실행되는 스킬이면 nullptr이고 항상 지금 값을 읽는다
+	const FInstigatorSnapshot* Snapshot = nullptr;
+	EInstigatorStatBasis StatBasis = EInstigatorStatBasis::Snapshot;
 
 	// 순회 중에 바뀌면 안 되므로 Effect는 고치지 않는다
 	TArray<FAffectedTarget> Targets;
@@ -75,6 +101,16 @@ struct SYNCHROPOST_API FEffectExecution
 	{
 		return Owner == ECombatValueOwner::Instigator ? Instigator : Target;
 	}
+
+	// 스탯과 체력은 액터에서 직접 읽지 않고 이 함수들을 거친다. 원인 제공자의 값이 스냅샷일 수 있다.
+	// 유닛이 아니면 0
+	int32 GetStat(ECombatValueOwner Owner, const AActor* Target, const FGameplayTag& StatTag) const;
+
+	// 체력을 가질 수 없는 액터는 0
+	int32 GetHealth(ECombatValueOwner Owner, const AActor* Target) const;
+
+private:
+	bool ReadsSnapshot(ECombatValueOwner Owner) const;
 };
 
 /** 결과 기록을 읽는 함수. 서버의 값 부품과 각 기기의 연출이 같이 쓴다. */

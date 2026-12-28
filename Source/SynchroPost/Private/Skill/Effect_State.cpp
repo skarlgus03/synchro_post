@@ -12,24 +12,14 @@ namespace Effect_StatePrivate
 		return Unit != nullptr && Unit->IsDead() == false ? Unit->GetStateComponent() : nullptr;
 	}
 
-	FStateRecord RemoveAllStacks(UStateComponent& States, const FGameplayTag& StateTag)
+	// 이 태그의 스택을 줄이고 기록한다. MaxStacks가 0 이하면 전부. 반환: 줄어든 스택 수
+	int32 RemoveStacks(UStateComponent& States, const FGameplayTag& StateTag, int32 MaxStacks, FStateRecord& OutRecord)
 	{
-		FStateRecord Record;
-		Record.StateTag = StateTag;
-		Record.StacksBefore = States.GetStatusEffectCount(StateTag);
-		Record.StacksAfter = Record.StacksBefore;
-
-		// 한 번에 항목 하나씩 지운다. 줄지 않으면 멈춘다 (지우지 못한 항목에서 무한 반복 방지)
-		while (Record.StacksAfter > 0 && States.RemoveFirstEffectByTag(StateTag))
-		{
-			const int32 Remaining = States.GetStatusEffectCount(StateTag);
-			if (Remaining >= Record.StacksAfter)
-			{
-				break;
-			}
-			Record.StacksAfter = Remaining;
-		}
-		return Record;
+		OutRecord.StateTag = StateTag;
+		OutRecord.StacksBefore = States.GetStatusEffectCount(StateTag);
+		States.S_RemoveStacks(StateTag, MaxStacks);
+		OutRecord.StacksAfter = States.GetStatusEffectCount(StateTag);
+		return OutRecord.StacksBefore - OutRecord.StacksAfter;
 	}
 }
 
@@ -50,8 +40,8 @@ int32 UEffect_ApplyState::Apply(FEffectExecution& Execution, const FAffectedTarg
 	const FGameplayTag StateTag = StateData->StatusEffectTag;
 	if (bRemoveIfPresent && States->GetStatusEffectCount(StateTag) > 0)
 	{
-		const FStateRecord Removed = Effect_StatePrivate::RemoveAllStacks(*States, StateTag);
-		if (Removed.StacksAfter < Removed.StacksBefore)
+		FStateRecord Removed;
+		if (Effect_StatePrivate::RemoveStacks(*States, StateTag, 0, Removed) > 0)
 		{
 			AddRecord(Execution, Target, FInstancedStruct::Make(Removed));
 		}
@@ -62,18 +52,12 @@ int32 UEffect_ApplyState::Apply(FEffectExecution& Execution, const FAffectedTarg
 	Record.StateTag = StateTag;
 	Record.StacksBefore = States->GetStatusEffectCount(StateTag);
 
-	const int32 StackCount = Execution.ResolveNumber(Stacks);
-	const int32 Turns = Execution.ResolveNumber(Duration);
-	bool bApplied = false;
-	for (int32 i = 0; i < StackCount; ++i)
-	{
-		if (States->ApplyStatusEffect(StateData, Turns, Execution.Instigator) == false)
-		{
-			break;
-		}
-		bApplied = true;
-	}
-	if (bApplied == false)
+	FStateApplySpec Spec;
+	Spec.StateData = StateData;
+	Spec.Stacks = Execution.ResolveNumber(Stacks);
+	Spec.Duration = Execution.ResolveNumber(Duration);
+	Spec.Instigator = Execution.Instigator;
+	if (States->S_ApplyState(Spec).IsEmpty())
 	{
 		return 0;
 	}
@@ -91,6 +75,7 @@ int32 UEffect_RemoveState::Apply(FEffectExecution& Execution, const FAffectedTar
 		return 0;
 	}
 
+	const int32 MaxStacks = Execution.ResolveNumber(Stacks);
 	int32 RemovedStacks = 0;
 	for (const FGameplayTag& StateTag : States->GetStateTags())
 	{
@@ -99,10 +84,11 @@ int32 UEffect_RemoveState::Apply(FEffectExecution& Execution, const FAffectedTar
 			continue;
 		}
 
-		const FStateRecord Record = Effect_StatePrivate::RemoveAllStacks(*States, StateTag);
-		if (Record.StacksAfter < Record.StacksBefore)
+		FStateRecord Record;
+		const int32 Removed = Effect_StatePrivate::RemoveStacks(*States, StateTag, MaxStacks, Record);
+		if (Removed > 0)
 		{
-			RemovedStacks += Record.StacksBefore - Record.StacksAfter;
+			RemovedStacks += Removed;
 			AddRecord(Execution, Target, FInstancedStruct::Make(Record));
 		}
 	}

@@ -1,36 +1,43 @@
 ﻿#include "Unit/StateComponent.h"
 #include "Net/UnrealNetwork.h"
-#include "Unit/Unit.h"
-#include "Framework/TurnManager.h"
 #include "Framework/CombatEventComponent.h"
-#include "StatusEffect/StatusEffectBase.h"
-#include "SynchroPost.h"
+#include "Skill/CombatValue.h"
+#include "Skill/EffectExecution.h"
 #include "StatusEffect/StatusEffectDataAsset.h"
+#include "Unit/StatComponent.h"
+#include "Unit/Unit.h"
+#include "SynchroPost.h"
 
-// Sets default values for this component's properties
+namespace StateComponentPrivate
+{
+	int32 LongerDuration(int32 A, int32 B)
+	{
+		return A == StatusEffectConst::Infinite || B == StatusEffectConst::Infinite ? StatusEffectConst::Infinite : FMath::Max(A, B);
+	}
+
+	int32 ClampStacks(int32 Stacks, int32 MaxStackCount)
+	{
+		return MaxStackCount == StatusEffectConst::Infinite ? Stacks : FMath::Min(Stacks, MaxStackCount);
+	}
+}
+
 UStateComponent::UStateComponent()
 {
-	
 	PrimaryComponentTick.bCanEverTick = false;
 	SetIsReplicatedByDefault(true);
 }
-
-
-// Called when the game starts
-void UStateComponent::BeginPlay()
-{
-	Super::BeginPlay();
-
-	
-	OwnerUnit = Cast<AUnit>(GetOwner());
-}
-
 
 void UStateComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(UStateComponent, StateTagList);
+}
+
+void UStateComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	OwnerUnit = Cast<AUnit>(GetOwner());
 }
 
 FGameplayTagContainer UStateComponent::GetStateTags() const
@@ -62,129 +69,232 @@ int32 UStateComponent::GetStatusEffectCount(const FGameplayTag& Tag) const
 	{
 		if (Entry.GetTag() == Tag)
 		{
-			Count += Entry.StackCount; // StackCounter는 StackCount가 곧 중첩 수, Independent는 엔트리마다 StackCount=1이라 결국 개수 카운트
+			Count += Entry.StackCount;
 		}
 	}
 	return Count;
 }
 
-bool UStateComponent::RemoveFirstEffectByTag(const FGameplayTag& Tag)
-{
-	if (FStateTagEntry* Entry = StateTagList.FindFirst(Tag))
-	{
-		RemoveStatusEffect(*Entry);
-		OnStateTagRefreshedEvent.Broadcast();
-		return true;
-	}
-	return false;
-}
-
-bool UStateComponent::ApplyStatusEffect(const UStatusEffectDataAsset* Effect, int32 Duration, AActor* Source)
+TArray<FStateTagEntry> UStateComponent::S_ApplyState(const FStateApplySpec& Spec)
 {
 	if (GetOwnerRole() != ROLE_Authority)
 	{
-		return false;
+		return {};
+	}
+	const UStatusEffectDataAsset* StateData = Spec.StateData;
+	if (StateData == nullptr || StateData->StatusEffectTag.IsValid() == false)
+	{
+		UE_LOG(LogSP, Error, TEXT("[State] 상태 DA가 없거나 태그가 비어 있음 → 걸지 않음 | DA=%s"), *GetNameSafe(StateData));
+		return {};
+	}
+	if (Spec.Duration == 0 || Spec.Duration < StatusEffectConst::Infinite)
+	{
+		UE_LOG(LogSP, Error, TEXT("[State] 지속 시간이 0이거나 -1보다 작음 → 걸지 않음 | DA=%s 턴=%d"), *GetNameSafe(StateData), Spec.Duration);
+		return {};
+	}
+	if (Spec.Stacks <= 0)
+	{
+		return {};
 	}
 
-	if (Effect == nullptr)
+	FStateTagEntry NewState;
+	NewState.DataAsset = StateData;
+	NewState.RemainingDuration = Spec.Duration;
+	NewState.ParamOverrides = Spec.ParamOverrides;
+	NewState.Instigator = Spec.Instigator;
+	NewState.Snapshot = MakeShared<FInstigatorSnapshot>(FInstigatorSnapshot::Capture(Spec.Instigator));
+	if (StateData->ReapplyRule == EStateReapplyRule::Strongest)
 	{
-		UE_LOG(LogSP, Error, TEXT("[State] ApplyStatusEffect - Effect가 null"));
-		return false;
-	}
-	if (Effect->Logic == nullptr)
-	{
-		UE_LOG(LogSP, Error, TEXT("[State] %s의 Logic이 비어 있음"), *GetNameSafe(Effect));
-		return false;
-	}
-
-	if (Duration == 0 || Duration < StatusEffectConst::Infinite)
-	{
-		UE_LOG(LogSP, Error, TEXT("[State] %s의 Duration이 0 또는 음수임"), *GetNameSafe(Effect));
-		return false;
+		NewState.Strength = StateData->Strength != nullptr ? StateData->Strength->Resolve(MakeExecution(NewState), GetOwner()) : 0;
 	}
 
-
-	FStateTagEntry* Existing = (Effect->StackingPolicy != EStackingPolicy::Independent)
-		? StateTagList.FindFirst(Effect->StatusEffectTag) : nullptr;
-
-	if (Existing)
+	TArray<FStateTagEntry> ChangedStates;
+	if (FStateTagEntry* Existing = FindGroup(*StateData, Spec.Instigator))
 	{
-		if (Effect->StackingPolicy == EStackingPolicy::RefreshDuration)
+		if (MergeState(*Existing, NewState, Spec.Stacks) == false)
 		{
-			StateTagList.RefreshDuration(*Existing, Duration);
+			return {};
 		}
-		else if (Effect->StackingPolicy == EStackingPolicy::StackCounter)
+		StateTagList.MarkItemDirty(*Existing);
+		ChangedStates.Add(*Existing);
+	}
+	else
+	{
+		// 합치지 않는 상태는 스택 수만큼 따로 건다
+		const bool bSeparate = StateData->StackGrouping == EStateStackGrouping::Separate;
+		const int32 NewStateCount = bSeparate ? Spec.Stacks : 1;
+		NewState.StackCount = bSeparate ? 1 : StateComponentPrivate::ClampStacks(Spec.Stacks, StateData->MaxStackCount);
+		for (int32 Index = 0; Index < NewStateCount; ++Index)
 		{
-			StateTagList.IncrementStack(*Existing, Duration, Effect->MaxStackCount);
+			NewState.StateId = ++LastStateId;
+			StateTagList.MarkItemDirty(StateTagList.Entries.Add_GetRef(NewState));
+			ChangedStates.Add(NewState);
 		}
-		OnStateTagRefreshedEvent.Broadcast();
-		return true;
+	}
+	HandleStatesChanged();
+	return ChangedStates;
+}
+
+FStateTagEntry* UStateComponent::FindGroup(const UStatusEffectDataAsset& StateData, const AActor* Instigator)
+{
+	if (StateData.StackGrouping == EStateStackGrouping::Separate)
+	{
+		return nullptr;
+	}
+	const bool bPerInstigator = StateData.StackGrouping == EStateStackGrouping::PerInstigator;
+	return StateTagList.Entries.FindByPredicate([&StateData, Instigator, bPerInstigator](const FStateTagEntry& Entry)
+	{
+		return Entry.GetTag() == StateData.StatusEffectTag && (bPerInstigator == false || Entry.Instigator == Instigator);
+	});
+}
+
+bool UStateComponent::MergeState(FStateTagEntry& Existing, const FStateTagEntry& Incoming, int32 AddedStacks)
+{
+	const bool bStrongest = Incoming.DataAsset->ReapplyRule == EStateReapplyRule::Strongest;
+	if (bStrongest && Incoming.Strength < Existing.Strength)
+	{
+		return false;
 	}
 
-	UStatusEffectBase* NewInstance = DuplicateObject<UStatusEffectBase>(Effect->Logic, this);
-	NewInstance->SetOwnerComponent(this);
-	NewInstance->Source = Source;
-	FStateTagEntry NewEntry(Effect, Duration, NewInstance);
-	StateTagList.Add(NewEntry);
-	NewInstance->OnApply(NewEntry);
-	OnStateTagRefreshedEvent.Broadcast();
+	const bool bStronger = bStrongest && Incoming.Strength > Existing.Strength;
+	const int32 Duration = bStronger
+		? Incoming.RemainingDuration
+		: StateComponentPrivate::LongerDuration(Existing.RemainingDuration, Incoming.RemainingDuration);
+	if (Duration == Incoming.RemainingDuration)
+	{
+		// 새 지속 시간을 쓴다. 턴 끝 효과가 건 것이면 이번 턴 끝에는 줄지 않는다
+		Existing.bReducesThisTurnEnd = false;
+	}
+	Existing.RemainingDuration = Duration;
+	Existing.StackCount = StateComponentPrivate::ClampStacks(Existing.StackCount + AddedStacks, Incoming.DataAsset->MaxStackCount);
 
-	
+	// 세기가 같으면 먼저 건 사람의 것으로 둔다
+	if (bStrongest == false || bStronger)
+	{
+		Existing.DataAsset = Incoming.DataAsset;
+		Existing.ParamOverrides = Incoming.ParamOverrides;
+		Existing.Instigator = Incoming.Instigator;
+		Existing.Snapshot = Incoming.Snapshot;
+		Existing.Strength = Incoming.Strength;
+	}
 	return true;
 }
 
-void UStateComponent::RemoveStatusEffect(FStateTagEntry Entry)
+TArray<FStateTagEntry> UStateComponent::S_RemoveStacks(const FGameplayTag& Tag, int32 MaxStacks)
 {
 	if (GetOwnerRole() != ROLE_Authority)
 	{
-		return;
+		return {};
 	}
 
-	if (Entry.EffectInstance == nullptr)
+	TArray<FStateTagEntry> RemovedStates;
+	int32 StacksLeft = MaxStacks > 0 ? MaxStacks : MAX_int32;
+	bool bChanged = false;
+	for (int32 Index = 0; Index < StateTagList.Entries.Num() && StacksLeft > 0;)
 	{
-		ensure(false);
-		return;
+		FStateTagEntry& Entry = StateTagList.Entries[Index];
+		if (Entry.GetTag() != Tag)
+		{
+			++Index;
+			continue;
+		}
+		bChanged = true;
+		if (Entry.StackCount > StacksLeft)
+		{
+			Entry.StackCount -= StacksLeft;
+			StateTagList.MarkItemDirty(Entry);
+			break;
+		}
+		StacksLeft -= Entry.StackCount;
+		RemovedStates.Add(Entry);
+		// 순서(걸린 순서)를 지키며 뺀다
+		StateTagList.Entries.RemoveAt(Index);
+		StateTagList.MarkArrayDirty();
 	}
-
-	Entry.EffectInstance->OnRemove(Entry);
-	StateTagList.RemoveByInstance(Entry.EffectInstance);
-
+	if (bChanged)
+	{
+		HandleStatesChanged();
+	}
+	return RemovedStates;
 }
 
+void UStateComponent::S_ClearAllStates()
+{
+	if (GetOwnerRole() != ROLE_Authority || StateTagList.Entries.IsEmpty())
+	{
+		return;
+	}
+	StateTagList.Entries.Reset();
+	StateTagList.MarkArrayDirty();
+	HandleStatesChanged();
+}
+
+void UStateComponent::S_BeginTurnEnd()
+{
+	for (FStateTagEntry& Entry : StateTagList.Entries)
+	{
+		Entry.bReducesThisTurnEnd = true;
+	}
+}
 
 void UStateComponent::S_ReduceDurationByOneTurn()
 {
-	// 서버에서만 호출 가능
 	if (GetOwnerRole() != ROLE_Authority)
 	{
 		return;
 	}
 
-	TArray<FStateTagEntry> Expired = StateTagList.ReduceDurationsAndGetExpired();
-
-	for (const FStateTagEntry& ExpiredEntry : Expired)
+	TArray<FStateTagEntry> ExpiredStates;
+	for (int32 Index = 0; Index < StateTagList.Entries.Num();)
 	{
-		RemoveStatusEffect(ExpiredEntry);
-
-		FStateRecord Record;
-		Record.StateTag = ExpiredEntry.GetTag();
-		Record.StacksAfter = GetStatusEffectCount(Record.StateTag);
-		Record.StacksBefore = Record.StacksAfter + ExpiredEntry.StackCount;
-		S_PushStateEvent(ExpiredEntry.DataAsset, FInstancedStruct::Make(Record));
+		FStateTagEntry& Entry = StateTagList.Entries[Index];
+		const bool bReduces = Entry.bReducesThisTurnEnd && Entry.RemainingDuration > 0;
+		Entry.bReducesThisTurnEnd = false;
+		if (bReduces == false)
+		{
+			++Index;
+			continue;
+		}
+		if (--Entry.RemainingDuration > 0)
+		{
+			StateTagList.MarkItemDirty(Entry);
+			++Index;
+			continue;
+		}
+		ExpiredStates.Add(Entry);
+		StateTagList.Entries.RemoveAt(Index);
+		StateTagList.MarkArrayDirty();
 	}
-	OnStateTagRefreshedEvent.Broadcast();
+	HandleStatesChanged();
+
+	// 같은 태그가 여럿 끝나면 하나씩 풀린 것으로 기록한다
+	for (int32 Index = 0; Index < ExpiredStates.Num(); ++Index)
+	{
+		const FStateTagEntry& ExpiredState = ExpiredStates[Index];
+		FStateRecord Record;
+		Record.StateTag = ExpiredState.GetTag();
+		Record.StacksAfter = GetStatusEffectCount(Record.StateTag);
+		for (int32 Later = Index + 1; Later < ExpiredStates.Num(); ++Later)
+		{
+			Record.StacksAfter += ExpiredStates[Later].GetTag() == Record.StateTag ? ExpiredStates[Later].StackCount : 0;
+		}
+		Record.StacksBefore = Record.StacksAfter + ExpiredState.StackCount;
+		S_PushExpiredEvent(ExpiredState, Record);
+	}
 }
 
-void UStateComponent::S_PushStateEvent(const UStatusEffectDataAsset* StateData, FInstancedStruct RecordData)
+void UStateComponent::S_PushExpiredEvent(const FStateTagEntry& ExpiredState, const FStateRecord& StateRecord)
 {
 	UCombatEventComponent* EventComp = UCombatEventComponent::Get(this);
-	if (GetOwnerRole() != ROLE_Authority || EventComp == nullptr || OwnerUnit == nullptr)
+	if (EventComp == nullptr || OwnerUnit == nullptr)
 	{
 		return;
 	}
 
+	// 일으킨 쪽은 비운다: 시간이 다 돼 풀린 것은 누가 한 일이 아니다
 	FEffectEventPayload Payload;
-	Payload.SourceAsset = StateData;
+	Payload.SourceAsset = ExpiredState.DataAsset;
+	Payload.BodyIndex = INDEX_NONE;
 	Payload.Subject = OwnerUnit;
 	Payload.OriginCoordinate = OwnerUnit->GetGridPosition();
 
@@ -195,48 +305,53 @@ void UStateComponent::S_PushStateEvent(const UStatusEffectDataAsset* StateData, 
 	FEffectRecord& Record = Payload.Records.AddDefaulted_GetRef();
 	Record.Target = OwnerUnit;
 	Record.Coordinate = Payload.OriginCoordinate;
-	Record.Data = MoveTemp(RecordData);
+	Record.Data = FInstancedStruct::Make(StateRecord);
 
 	EventComp->S_PushEffectEvent(Payload);
 }
 
-void UStateComponent::OnRep_StateTags()
+FEffectExecution UStateComponent::MakeExecution(const FStateTagEntry& State) const
 {
+	FEffectExecution Execution;
+	Execution.Source = this;
+	Execution.SourceAsset = State.DataAsset;
+	Execution.Origin = OwnerUnit != nullptr ? OwnerUnit->GetGridPosition() : FIntPoint::ZeroValue;
+	Execution.Instigator = State.Instigator.Get();
+	Execution.Snapshot = State.Snapshot.Get();
+	Execution.StatBasis = State.DataAsset->InstigatorStatBasis;
+	Execution.Params = State.GetFinalParams();
+	return Execution;
+}
+
+void UStateComponent::HandleStatesChanged()
+{
+	// 클라에서는 BeginPlay보다 복제가 먼저 올 수 있어 OwnerUnit을 쓰지 않는다
+	const AUnit* Unit = Cast<AUnit>(GetOwner());
+	if (UStatComponent* StatComponent = Unit != nullptr ? Unit->GetStatComponent() : nullptr)
+	{
+		TArray<FStatModifierEntry> ModifierEntries;
+		for (const FStateTagEntry& State : StateTagList.Entries)
+		{
+			// 클라에서 DA 참조가 아직 안 풀렸으면 풀린 뒤 OnRep이 다시 온다
+			if (State.DataAsset == nullptr || State.DataAsset->StatModifiers.IsEmpty())
+			{
+				continue;
+			}
+			const TMap<FName, int32> Params = State.GetFinalParams();
+			for (const FStateStatModifier& Modifier : State.DataAsset->StatModifiers)
+			{
+				FStatModifier& StatModifier = ModifierEntries.AddDefaulted_GetRef().StatModifier;
+				StatModifier.StatTag = Modifier.StatTag;
+				StatModifier.FlatValue = Modifier.FlatValue.Resolve(Params, State.DataAsset) * State.StackCount;
+				StatModifier.PercentValue = Modifier.PercentValue.Resolve(Params, State.DataAsset) * State.StackCount;
+			}
+		}
+		StatComponent->SetStatusEffectModifiers(ModifierEntries);
+	}
 	OnStateTagRefreshedEvent.Broadcast();
 }
 
-void UStateComponent::HandleUnitTurnStart(AUnit* Unit)
+void UStateComponent::OnRep_StateTags()
 {
-	if (GetOwnerRole() != ROLE_Authority || Unit != OwnerUnit)
-	{
-		return;
-	}
-
-	// 복사본 만들어서 하기. (제거될 수 있으므로)
-	const TArray<FStateTagEntry> SnapShot = StateTagList.Entries;
-	for (const FStateTagEntry& Entry : SnapShot)
-	{
-		if (Entry.EffectInstance)
-		{
-			Entry.EffectInstance->OnTurnStart(Entry);
-		}
-	}
-}
-
-void UStateComponent::HandleUnitTurnEnd(AUnit* Unit)
-{
-	if (GetOwnerRole() != ROLE_Authority || Unit != OwnerUnit)
-	{
-		return;
-	}
-
-	// 복사본 만들어서 하기. (제거될 수 있으므로)
-	const TArray<FStateTagEntry> SnapShot = StateTagList.Entries;
-	for (const FStateTagEntry& Entry : SnapShot)
-	{
-		if (Entry.EffectInstance)
-		{
-			Entry.EffectInstance->OnTurnEnd(Entry);
-		}
-	}
+	HandleStatesChanged();
 }

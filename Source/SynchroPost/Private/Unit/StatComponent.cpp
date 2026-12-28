@@ -385,18 +385,14 @@ void UStatComponent::SetSlotModifiers(const TArray<FStatModifierEntry>& NewModif
 	RefreshAllStats();
 }
 
-void UStatComponent::AddStatusEffectModifiers(const TArray<FStatModifierEntry>& NewModifiers)
+void UStatComponent::SetStatusEffectModifiers(const TArray<FStatModifierEntry>& NewModifiers)
 {
-	StatusEffectModifiers.Append(NewModifiers);
-	RefreshAllStats();
-}
-
-void UStatComponent::RemoveStatusEffectModifiers(UObject* Source)
-{
-	StatusEffectModifiers.RemoveAll([Source](const FStatModifierEntry& Entry)
+	// 스탯을 안 바꾸는 상태가 대부분이다
+	if (StatusEffectModifiers.IsEmpty() && NewModifiers.IsEmpty())
 	{
-		return Entry.Source == Source;
-	});
+		return;
+	}
+	StatusEffectModifiers = NewModifiers;
 	RefreshAllStats();
 }
 
@@ -415,6 +411,17 @@ int32 UStatComponent::GetStat(FGameplayTag StatTag) const
 		return Stat->FinalValue;
 	}
 	return 0;
+}
+
+TMap<FGameplayTag, int32> UStatComponent::CaptureFinalStats() const
+{
+	TMap<FGameplayTag, int32> FinalStats;
+	FinalStats.Reserve(StatMap.Num());
+	for (const TPair<FGameplayTag, FUnitStat>& Pair : StatMap)
+	{
+		FinalStats.Add(Pair.Key, Pair.Value.FinalValue);
+	}
+	return FinalStats;
 }
 
 int32 UStatComponent::GetResistance(FGameplayTag StatTag) const

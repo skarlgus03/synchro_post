@@ -1,12 +1,24 @@
 ﻿#include "Types/SPStateStructure.h"
 #include "StatusEffect/StatusEffectDataAsset.h"
 
-
 FGameplayTag FStateTagEntry::GetTag() const
 {
-	if (DataAsset)
+	return DataAsset != nullptr ? DataAsset->StatusEffectTag : FGameplayTag();
+}
+
+TMap<FName, int32> FStateTagEntry::GetFinalParams() const
+{
+	TMap<FName, int32> FinalParams;
+	if (DataAsset != nullptr)
 	{
-		return DataAsset->StatusEffectTag;
+		for (const TPair<FName, FSkillParam>& Pair : DataAsset->Params)
+		{
+			FinalParams.Add(Pair.Key, Pair.Value.Value);
+		}
 	}
-	return FGameplayTag();
+	for (const FStateParamOverride& Override : ParamOverrides)
+	{
+		FinalParams.Add(Override.ParamName, Override.Value);
+	}
+	return FinalParams;
 }

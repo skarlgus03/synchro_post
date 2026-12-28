@@ -35,7 +35,7 @@ public:
 	bool bRemoveIfPresent = false;
 };
 
-/** 유닛의 상태를 전부 제거한다. 주된 숫자 = 제거한 스택 수 */
+/** 유닛의 상태를 제거하거나 스택을 소모한다. 주된 숫자 = 줄어든 스택 수 */
 UCLASS(meta = (DisplayName = "상태 제거"))
 class SYNCHROPOST_API UEffect_RemoveState : public UCombatEffect
 {
@@ -50,4 +50,8 @@ public:
 	// 하위 태그도 포함한다. 예: StatusEffect.DoT = 독·화상·출혈 전부
 	UPROPERTY(EditAnywhere, Category = "State", meta = (Categories = "StatusEffect"))
 	FGameplayTagContainer StateTags;
+
+	// 상태마다 최대 몇 스택을 줄이나. 먼저 걸린 것부터 줄인다. 0 이하면 전부
+	UPROPERTY(EditAnywhere, Category = "State")
+	FEffectNumber Stacks;
 };

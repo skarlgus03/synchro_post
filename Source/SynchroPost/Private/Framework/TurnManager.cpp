@@ -1,6 +1,7 @@
 ﻿#include "Framework/TurnManager.h"
 #include "Unit/Unit.h"
 #include "Unit/SkillComponent.h"
+#include "Unit/StateComponent.h"
 #include "Framework/TurnStateComponent.h"
 #include "Framework/SPGameState.h"
 #include "Framework/CombatEventComponent.h"
@@ -94,6 +95,14 @@ void UTurnManager::EndCombat(ECombatResult Result)
 	{
 		TurnState->S_SetCurrentUnit(nullptr);
 		TurnState->S_SetPendingQueue({});
+	}
+	// 상태는 전투 안에서만 산다. 다음 전투까지 이어지는 값은 슬롯이 가진다
+	for (AUnit* Unit : Participants)
+	{
+		if (IsValid(Unit) && Unit->GetStateComponent() != nullptr)
+		{
+			Unit->GetStateComponent()->S_ClearAllStates();
+		}
 	}
 	Participants.Reset();
 	ActedThisRound.Reset();
