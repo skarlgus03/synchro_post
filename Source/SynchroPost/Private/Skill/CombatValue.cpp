@@ -25,6 +25,11 @@ double UCombatValue_Fixed::Evaluate(const FEffectExecution& Execution, const AAc
 	return Execution.ResolveNumber(Number);
 }
 
+double UCombatValue_RawParam::Evaluate(const FEffectExecution& Execution, const AActor* Target) const
+{
+	return Execution.ResolveNumber(Number);
+}
+
 double UCombatValue_Stat::Evaluate(const FEffectExecution& Execution, const AActor* Target) const
 {
 	return StatMath::ApplyPercent(Execution.GetStat(Owner, Target, StatTag), Execution.ResolveNumber(Percent));

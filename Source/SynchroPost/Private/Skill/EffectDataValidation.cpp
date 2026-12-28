@@ -40,7 +40,7 @@ namespace EffectDataValidationPrivate
 			{
 				OutErrors.Add(FText::Format(LOCTEXT("UnknownParam", "{Owner}의 {Property}이(가) 없는 파라미터를 가리킨다: {Param}"), Args));
 			}
-			else
+			else if (Property.GetMetaData(TEXT("EffectUnit")) != TEXT("Any"))
 			{
 				const bool bPercentField = Property.GetMetaData(TEXT("EffectUnit")) == TEXT("Percent");
 				if (bPercentField && Param->Unit != ESkillParamUnit::Percent)

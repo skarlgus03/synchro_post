@@ -469,6 +469,12 @@ bool FStatusEffectValidationTest::RunTest(const FString& Parameters)
 	AddRemoveSelf(Good, Good->Triggers[0], 1);
 	TestEqual(TEXT("Good state"), CountErrors(Good), 0);
 
+	Good->ReapplyRule = EStateReapplyRule::Strongest;
+	UCombatValue_RawParam* Strength = NewObject<UCombatValue_RawParam>(Good);
+	Strength->Number.ParamName = TEXT("Ratio");
+	Good->Strength = Strength;
+	TestEqual(TEXT("Strength may read a percent param"), CountErrors(Good), 0);
+
 	UStatusEffectDataAsset* Bad = MakeState(FGameplayTag(), 0);
 	Bad->ReapplyRule = EStateReapplyRule::Strongest;
 	TestEqual(TEXT("Tag, max stack, strength"), CountErrors(Bad), 3);

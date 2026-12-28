@@ -43,6 +43,22 @@ public:
 	FEffectNumber Number;
 };
 
+/** 파라미터의 숫자를 단위와 상관없이 그대로 읽는다. 피해량이 아니라 비교에 쓴다. 예: 약화의 세기 = 감소율 */
+UCLASS(meta = (DisplayName = "파라미터 그대로"))
+class SYNCHROPOST_API UCombatValue_RawParam : public UCombatValue
+{
+	GENERATED_BODY()
+
+	// ========================================= FUNCTIONS ========================================
+public:
+	virtual double Evaluate(const FEffectExecution& Execution, const AActor* Target) const override;
+
+	// ======================================== PROPERTIES ========================================
+public:
+	UPROPERTY(EditAnywhere, Category = "Value", meta = (EffectUnit = "Any"))
+	FEffectNumber Number;
+};
+
 UCLASS(meta = (DisplayName = "스탯 비례"))
 class SYNCHROPOST_API UCombatValue_Stat : public UCombatValue
 {

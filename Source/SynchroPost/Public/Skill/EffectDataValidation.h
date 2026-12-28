@@ -30,7 +30,7 @@ namespace EffectDataValidation
 	/**
 	 * Asset에 끼운 부품을 전부 따라가며 숫자 칸의 파라미터 이름과 단위, 서버 조건이 읽는 시전 시 조건을 검사한다.
 	 * 부품이 자기를 끼운 객체에 속하지 않으면(저장되지 않거나 복제되지 않는다) 오류를 낸다.
-	 * 퍼센트를 적는 FEffectNumber 칸에는 meta = (EffectUnit = "Percent")를 붙인다. 없으면 숫자를 그대로 쓰는 칸으로 본다.
+	 * 퍼센트를 적는 FEffectNumber 칸에는 meta = (EffectUnit = "Percent")를 붙인다. 없으면 숫자를 그대로 쓰는 칸으로 본다. "Any"면 단위를 보지 않는다.
 	 */
 	void CollectReferenceErrors(const UObject& Asset, const TMap<FName, FSkillParam>& Params, const TSet<FName>& CastConditions, TArray<FText>& OutErrors);
 }
