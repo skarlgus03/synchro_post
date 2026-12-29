@@ -309,4 +309,153 @@ bool FSkillUpgradeConflictTest::RunTest(const FString& Parameters)
 	TestConflict(TEXT("Two names"), ESkillUpgradeConflict::Presentation);
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSkillUpgradeCombatTest, "SynchroPost.SkillUpgrade.Combat",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FSkillUpgradeCombatTest::RunTest(const FString& Parameters)
+{
+	using namespace SkillUpgradeTests;
+	FFixture Test;
+	if (Test.Setup(*this) == false)
+	{
+		return false;
+	}
+	AUnit* A = Test.SpawnUnit(EFaction::Player, FIntPoint(2, 2));
+	AUnit* Ally = Test.SpawnUnit(EFaction::Player, FIntPoint(2, 3));
+	AUnit* Enemy = Test.SpawnUnit(EFaction::Enemy, FIntPoint(3, 2));
+	USkillDataAsset* Attack = AddAttack(Test, A, 10);
+	Attack->Activations[0]->Cooldown = 3;
+	Test.DataByUnit[Ally]->SkillDataAssetMap.Add(Skill1(), Attack);
+	USkillComponent* Skills = A->GetSkillComponent();
+
+	USkillUpgradeDataAsset* Stronger = MakeUpgrade(Attack);
+	ChangeEffect(Stronger, ESkillPartChangeType::Add, NAME_None, TEXT("Stronger_Hit"), 5);
+	USkillUpgradeDataAsset* Unrelated = MakeUpgrade(MakeSkill());
+
+	// 유닛 데이터보다 목록이 먼저 와도 스킬을 만들 때 들어간다
+	Skills->SetSkillUpgrades({ Unrelated, Stronger });
+	Test.Start();
+	const USkillInstance* Skill = Skills->FindSkillByTag(Skill1());
+	TestEqual(TEXT("Only this skill's upgrades"), Skill->GetAppliedUpgrades().Num(), 1);
+	TestTrue(TEXT("Use"), Test.Use(A, Skill1(), FIntPoint(3, 2)));
+	TestEqual(TEXT("Both hits land"), Test.Health(Enemy), 85);
+	TestEqual(TEXT("The ally sharing the asset is unchanged"), Ally->GetSkillComponent()->FindSkillByTag(Skill1())->GetFinalSkill().EffectSet.Effects.Num(), 1);
+
+	int32 RefreshCount = 0;
+	Skills->OnSkillEntriesChangedEvent.AddLambda([&RefreshCount]() { ++RefreshCount; });
+	Skills->SetSkillUpgrades({});
+	TestEqual(TEXT("Buttons refresh once"), RefreshCount, 1);
+	Skills->SetSkillUpgrades({});
+	TestEqual(TEXT("Same list does nothing"), RefreshCount, 1);
+	TestEqual(TEXT("Same instance"), Skills->FindSkillByTag(Skill1()), const_cast<USkillInstance*>(Skill));
+	TestEqual(TEXT("Cooldown survives"), Skills->GetRemainingCooldownTurns(Skill1()), 3);
+	TestFalse(TEXT("Still on cooldown"), Skills->CanExecuteSkill(Skill1()));
+
+	// 발동 방식이 사라졌다 돌아와도 쿨다운이 그대로다
+	USkillUpgradeDataAsset* NoManual = MakeUpgrade(Attack);
+	FSkillActivationChange& Removed = NoManual->ActivationChanges.AddDefaulted_GetRef();
+	Removed.Type = ESkillPartChangeType::Remove;
+	Removed.TargetName = TEXT("Manual");
+	Skills->SetSkillUpgrades({ NoManual });
+	TestNull(TEXT("No manual activation"), Skill->GetManualActivation());
+	Skills->SetSkillUpgrades({});
+	TestEqual(TEXT("Cooldown is back"), Skills->GetRemainingCooldownTurns(Skill1()), 3);
+
+	// 행동 도중에는 합치지 않는다
+	{
+		const FCombatActionScope Outer(Test.Events);
+		{
+			const FCombatActionScope Inner(Test.Events);
+			Skills->SetSkillUpgrades({ Stronger });
+		}
+		TestEqual(TEXT("Unchanged during the action"), Skill->GetFinalSkill().EffectSet.Effects.Num(), 1);
+	}
+	TestEqual(TEXT("Merged after the action"), Skill->GetFinalSkill().EffectSet.Effects.Num(), 2);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSkillUpgradePresentationTest, "SynchroPost.SkillUpgrade.Presentation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FSkillUpgradePresentationTest::RunTest(const FString& Parameters)
+{
+	using namespace SkillUpgradeTests;
+	FFixture Test;
+	if (Test.Setup(*this) == false)
+	{
+		return false;
+	}
+	AUnit* A = Test.SpawnUnit(EFaction::Player, FIntPoint(2, 2));
+	Test.SpawnUnit(EFaction::Enemy, FIntPoint(3, 2));
+	USkillDataAsset* Attack = AddAttack(Test, A, 10);
+	USkillUpgradeDataAsset* Upgrade = MakeUpgrade(Attack);
+	UStep_Wait* Wait = MakeWait(Upgrade, TEXT("Upgrade_Wait"));
+	Wait->Seconds = 1000.f;
+	ChangeStep(Upgrade, ESkillPartChangeType::Add, NAME_None, Wait);
+	A->GetSkillComponent()->SetSkillUpgrades({ Upgrade });
+	Test.Start();
+	Test.HoldEvents();
+	Test.Use(A, Skill1(), FIntPoint(3, 2));
+
+	// 쓴 뒤에 목록이 바뀌어도 쓴 순간의 대본으로 재생한다
+	A->GetSkillComponent()->SetSkillUpgrades({});
+	Test.Events->NotifyPresentationFinished(Test.Events->GetPresentingSerial());
+	const FObjectProperty* Property = FindFProperty<FObjectProperty>(UCombatEventComponent::StaticClass(), TEXT("ActivePresentation"));
+	const UCombatPresentation* Playing = Cast<UCombatPresentation>(Property->GetObjectPropertyValue_InContainer(Test.Events));
+	TestEqual(TEXT("Plays the script of that moment"), Playing != nullptr ? StepNames(Playing->Steps) : FString(), TEXT("Upgrade_Wait"));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSkillUpgradeSlotTest, "SynchroPost.SkillUpgrade.Slot",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FSkillUpgradeSlotTest::RunTest(const FString& Parameters)
+{
+	using namespace SkillUpgradeTests;
+	FFixture Test;
+	if (Test.Setup(*this) == false)
+	{
+		return false;
+	}
+	AUnit* A = Test.SpawnUnit(EFaction::Player, FIntPoint(2, 2));
+	AUnit* SameCharacter = Test.SpawnUnit(EFaction::Player, FIntPoint(2, 3));
+	AUnit* OtherCharacter = Test.SpawnUnit(EFaction::Player, FIntPoint(2, 4));
+	USkillDataAsset* Attack = AddAttack(Test, A, 10);
+	A->InitializeUnit(Test.DataByUnit[A]);
+	SameCharacter->InitializeUnit(Test.DataByUnit[A]);
+	OtherCharacter->InitializeUnit(Test.DataByUnit[OtherCharacter]);
+	auto AppliedCount = [](const AUnit* Unit) { return Unit->GetSkillComponent()->FindSkillByTag(Skill1())->GetAppliedUpgrades().Num(); };
+
+	UUnitSlotComponent* Slots = Test.State->GetUnitSlotComponent();
+	Slots->EnsureSlotsInitialized();
+	UUnitSlot* Slot = Slots->GetUnitSlotByIndex(0);
+	USkillUpgradeDataAsset* First = MakeUpgrade(Attack);
+	ChangeEffect(First, ESkillPartChangeType::Remove, TEXT("Hit"), NAME_None);
+	Attack->EffectSet.Effects[0]->EffectName = TEXT("Hit");
+
+	AddExpectedError(TEXT("추가 거부"), EAutomationExpectedErrorFlags::Contains, 1);
+	TestFalse(TEXT("No target skill"), Slot->S_AddSkillUpgrade(NewObject<USkillUpgradeDataAsset>()));
+	TestTrue(TEXT("Added to an empty slot"), Slot->S_AddSkillUpgrade(First));
+	Slot->SetUnit(A);
+	TestEqual(TEXT("The unit receives the list"), AppliedCount(A), 1);
+
+	AddExpectedError(TEXT("규칙이 충돌하는"), EAutomationExpectedErrorFlags::Contains, 1);
+	USkillUpgradeDataAsset* Second = MakeUpgrade(Attack);
+	ChangeEffect(Second, ESkillPartChangeType::Replace, TEXT("Hit"), NAME_None, 3);
+	TestTrue(TEXT("A conflict is only a warning"), Slot->S_AddSkillUpgrade(Second));
+	TestEqual(TEXT("The later one is used"), A->GetSkillComponent()->FindSkillByTag(Skill1())->GetFinalSkill().EffectSet.Effects.Num(), 1);
+
+	Slot->SetUnit(SameCharacter);
+	TestEqual(TEXT("The unit that left loses them"), AppliedCount(A), 0);
+	TestEqual(TEXT("The same character keeps them"), AppliedCount(SameCharacter), 2);
+	Slot->SetUnit(OtherCharacter);
+	TestEqual(TEXT("Another character starts over"), Slot->CollectSkillUpgrades().Num(), 0);
+
+	Slot->SetUnit(A);
+	Slot->S_AddSkillUpgrade(Second);
+	Slot->S_ClearSkillUpgrades();
+	TestEqual(TEXT("Cleared"), AppliedCount(A), 0);
+	return true;
+}
 #endif

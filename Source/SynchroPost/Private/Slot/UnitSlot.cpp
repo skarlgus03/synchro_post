@@ -6,6 +6,9 @@
 #include "Net/UnrealNetwork.h"
 #include "Item/ItemBase.h"
 #include "Unit/StatComponent.h"
+#include "Unit/SkillComponent.h"
+#include "Skill/SkillUpgradeDataAsset.h"
+#include "Skill/SkillUpgradeMerge.h"
 #include "Slot/UnitSlotComponent.h"
 #include "SynchroPost.h"
 
@@ -257,9 +260,60 @@ void UUnitSlot::SetUnit(AUnit* NewUnit)
 	{
 		CurrentUnit->GetStatComponent()->SetSlotModifiers(TArray<FStatModifierEntry>());
 	}
+	if (CurrentUnit && CurrentUnit->GetSkillComponent())
+	{
+		CurrentUnit->GetSkillComponent()->SetSkillUpgrades({});
+	}
+	if (CurrentUnit && CurrentUnit->GetUnitData() != NewUnit->GetUnitData())
+	{
+		SkillUpgrades.Reset();
+	}
 
 	CurrentUnit = NewUnit;
 	OnRep_CurrentUnit();
+}
+
+bool UUnitSlot::S_AddSkillUpgrade(const USkillUpgradeDataAsset* Upgrade)
+{
+	if (HasAuthorityFromOuter() == false)
+	{
+		return false;
+	}
+	if (Upgrade == nullptr || Upgrade->TargetSkill == nullptr)
+	{
+		UE_LOG(LogSP, Warning, TEXT("[Upgrade] 추가 거부: DA나 대상 스킬이 없다 | Slot=%s 업그레이드=%s"), *GetName(), *GetNameSafe(Upgrade));
+		return false;
+	}
+
+	for (const USkillUpgradeDataAsset* Existing : SkillUpgrades)
+	{
+		if (Existing != nullptr && SkillUpgradeMerge::FindConflict(*Existing, *Upgrade) == ESkillUpgradeConflict::Rules)
+		{
+			UE_LOG(LogSP, Warning, TEXT("[Upgrade] 규칙이 충돌하는 업그레이드 → 뒤에 있는 것을 쓴다 | Slot=%s 앞=%s 뒤=%s"),
+				*GetName(), *GetNameSafe(Existing), *GetNameSafe(Upgrade));
+		}
+	}
+	SkillUpgrades.Add(Upgrade);
+	OnRep_SkillUpgrades();
+	return true;
+}
+
+void UUnitSlot::S_ClearSkillUpgrades()
+{
+	if (HasAuthorityFromOuter() == false)
+	{
+		return;
+	}
+	SkillUpgrades.Reset();
+	OnRep_SkillUpgrades();
+}
+
+void UUnitSlot::PushSkillUpgradesToSkillComponent()
+{
+	if (CurrentUnit != nullptr && CurrentUnit->GetSkillComponent() != nullptr)
+	{
+		CurrentUnit->GetSkillComponent()->SetSkillUpgrades(CollectSkillUpgrades());
+	}
 }
 
 void UUnitSlot::RefreshEquipmentStatModifiers()
@@ -306,6 +360,7 @@ void UUnitSlot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
 	DOREPLIFETIME(UUnitSlot, SlotGrowthData);
 	DOREPLIFETIME(UUnitSlot, SlotEconomyData);
 	DOREPLIFETIME(UUnitSlot, OwnerPlayerState);
+	DOREPLIFETIME(UUnitSlot, SkillUpgrades);
 }
 
 void UUnitSlot::SetOwnerPlayerState(APlayerState* NewOwner)
@@ -341,7 +396,13 @@ void UUnitSlot::OnRep_CurrentUnit()
 		CurrentUnit->SetCurrentSlot(this);
 	}
 	RefreshEquipmentStatModifiers();
+	PushSkillUpgradesToSkillComponent();
 	BroadcastItemsChanged();
+}
+
+void UUnitSlot::OnRep_SkillUpgrades()
+{
+	PushSkillUpgradesToSkillComponent();
 }
 
 bool UUnitSlot::HasAuthorityFromOuter() const

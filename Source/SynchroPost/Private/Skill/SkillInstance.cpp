@@ -9,6 +9,8 @@
 #include "Skill/SkillActivation.h"
 #include "Skill/SkillAimRule.h"
 #include "Skill/SkillDataAsset.h"
+#include "Skill/SkillUpgradeDataAsset.h"
+#include "Skill/SkillUpgradeMerge.h"
 #include "Unit/SkillComponent.h"
 #include "Unit/StateComponent.h"
 #include "Unit/Unit.h"
@@ -20,8 +22,17 @@ void USkillInstance::InitializeSkill(USkillDataAsset* InSkillDataAsset, USkillCo
 	OwnerComp = InOwnerComp;
 	RemainingTurnsByLabel.Reset();
 
-	// TODO(Effect 7): 업그레이드를 여기서 합친다
-	FinalSkill = SkillDataAsset != nullptr ? FFinalSkill::FromAsset(*SkillDataAsset) : FFinalSkill();
+	ApplyUpgrades({});
+}
+
+void USkillInstance::ApplyUpgrades(const TArray<TObjectPtr<const USkillUpgradeDataAsset>>& Upgrades)
+{
+	AppliedUpgrades = Upgrades.FilterByPredicate([this](const USkillUpgradeDataAsset* Upgrade)
+	{
+		return Upgrade != nullptr && SkillDataAsset != nullptr && Upgrade->TargetSkill == SkillDataAsset;
+	});
+	FinalSkill = SkillDataAsset != nullptr ? SkillUpgradeMerge::Merge(*SkillDataAsset, AppliedUpgrades) : FFinalSkill();
+
 	FinalParams.Reset();
 	for (const TPair<FName, FSkillParam>& Pair : FinalSkill.Params)
 	{
@@ -227,6 +238,7 @@ void USkillInstance::S_Execute(FEffectExecution& Execution, const TArray<FIntPoi
 	}
 
 	FEffectEventPayload Payload = Execution.MakeEventPayload();
+	Payload.SkillUpgrades = AppliedUpgrades;
 	Payload.Subject = Caster;
 	Payload.bHasAim = Centers.IsEmpty() == false;
 	Payload.AimCoordinate = Payload.bHasAim ? Centers[0] : Execution.Origin;

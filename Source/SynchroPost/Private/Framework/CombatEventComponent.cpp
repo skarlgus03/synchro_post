@@ -3,7 +3,10 @@
 #include "Skill/CombatIncident.h"
 #include "Skill/CombatPresentation.h"
 #include "StatusEffect/StatusEffectDataAsset.h"
+#include "Skill/FinalSkill.h"
 #include "Skill/SkillDataAsset.h"
+#include "Skill/SkillUpgradeDataAsset.h"
+#include "Skill/SkillUpgradeMerge.h"
 #include "SynchroPost.h"
 #include "Framework/RunProgressComponent.h"
 #include "Framework/SPGameState.h"
@@ -35,16 +38,16 @@ namespace CombatEventPrivate
 	}
 
 	// 연출 Step을 가진 DA 종류가 늘면 여기에 추가한다 (TODO(Effect 6): 설치물)
-	const TArray<TObjectPtr<UPresentationStep>>* FindPresentationSteps(const FEffectEventPayload& Payload)
+	TArray<TObjectPtr<UPresentationStep>> CollectPresentationSteps(const FEffectEventPayload& Payload)
 	{
 		if (const USkillDataAsset* SkillAsset = Cast<USkillDataAsset>(Payload.SourceAsset))
 		{
-			return &SkillAsset->EffectSet.PresentationSteps;
+			return SkillUpgradeMerge::Merge(*SkillAsset, Payload.SkillUpgrades).EffectSet.PresentationSteps;
 		}
 		// 지속 시간이 끝나 풀린 것은 본체가 없어 번호가 INDEX_NONE이다
 		const UStatusEffectDataAsset* StateData = Cast<UStatusEffectDataAsset>(Payload.SourceAsset);
 		return StateData != nullptr && StateData->Triggers.IsValidIndex(Payload.BodyIndex)
-			? &StateData->Triggers[Payload.BodyIndex].EffectSet.PresentationSteps : nullptr;
+			? StateData->Triggers[Payload.BodyIndex].EffectSet.PresentationSteps : TArray<TObjectPtr<UPresentationStep>>();
 	}
 }
 
@@ -624,10 +627,7 @@ void UCombatEventComponent::PresentEffect(const FCombatEvent& Event, const FEffe
 
 	// Step이 없으면 결과만 바로 보여준다
 	ActivePresentation = NewObject<UCombatPresentation>(this);
-	if (const TArray<TObjectPtr<UPresentationStep>>* Steps = CombatEventPrivate::FindPresentationSteps(Payload))
-	{
-		ActivePresentation->CopyStepsFrom(*Steps);
-	}
+	ActivePresentation->CopyStepsFrom(CombatEventPrivate::CollectPresentationSteps(Payload));
 	ActivePresentation->OnFinishedEvent.BindUObject(this, &UCombatEventComponent::HandleEffectPresented, Event.Serial);
 	ActivePresentation->OnWaitStartedEvent.BindUObject(this, &UCombatEventComponent::HandlePresentationWaitStarted, Event.Serial);
 

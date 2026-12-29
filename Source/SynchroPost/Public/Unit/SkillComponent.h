@@ -8,6 +8,7 @@
 
 class USkillInstance;
 class USkillDataAsset;
+class USkillUpgradeDataAsset;
 class UUnitDataAsset;
 class AUnit;
 class UTurnManager;
@@ -39,6 +40,11 @@ public:
 
 	// Initialize the skill component with the provided unit data asset
 	void InitializeSkillComponent(const UUnitDataAsset* UnitDataAsset);
+
+	// 이 유닛의 모든 스킬에 걸린 업그레이드를 이 목록으로 바꾸고 다시 합친다. 서버와 클라가 각자 부른다.
+	// 유닛 데이터보다 먼저 와도 기억해 두었다가 스킬을 만들 때 넣는다.
+	// 서버가 행동을 처리하는 중이면 뒤따르는 자동 발동까지 끝난 뒤에 합친다
+	void SetSkillUpgrades(const TArray<TObjectPtr<const USkillUpgradeDataAsset>>& NewUpgrades);
 
 	USkillInstance* FindSkillByTag(const FGameplayTag& SkillSlotTag) const;
 
@@ -120,6 +126,9 @@ private:
 	UFUNCTION()
 	void OnRep_SkillCooldowns();
 
+	void ApplySkillUpgrades();
+	void HandleActionFinished();
+
 	// ======================================== PROPERTIES ========================================
 protected:
 	UPROPERTY()
@@ -147,4 +156,11 @@ protected:
 private:
 	UPROPERTY(ReplicatedUsing = OnRep_SkillCooldowns)
 	TArray<FSkillCooldown> SkillCooldowns;
+
+	// 슬롯이 넘겨준 목록. 복제는 슬롯이 한다 (UUnitSlot::SkillUpgrades)
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<const USkillUpgradeDataAsset>> SkillUpgrades;
+
+	// 유효하면 행동이 끝나기를 기다리는 중
+	FDelegateHandle ActionFinishedHandle;
 };

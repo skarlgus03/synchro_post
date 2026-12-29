@@ -13,6 +13,7 @@ class USkillActivation_Manual;
 class USkillAimRule;
 class USkillDataAsset;
 class USkillComponent;
+class USkillUpgradeDataAsset;
 enum class ETargetRelation : uint8;
 struct FCombatIncident;
 struct FCombatTargetingContext;
@@ -31,9 +32,14 @@ class SYNCHROPOST_API USkillInstance final : public UObject
 public:
 	void InitializeSkill(USkillDataAsset* InSkillDataAsset, USkillComponent* InOwnerComp);
 
+	// 최종 스킬을 다시 만든다. 다른 스킬의 업그레이드가 섞여 있어도 된다.
+	// 쿨다운은 없어진 발동 방식의 것까지 남긴다: 지우면 장비를 뺐다 껴서 쿨다운을 없앨 수 있다
+	void ApplyUpgrades(const TArray<TObjectPtr<const USkillUpgradeDataAsset>>& Upgrades);
+
 	// 어느 스킬인가 (인스턴스와 쿨다운의 열쇠, 로그). 스킬의 내용은 GetFinalSkill로 읽는다
 	const USkillDataAsset* GetSkillAsset() const { return SkillDataAsset; }
 	const FFinalSkill& GetFinalSkill() const { return FinalSkill; }
+	const TArray<TObjectPtr<const USkillUpgradeDataAsset>>& GetAppliedUpgrades() const { return AppliedUpgrades; }
 	AUnit* GetOwnerUnit() const;
 
 	// 수동 발동 방식. 자동 발동만 있는 스킬이면 nullptr
@@ -88,9 +94,13 @@ private:
 	UPROPERTY()
 	TObjectPtr<USkillComponent> OwnerComp;
 
-	// 서버와 클라가 같은 DA로 각자 만든다
+	// 서버와 클라가 같은 DA와 업그레이드 목록으로 각자 만든다
 	UPROPERTY(Transient)
 	FFinalSkill FinalSkill;
+
+	// FinalSkill에 들어간 업그레이드. 이 스킬의 것만, 받은 순서대로
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<const USkillUpgradeDataAsset>> AppliedUpgrades;
 
 	// FinalSkill.Params에서 단위를 뺀 값. 실행 정보와 숫자 칸이 이 모양으로 읽는다
 	TMap<FName, int32> FinalParams;
