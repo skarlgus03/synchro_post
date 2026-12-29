@@ -1,8 +1,19 @@
-#include "Framework/SPRunDebug.h"
+﻿#include "Framework/SPRunDebug.h"
 #include "Framework/RunProgressComponent.h"
 #include "Framework/CombatEventComponent.h"
 #include "Unit/Unit.h"
+#include "Unit/SkillComponent.h"
 #include "Unit/StatComponent.h"
+#include "Skill/CombatEffect.h"
+#include "Skill/CombatHitArea.h"
+#include "Skill/PresentationStep.h"
+#include "Skill/SkillActivation.h"
+#include "Skill/SkillDataAsset.h"
+#include "Skill/SkillInstance.h"
+#include "Skill/SkillUpgradeDataAsset.h"
+#include "Slot/UnitSlot.h"
+#include "Slot/UnitSlotComponent.h"
+#include "Engine/ObjectLibrary.h"
 #include "SynchroPost.h"
 #include "HAL/IConsoleManager.h"
 
@@ -16,6 +27,53 @@ namespace SPRunDebugPrivate
 			return nullptr;
 		}
 		return URunProgressComponent::Get(World);
+	}
+
+	// 없는 슬롯이거나 클라 창이면 이유를 로그로 남기고 nullptr
+	static UUnitSlot* FindServerSlot(UWorld* World, const TArray<FString>& Args)
+	{
+		if (World == nullptr || World->GetNetMode() == NM_Client)
+		{
+			UE_LOG(LogSP, Warning, TEXT("[Upgrade] 서버(호스트) 창에서 실행할 것"));
+			return nullptr;
+		}
+		UUnitSlotComponent* Slots = UUnitSlotComponent::Get(World);
+		UUnitSlot* Slot = Slots != nullptr && Args.Num() > 0 && Args[0].IsNumeric() ? Slots->GetUnitSlotByIndex(FCString::Atoi(*Args[0])) : nullptr;
+		if (Slot == nullptr)
+		{
+			UE_LOG(LogSP, Warning, TEXT("[Upgrade] 없는 슬롯 | 입력=%s"), Args.Num() > 0 ? *Args[0] : TEXT("(없음)"));
+		}
+		return Slot;
+	}
+
+	static const USkillUpgradeDataAsset* FindUpgradeAsset(const FString& AssetName)
+	{
+		UObjectLibrary* Library = UObjectLibrary::CreateLibrary(USkillUpgradeDataAsset::StaticClass(), false, true);
+		Library->LoadAssetDataFromPath(TEXT("/Game"));
+		TArray<FAssetData> Assets;
+		Library->GetAssetDataList(Assets);
+		const FAssetData* Found = Assets.FindByPredicate([&AssetName](const FAssetData& Asset)
+		{
+			return Asset.AssetName.ToString().Equals(AssetName, ESearchCase::IgnoreCase);
+		});
+		return Found != nullptr ? Cast<USkillUpgradeDataAsset>(Found->GetAsset()) : nullptr;
+	}
+
+	static void DumpSkill(const USkillComponent& Skills, const FSkillEntry& Entry)
+	{
+		const FFinalSkill& Skill = Entry.Skill->GetFinalSkill();
+		UE_LOG(LogSP, Display, TEXT("[Upgrade]  %s: %s 이름=%s 범위=%s 남은 쿨다운=%d"), *Entry.SkillSlotTag.ToString(), *GetNameSafe(Entry.Skill->GetSkillAsset()),
+			*Skill.SkillName.ToString(), *GetNameSafe(Skill.HitArea), Skills.GetRemainingCooldownTurns(Entry.SkillSlotTag));
+		UE_LOG(LogSP, Display, TEXT("[Upgrade]   적용된 업그레이드: %s"), *FString::JoinBy(Entry.Skill->GetAppliedUpgrades(), TEXT(", "),
+			[](const TObjectPtr<const USkillUpgradeDataAsset>& Upgrade) { return GetNameSafe(Upgrade); }));
+		UE_LOG(LogSP, Display, TEXT("[Upgrade]   수치: %s"), *FString::JoinBy(Skill.Params, TEXT(", "),
+			[](const TPair<FName, FSkillParam>& Pair) { return FString::Printf(TEXT("%s=%d"), *Pair.Key.ToString(), Pair.Value.Value); }));
+		UE_LOG(LogSP, Display, TEXT("[Upgrade]   발동 방식: %s"), *FString::JoinBy(Skill.Activations, TEXT(", "),
+			[](const TObjectPtr<USkillActivation>& Activation) { return Activation != nullptr ? Activation->Label.ToString() : TEXT("(빈 칸)"); }));
+		UE_LOG(LogSP, Display, TEXT("[Upgrade]   효과: %s"), *FString::JoinBy(Skill.EffectSet.Effects, TEXT(", "),
+			[](const TObjectPtr<UCombatEffect>& Effect) { return Effect != nullptr ? FString::Printf(TEXT("%s(%s)"), *Effect->EffectName.ToString(), *Effect->GetClass()->GetName()) : TEXT("(빈 칸)"); }));
+		UE_LOG(LogSP, Display, TEXT("[Upgrade]   연출: %s"), *FString::JoinBy(Skill.EffectSet.PresentationSteps, TEXT(", "),
+			[](const TObjectPtr<UPresentationStep>& Step) { return Step != nullptr ? FString::Printf(TEXT("%s(%s)"), *Step->StepName.ToString(), *Step->GetClass()->GetName()) : TEXT("(빈 칸)"); }));
 	}
 }
 
@@ -123,7 +181,7 @@ int32 SPRunDebug::FindFirstNodeOfType(const TArray<FStageNode>& Nodes, EStageTyp
 	return FoundIndex;
 }
 
-// ===== 콘솔 명령. 모두 서버(호스트) 창에서 =====
+// ===== 콘솔 명령. sp.Skill.Dump 말고는 모두 서버(호스트) 창에서 =====
 
 static FAutoConsoleCommandWithWorld GRunWinCombat(
 	TEXT("sp.Run.WinCombat"),
@@ -180,5 +238,71 @@ static FAutoConsoleCommandWithWorld GRunNodes(
 			UE_LOG(LogSP, Display, TEXT("[RunDebug] %s[%d] 층=%d %s → %s"),
 				NodeIndex == RunProgress->CurrentNodeIndex ? TEXT("*") : TEXT(" "), NodeIndex, Node.Depth,
 				*StaticEnum<EStageType>()->GetNameStringByValue(static_cast<int64>(Node.StageType)), *NextNodes);
+		}
+	}));
+
+static FAutoConsoleCommandWithWorldAndArgs GSkillUpgrade(
+	TEXT("sp.Skill.Upgrade"),
+	TEXT("슬롯에 스킬 업그레이드를 넣는다. 전투 중에도 된다. 서버 창에서. sp.Skill.Upgrade <슬롯> <DA 이름>"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		UUnitSlot* Slot = SPRunDebugPrivate::FindServerSlot(World, Args);
+		if (Slot == nullptr)
+		{
+			return;
+		}
+		const USkillUpgradeDataAsset* Upgrade = Args.Num() >= 2 ? SPRunDebugPrivate::FindUpgradeAsset(Args[1]) : nullptr;
+		if (Upgrade == nullptr)
+		{
+			UE_LOG(LogSP, Warning, TEXT("[Upgrade] DA를 찾지 못했다: %s | 사용법: sp.Skill.Upgrade <슬롯> <DA 이름>"), Args.Num() >= 2 ? *Args[1] : TEXT("(없음)"));
+			return;
+		}
+		if (Slot->S_AddSkillUpgrade(Upgrade))
+		{
+			UE_LOG(LogSP, Display, TEXT("[Upgrade] 추가 | 슬롯=%s 업그레이드=%s 전체=%d개"), *Args[0], *GetNameSafe(Upgrade), Slot->CollectSkillUpgrades().Num());
+		}
+	}));
+
+static FAutoConsoleCommandWithWorldAndArgs GSkillClearUpgrades(
+	TEXT("sp.Skill.ClearUpgrades"),
+	TEXT("슬롯의 스킬 업그레이드를 모두 뺀다. 전투 중에도 된다. 서버 창에서. sp.Skill.ClearUpgrades <슬롯>"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (UUnitSlot* Slot = SPRunDebugPrivate::FindServerSlot(World, Args))
+		{
+			Slot->S_ClearSkillUpgrades();
+			UE_LOG(LogSP, Display, TEXT("[Upgrade] 모두 뺌 | 슬롯=%s"), *Args[0]);
+		}
+	}));
+
+static FAutoConsoleCommandWithWorldAndArgs GSkillDump(
+	TEXT("sp.Skill.Dump"),
+	TEXT("슬롯 유닛의 최종 스킬을 이 기기 기준으로 로그에 찍는다. 클라 창에서도 된다. sp.Skill.Dump [슬롯]"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		UUnitSlotComponent* SlotComponent = UUnitSlotComponent::Get(World);
+		if (SlotComponent == nullptr)
+		{
+			UE_LOG(LogSP, Warning, TEXT("[Upgrade] 슬롯 컴포넌트가 없다"));
+			return;
+		}
+		const TArray<UUnitSlot*> UnitSlots(SlotComponent->GetUnitSlots());
+		for (int32 SlotIndex = 0; SlotIndex < UnitSlots.Num(); ++SlotIndex)
+		{
+			const AUnit* Unit = UnitSlots[SlotIndex] != nullptr ? UnitSlots[SlotIndex]->GetCurrentUnit() : nullptr;
+			const USkillComponent* Skills = Unit != nullptr ? Unit->GetSkillComponent() : nullptr;
+			if (Skills == nullptr || (Args.Num() > 0 && FCString::Atoi(*Args[0]) != SlotIndex))
+			{
+				continue;
+			}
+			UE_LOG(LogSP, Display, TEXT("[Upgrade] ===== 슬롯 %d (%s) 유닛=%s 목록=%d개 ====="), SlotIndex,
+				World->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"), *GetNameSafe(Unit), UnitSlots[SlotIndex]->CollectSkillUpgrades().Num());
+			for (const FSkillEntry& Entry : Skills->GetSkillEntries())
+			{
+				if (Entry.Skill != nullptr)
+				{
+					SPRunDebugPrivate::DumpSkill(*Skills, Entry);
+				}
+			}
 		}
 	}));
