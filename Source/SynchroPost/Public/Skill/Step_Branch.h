@@ -33,6 +33,9 @@ class SYNCHROPOST_API UStep_Branch : public UPresentationStep
 public:
 	const TArray<TObjectPtr<UPresentationStep>>& ChooseSteps(const FEffectEventPayload& Payload) const;
 
+	// 모든 갈래의 Step. 안쪽 분기와 그 안까지 들어간다
+	void CollectNestedSteps(TArray<const UPresentationStep*>& OutSteps) const;
+
 	virtual void CollectErrors(const FEffectSetNames& KnownNames, TArray<FText>& OutErrors) const override;
 
 	// ======================================== PROPERTIES ========================================
