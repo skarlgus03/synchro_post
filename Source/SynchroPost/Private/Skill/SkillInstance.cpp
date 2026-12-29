@@ -20,35 +20,18 @@ void USkillInstance::InitializeSkill(USkillDataAsset* InSkillDataAsset, USkillCo
 	OwnerComp = InOwnerComp;
 	RemainingTurnsByLabel.Reset();
 
-	// TODO(Effect 7): 업그레이드의 파라미터 수정을 여기서 반영한다
+	// TODO(Effect 7): 업그레이드를 여기서 합친다
+	FinalSkill = SkillDataAsset != nullptr ? FFinalSkill::FromAsset(*SkillDataAsset) : FFinalSkill();
 	FinalParams.Reset();
-	if (SkillDataAsset != nullptr)
+	for (const TPair<FName, FSkillParam>& Pair : FinalSkill.Params)
 	{
-		for (const TPair<FName, FSkillParam>& Pair : SkillDataAsset->Params)
-		{
-			FinalParams.Add(Pair.Key, Pair.Value.Value);
-		}
+		FinalParams.Add(Pair.Key, Pair.Value.Value);
 	}
 }
 
 AUnit* USkillInstance::GetOwnerUnit() const
 {
 	return OwnerComp ? Cast<AUnit>(OwnerComp->GetOwner()) : nullptr;
-}
-
-const USkillActivation_Manual* USkillInstance::GetManualActivation() const
-{
-	if (SkillDataAsset != nullptr)
-	{
-		for (const USkillActivation* Activation : SkillDataAsset->Activations)
-		{
-			if (const USkillActivation_Manual* Manual = Cast<USkillActivation_Manual>(Activation))
-			{
-				return Manual;
-			}
-		}
-	}
-	return nullptr;
 }
 
 bool USkillInstance::S_CanActivate(const USkillActivation& Activation) const
@@ -175,13 +158,13 @@ TArray<FIntPoint> USkillInstance::GetSelectableTiles() const
 
 TArray<FIntPoint> USkillInstance::GetAffectedTiles(const FIntPoint& Center) const
 {
-	const UCombatHitArea* HitArea = SkillDataAsset != nullptr ? SkillDataAsset->HitArea : nullptr;
+	const UCombatHitArea* HitArea = FinalSkill.HitArea;
 	return HitArea != nullptr ? HitArea->GetTiles(MakeTargetingContext(), Center) : TArray<FIntPoint>();
 }
 
 bool USkillInstance::CanHit(ETargetRelation Relation) const
 {
-	const UCombatHitArea* HitArea = SkillDataAsset != nullptr ? SkillDataAsset->HitArea : nullptr;
+	const UCombatHitArea* HitArea = FinalSkill.HitArea;
 	return HitArea != nullptr && HitArea->CanHit(Relation);
 }
 
@@ -214,9 +197,9 @@ FEffectExecution USkillInstance::MakeExecution(const USkillActivation& Activatio
 	Execution.Origin = Context.CasterCoordinate;
 	Execution.Instigator = GetOwnerUnit();
 	Execution.Params = FinalParams;
-	if (SkillDataAsset->HitArea != nullptr)
+	if (FinalSkill.HitArea != nullptr)
 	{
-		Execution.Targets = SkillDataAsset->HitArea->GatherTargets(Context, Centers);
+		Execution.Targets = FinalSkill.HitArea->GatherTargets(Context, Centers);
 	}
 	else
 	{
@@ -235,7 +218,7 @@ void USkillInstance::S_Execute(FEffectExecution& Execution, const TArray<FIntPoi
 	AUnit* Caster = GetOwnerUnit();
 	UCombatEventComponent* EventComp = Caster != nullptr ? Caster->GetCombatEventComponent() : nullptr;
 	const FCombatSettleLock SettleLock(EventComp);
-	SkillDataAsset->EffectSet.S_Execute(Execution, BaseTarget);
+	FinalSkill.EffectSet.S_Execute(Execution, BaseTarget);
 
 	// 스킬 1회 = 이벤트 1개. 체력을 안 바꾼 스킬도 보낸다 (시전 연출이 재생돼야 하므로)
 	if (EventComp == nullptr)
