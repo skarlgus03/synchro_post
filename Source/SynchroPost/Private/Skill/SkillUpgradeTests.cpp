@@ -239,4 +239,74 @@ bool FSkillUpgradeStepTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Whole script"), StepNames(SkillUpgradeMerge::Merge(*Skill, { B, Whole, A }).EffectSet.PresentationSteps), TEXT("Whole"));
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSkillUpgradeConflictTest, "SynchroPost.SkillUpgrade.Conflict",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FSkillUpgradeConflictTest::RunTest(const FString& Parameters)
+{
+	using namespace SkillUpgradeTests;
+	USkillDataAsset* Skill = MakeSkill();
+	USkillUpgradeDataAsset* A = MakeUpgrade(Skill);
+	USkillUpgradeDataAsset* B = MakeUpgrade(Skill);
+	// 양쪽 순서로 물어도 같은 답이어야 한다
+	auto TestConflict = [this, &A, &B, Skill](const TCHAR* What, ESkillUpgradeConflict Expected)
+	{
+		TestEqual(What, static_cast<int32>(SkillUpgradeMerge::FindConflict(*A, *B)), static_cast<int32>(Expected));
+		TestEqual(What, static_cast<int32>(SkillUpgradeMerge::FindConflict(*B, *A)), static_cast<int32>(Expected));
+		A = MakeUpgrade(Skill);
+		B = MakeUpgrade(Skill);
+	};
+
+	ChangeEffect(A, ESkillPartChangeType::Replace, TEXT("First"), NAME_None);
+	TestEqual(TEXT("Same upgrade"), static_cast<int32>(SkillUpgradeMerge::FindConflict(*A, *A)), static_cast<int32>(ESkillUpgradeConflict::None));
+	ChangeEffect(B, ESkillPartChangeType::Add, TEXT("First"), TEXT("B_New"));
+	TestConflict(TEXT("Adding next to a replaced part"), ESkillUpgradeConflict::None);
+
+	ChangeEffect(A, ESkillPartChangeType::Replace, TEXT("First"), NAME_None);
+	ChangeEffect(B, ESkillPartChangeType::Remove, TEXT("First"), NAME_None);
+	TestConflict(TEXT("Same effect"), ESkillUpgradeConflict::Rules);
+
+	ChangeEffect(A, ESkillPartChangeType::Replace, TEXT("First"), NAME_None);
+	ChangeEffect(B, ESkillPartChangeType::Remove, TEXT("First"), NAME_None);
+	B->TargetSkill = MakeSkill();
+	TestConflict(TEXT("Different skills"), ESkillUpgradeConflict::None);
+
+	ChangeEffect(A, ESkillPartChangeType::Add, NAME_None, TEXT("New"));
+	ChangeEffect(B, ESkillPartChangeType::Add, NAME_None, TEXT("New"));
+	TestConflict(TEXT("Same new name"), ESkillUpgradeConflict::Rules);
+
+	ChangeEffect(A, ESkillPartChangeType::Add, NAME_None, NAME_None);
+	ChangeEffect(B, ESkillPartChangeType::Add, NAME_None, NAME_None);
+	TestConflict(TEXT("Unnamed parts"), ESkillUpgradeConflict::None);
+
+	ChangeEffect(A, ESkillPartChangeType::Add, NAME_None, TEXT("A_New"))->RecordName = TEXT("Dealt");
+	ChangeEffect(B, ESkillPartChangeType::Add, NAME_None, TEXT("B_New"))->RecordName = TEXT("Dealt");
+	TestConflict(TEXT("Same new record name"), ESkillUpgradeConflict::Rules);
+
+	ChangeParam(A, TEXT("Damage"), ESkillParamChangeType::Add, 1);
+	ChangeParam(B, TEXT("Damage"), ESkillParamChangeType::Set, 1);
+	TestConflict(TEXT("Only one set"), ESkillUpgradeConflict::None);
+
+	ChangeParam(A, TEXT("Damage"), ESkillParamChangeType::Set, 1);
+	ChangeParam(B, TEXT("Damage"), ESkillParamChangeType::Set, 2);
+	TestConflict(TEXT("Two sets"), ESkillUpgradeConflict::Rules);
+
+	A->HitArea = NewObject<UCombatHitArea_Pattern>(A);
+	B->HitArea = NewObject<UCombatHitArea_Pattern>(B);
+	TestConflict(TEXT("Two hit areas"), ESkillUpgradeConflict::Rules);
+
+	ChangeStep(A, ESkillPartChangeType::Remove, TEXT("Hit"));
+	ChangeStep(B, ESkillPartChangeType::Remove, TEXT("Hit"));
+	TestConflict(TEXT("Same step"), ESkillUpgradeConflict::Presentation);
+
+	A->PresentationSteps.Add(MakeWait(A, NAME_None));
+	ChangeStep(B, ESkillPartChangeType::Remove, TEXT("Hit"));
+	TestConflict(TEXT("A whole script hides step changes"), ESkillUpgradeConflict::Presentation);
+
+	A->SkillName = FText::FromString(TEXT("A"));
+	B->SkillName = FText::FromString(TEXT("B"));
+	TestConflict(TEXT("Two names"), ESkillUpgradeConflict::Presentation);
+	return true;
+}
 #endif

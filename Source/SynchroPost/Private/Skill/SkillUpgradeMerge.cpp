@@ -267,6 +267,110 @@ namespace SkillUpgradeMergePrivate
 		}
 		Params.Append(MoveTemp(AddedParams));
 	}
+
+	// === 충돌 ===
+
+	template <typename ChangeType>
+	bool ChangesSamePart(const TArray<ChangeType>& ChangesA, const TArray<ChangeType>& ChangesB)
+	{
+		for (const ChangeType& A : ChangesA)
+		{
+			for (const ChangeType& B : ChangesB)
+			{
+				if (A.Type != ESkillPartChangeType::Add && B.Type != ESkillPartChangeType::Add && A.TargetName == B.TargetName)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	template <typename ChangeType>
+	void CollectNewNames(const TArray<ChangeType>& Changes, TSet<FName>& OutNames)
+	{
+		for (const ChangeType& Change : Changes)
+		{
+			if (Change.Type == ESkillPartChangeType::Add && GetPartName(GetPart(Change)).IsNone() == false)
+			{
+				OutNames.Add(GetPartName(GetPart(Change)));
+			}
+		}
+	}
+
+	template <typename ChangeType>
+	bool AddsSameName(const TArray<ChangeType>& ChangesA, const TArray<ChangeType>& ChangesB)
+	{
+		TSet<FName> NamesA;
+		TSet<FName> NamesB;
+		CollectNewNames(ChangesA, NamesA);
+		CollectNewNames(ChangesB, NamesB);
+		return NamesA.Intersect(NamesB).IsEmpty() == false;
+	}
+
+	// 발동 방식과 시전 시 조건의 이름은 한 묶음으로 읽는다 (FEffectExecution::MetCastConditions)
+	TSet<FName> CollectNewCastNames(const USkillUpgradeDataAsset& Upgrade)
+	{
+		TSet<FName> Names;
+		CollectNewNames(Upgrade.ActivationChanges, Names);
+		CollectNewNames(Upgrade.CastConditionChanges, Names);
+		return Names;
+	}
+
+	TSet<FName> CollectNewRecordNames(const USkillUpgradeDataAsset& Upgrade)
+	{
+		TSet<FName> Names;
+		for (const FSkillEffectChange& Change : Upgrade.EffectChanges)
+		{
+			if (Change.Type == ESkillPartChangeType::Add && Change.Effect != nullptr && Change.Effect->RecordName.IsNone() == false)
+			{
+				Names.Add(Change.Effect->RecordName);
+			}
+		}
+		return Names;
+	}
+
+	bool ConflictsInParams(const USkillUpgradeDataAsset& A, const USkillUpgradeDataAsset& B)
+	{
+		for (const TPair<FName, FSkillParam>& Pair : A.NewParams)
+		{
+			if (B.NewParams.Contains(Pair.Key))
+			{
+				return true;
+			}
+		}
+		return A.ParamChanges.ContainsByPredicate([&B](const FSkillParamChange& ChangeA)
+		{
+			return ChangeA.Type == ESkillParamChangeType::Set && B.ParamChanges.ContainsByPredicate([&ChangeA](const FSkillParamChange& ChangeB)
+			{
+				return ChangeB.Type == ESkillParamChangeType::Set && ChangeB.ParamName == ChangeA.ParamName;
+			});
+		});
+	}
+
+	bool ConflictsInRules(const USkillUpgradeDataAsset& A, const USkillUpgradeDataAsset& B)
+	{
+		return ChangesSamePart(A.EffectChanges, B.EffectChanges)
+			|| ChangesSamePart(A.ActivationChanges, B.ActivationChanges)
+			|| ChangesSamePart(A.CastConditionChanges, B.CastConditionChanges)
+			|| AddsSameName(A.EffectChanges, B.EffectChanges)
+			|| CollectNewCastNames(A).Intersect(CollectNewCastNames(B)).IsEmpty() == false
+			|| CollectNewRecordNames(A).Intersect(CollectNewRecordNames(B)).IsEmpty() == false
+			|| (A.HitArea != nullptr && B.HitArea != nullptr)
+			|| ConflictsInParams(A, B);
+	}
+
+	bool ConflictsInPresentation(const USkillUpgradeDataAsset& A, const USkillUpgradeDataAsset& B)
+	{
+		const bool bReplacesAllA = A.PresentationSteps.IsEmpty() == false;
+		const bool bReplacesAllB = B.PresentationSteps.IsEmpty() == false;
+		return (bReplacesAllA && (bReplacesAllB || B.StepChanges.IsEmpty() == false))
+			|| (bReplacesAllB && A.StepChanges.IsEmpty() == false)
+			|| ChangesSamePart(A.StepChanges, B.StepChanges)
+			|| AddsSameName(A.StepChanges, B.StepChanges)
+			|| (A.SkillName.IsEmpty() == false && B.SkillName.IsEmpty() == false)
+			|| (A.SkillIcon != nullptr && B.SkillIcon != nullptr);
+	}
 }
 
 FFinalSkill SkillUpgradeMerge::Merge(const USkillDataAsset& BaseSkill, const TArray<TObjectPtr<const USkillUpgradeDataAsset>>& Upgrades)
@@ -341,4 +445,19 @@ FFinalSkill SkillUpgradeMerge::Merge(const USkillDataAsset& BaseSkill, const TAr
 	}
 	StepChanges.AddToEnd(Result.EffectSet.PresentationSteps);
 	return Result;
+}
+
+ESkillUpgradeConflict SkillUpgradeMerge::FindConflict(const USkillUpgradeDataAsset& A, const USkillUpgradeDataAsset& B)
+{
+	using namespace SkillUpgradeMergePrivate;
+
+	if (&A == &B || A.TargetSkill == nullptr || A.TargetSkill != B.TargetSkill)
+	{
+		return ESkillUpgradeConflict::None;
+	}
+	if (ConflictsInRules(A, B))
+	{
+		return ESkillUpgradeConflict::Rules;
+	}
+	return ConflictsInPresentation(A, B) ? ESkillUpgradeConflict::Presentation : ESkillUpgradeConflict::None;
 }
