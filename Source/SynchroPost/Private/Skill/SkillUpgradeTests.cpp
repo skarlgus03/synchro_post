@@ -459,6 +459,57 @@ bool FSkillUpgradeSlotTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSkillUpgradeStackAreaTest, "SynchroPost.SkillUpgrade.StackArea",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FSkillUpgradeStackAreaTest::RunTest(const FString& Parameters)
+{
+	using namespace SkillUpgradeTests;
+	FFixture Test;
+	if (Test.Setup(*this) == false)
+	{
+		return false;
+	}
+	AUnit* A = Test.SpawnUnit(EFaction::Player, FIntPoint(2, 2));
+	AUnit* Near = Test.SpawnUnit(EFaction::Enemy, FIntPoint(3, 2));
+	AUnit* Far = Test.SpawnUnit(EFaction::Enemy, FIntPoint(4, 2));
+	USkillDataAsset* Attack = AddAttack(Test, A, 10);
+	UStatusEffectDataAsset* Combo = MakeState(SPTags::StatusEffect::DoT::Burn, 5);
+
+	USkillUpgradeDataAsset* Upgrade = MakeUpgrade(Attack);
+	UCombatHitArea_ByCasterStack* ByStack = NewObject<UCombatHitArea_ByCasterStack>(Upgrade);
+	ByStack->StateTag = Combo->StatusEffectTag;
+	ByStack->RequiredStacks = 2;
+	UCombatHitArea_Pattern* Wide = NewObject<UCombatHitArea_Pattern>(ByStack);
+	Wide->Offsets = { FIntPoint(0, 0), FIntPoint(1, 0) };
+	ByStack->AreaWhenReached = Wide;
+	ByStack->AreaOtherwise = NewObject<UCombatHitArea_Pattern>(ByStack);
+	Upgrade->HitArea = ByStack;
+	A->GetSkillComponent()->SetSkillUpgrades({ Upgrade });
+	Test.Start();
+
+	auto AddStack = [A, Combo]()
+	{
+		FStateApplySpec Spec;
+		Spec.StateData = Combo;
+		Spec.Duration = StatusEffectConst::Infinite;
+		A->GetStateComponent()->S_ApplyState(Spec);
+	};
+	AddStack();
+	TestEqual(TEXT("Preview with one stack"), A->GetSkillComponent()->GetAffectedTiles(Skill1(), FIntPoint(3, 2)).Num(), 1);
+	Test.Use(A, Skill1(), FIntPoint(3, 2));
+	TestEqual(TEXT("Only the near enemy"), Test.Health(Near) * 1000 + Test.Health(Far), 90100);
+	AddStack();
+	TestEqual(TEXT("Preview with two stacks"), A->GetSkillComponent()->GetAffectedTiles(Skill1(), FIntPoint(3, 2)).Num(), 2);
+	Test.Use(A, Skill1(), FIntPoint(3, 2));
+	TestEqual(TEXT("Both enemies"), Test.Health(Near) * 1000 + Test.Health(Far), 80090);
+
+	TestFalse(TEXT("No rotation inside"), ByStack->NeedsDirection());
+	Wide->bRotateToCasterDirection = true;
+	TestTrue(TEXT("Rotation inside"), ByStack->NeedsDirection());
+	return true;
+}
+
 #if WITH_EDITOR
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSkillUpgradeValidationTest, "SynchroPost.SkillUpgrade.Validation",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -524,6 +575,9 @@ bool FSkillUpgradeValidationTest::RunTest(const FString& Parameters)
 	Manual->AimRule = NewObject<USkillAimRule_SelectTiles>(Manual);
 	SecondManual.Activation = Manual;
 	TestErrors(TEXT("Two manual activations"), 1);
+
+	Upgrade->HitArea = NewObject<UCombatHitArea_ByCasterStack>(Upgrade);
+	TestErrors(TEXT("Empty stack area"), 1);
 
 	FSkillCastConditionChange& Removed = Upgrade->CastConditionChanges.AddDefaulted_GetRef();
 	Removed.Type = ESkillPartChangeType::Remove;

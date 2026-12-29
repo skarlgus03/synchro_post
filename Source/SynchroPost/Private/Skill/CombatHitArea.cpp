@@ -2,6 +2,7 @@
 #include "Framework/GridManager.h"
 #include "Math/GridMath.h"
 #include "Skill/CombatTargetingContext.h"
+#include "Skill/CombatValue.h"
 
 bool UCombatHitArea::CanHit(ETargetRelation Relation) const
 {
@@ -49,4 +50,17 @@ TArray<FIntPoint> UCombatHitArea_Pattern::GetTiles(const FCombatTargetingContext
 		Result.Add(Center + GridMath::RotateOffset(Offset, Direction));
 	}
 	return Result;
+}
+
+TArray<FIntPoint> UCombatHitArea_ByCasterStack::GetTiles(const FCombatTargetingContext& Context, const FIntPoint& Center) const
+{
+	const bool bReached = UCombatValue_StateStack::GetStacks(Context.Caster, StateTag) >= Context.ResolveNumber(RequiredStacks);
+	const UCombatHitArea* Area = bReached ? AreaWhenReached : AreaOtherwise;
+	return Area != nullptr ? Area->GetTiles(Context, Center) : TArray<FIntPoint>();
+}
+
+bool UCombatHitArea_ByCasterStack::NeedsDirection() const
+{
+	return (AreaWhenReached != nullptr && AreaWhenReached->NeedsDirection())
+		|| (AreaOtherwise != nullptr && AreaOtherwise->NeedsDirection());
 }

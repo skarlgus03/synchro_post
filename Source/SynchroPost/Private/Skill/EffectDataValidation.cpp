@@ -110,9 +110,13 @@ namespace EffectDataValidationPrivate
 			{
 				bHasEmptyPart = Crossed->StateTag.IsValid() == false;
 			}
+			else if (const UCombatHitArea_ByCasterStack* ByStack = Cast<UCombatHitArea_ByCasterStack>(&Object))
+			{
+				bHasEmptyPart = ByStack->StateTag.IsValid() == false || ByStack->AreaWhenReached == nullptr || ByStack->AreaOtherwise == nullptr;
+			}
 			if (bHasEmptyPart)
 			{
-				OutErrors.Add(FText::Format(LOCTEXT("EmptyConditionPart", "조건 \"{0}\"에 빈 칸이 있다."), Object.GetClass()->GetDisplayNameText()));
+				OutErrors.Add(FText::Format(LOCTEXT("EmptyPart", "부품 \"{0}\"에 빈 칸이 있다."), Object.GetClass()->GetDisplayNameText()));
 			}
 		}
 
@@ -330,8 +334,7 @@ void EffectDataValidation::CollectTriggerErrors(const FAutoTrigger& Trigger, con
 	const bool bCenterIsMe = Trigger.Center == EAutoTriggerCenter::Self
 		|| (Trigger.Center == EAutoTriggerCenter::Victim && Trigger.MyRole == ECombatIncidentRole::Victim)
 		|| (Trigger.Center == EAutoTriggerCenter::Instigator && Trigger.MyRole == ECombatIncidentRole::Instigator);
-	const UCombatHitArea_Pattern* Pattern = Cast<UCombatHitArea_Pattern>(HitArea);
-	if (bCenterIsMe && Pattern != nullptr && Pattern->bRotateToCasterDirection)
+	if (bCenterIsMe && HitArea != nullptr && HitArea->NeedsDirection())
 	{
 		OutErrors.Add(FText::Format(LOCTEXT("NoDirection", "자동 발동 {0}: 기준이 나라서 방향이 없는데 맞는 범위를 돌리게 되어 있다. 기준을 상대로 바꾸거나 Rotate To Caster Direction을 끈다."), TriggerName));
 	}
