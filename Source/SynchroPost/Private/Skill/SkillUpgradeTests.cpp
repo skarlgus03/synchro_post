@@ -458,4 +458,89 @@ bool FSkillUpgradeSlotTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Cleared"), AppliedCount(A), 0);
 	return true;
 }
+
+#if WITH_EDITOR
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSkillUpgradeValidationTest, "SynchroPost.SkillUpgrade.Validation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FSkillUpgradeValidationTest::RunTest(const FString& Parameters)
+{
+	using namespace SkillUpgradeTests;
+	USkillDataAsset* Skill = MakeSkill();
+	Skill->Params.Add(TEXT("Damage")).Value = 10;
+	Skill->EffectSet.PresentationSteps.Add(MakeWait(Skill, TEXT("Cast")));
+	FCombatCastCondition& BaseCondition = Skill->EffectSet.CastConditions.AddDefaulted_GetRef();
+	BaseCondition.Name = TEXT("Marked");
+	BaseCondition.Condition = NewObject<UCombatCondition_Tag>(Skill);
+	UCombatCondition_CastConditionMet* WasMarked = NewObject<UCombatCondition_CastConditionMet>(Skill->EffectSet.Effects[1]);
+	WasMarked->CastConditionName = TEXT("Marked");
+	Skill->EffectSet.Effects[1]->Condition = WasMarked;
+
+	USkillUpgradeDataAsset* Upgrade = MakeUpgrade(Skill);
+	// 센 뒤에는 새 업그레이드로 시작한다
+	auto TestErrors = [this, &Upgrade, Skill](const TCHAR* What, int32 Expected)
+	{
+		FDataValidationContext Context;
+		Upgrade->IsDataValid(Context);
+		TestEqual(What, static_cast<int32>(Context.GetNumErrors()), Expected);
+		Upgrade = MakeUpgrade(Skill);
+	};
+	{
+		FDataValidationContext BaseContext;
+		Skill->IsDataValid(BaseContext);
+		TestEqual(TEXT("Good base skill"), static_cast<int32>(BaseContext.GetNumErrors()), 0);
+	}
+
+	Upgrade->TargetSkill = nullptr;
+	TestErrors(TEXT("No target skill"), 1);
+
+	ChangeEffect(Upgrade, ESkillPartChangeType::Replace, TEXT("First"), NAME_None);
+	ChangeEffect(Upgrade, ESkillPartChangeType::Add, TEXT("First"), TEXT("Up_Hit"));
+	ChangeStep(Upgrade, ESkillPartChangeType::Replace, TEXT("Cast"), MakeWait(Upgrade, NAME_None));
+	ChangeParam(Upgrade, TEXT("Damage"), ESkillParamChangeType::Add, 1);
+	TestErrors(TEXT("Good upgrade"), 0);
+
+	ChangeEffect(Upgrade, ESkillPartChangeType::Remove, TEXT("Nothing"), NAME_None);
+	ChangeEffect(Upgrade, ESkillPartChangeType::Remove, NAME_None, NAME_None);
+	Upgrade->EffectChanges.AddDefaulted();
+	ChangeStep(Upgrade, ESkillPartChangeType::Remove, TEXT("First"));
+	ChangeParam(Upgrade, TEXT("Nothing"), ESkillParamChangeType::Add, 1);
+	Upgrade->NewParams.Add(TEXT("Damage"));
+	TestErrors(TEXT("Unknown name, no name, empty part, name of another list, unknown param, taken param"), 6);
+
+	ChangeEffect(Upgrade, ESkillPartChangeType::Remove, TEXT("First"), NAME_None);
+	ChangeEffect(Upgrade, ESkillPartChangeType::Remove, TEXT("First"), NAME_None);
+	TestErrors(TEXT("Changed twice"), 1);
+
+	ChangeEffect(Upgrade, ESkillPartChangeType::Add, NAME_None, TEXT("First"));
+	TestErrors(TEXT("New name collides with the base"), 1);
+
+	ChangeStep(Upgrade, ESkillPartChangeType::Add, NAME_None, MakeWait(Upgrade, TEXT("Cast")));
+	TestErrors(TEXT("New step name collides with the base"), 1);
+
+	FSkillActivationChange& SecondManual = Upgrade->ActivationChanges.AddDefaulted_GetRef();
+	USkillActivation_Manual* Manual = NewObject<USkillActivation_Manual>(Upgrade);
+	Manual->Label = TEXT("Second");
+	Manual->AimRule = NewObject<USkillAimRule_SelectTiles>(Manual);
+	SecondManual.Activation = Manual;
+	TestErrors(TEXT("Two manual activations"), 1);
+
+	FSkillCastConditionChange& Removed = Upgrade->CastConditionChanges.AddDefaulted_GetRef();
+	Removed.Type = ESkillPartChangeType::Remove;
+	Removed.TargetName = TEXT("Marked");
+	TestErrors(TEXT("The base still reads the removed condition"), 1);
+
+	Upgrade->NewParams.Add(TEXT("Up_Chance"));
+	ChangeEffect(Upgrade, ESkillPartChangeType::Add, NAME_None, TEXT("Up_Hit"))->Chance.ParamName = TEXT("Up_Chance");
+	TestErrors(TEXT("Flat param in a percent field, reported once"), 1);
+
+	ChangeStep(Upgrade, ESkillPartChangeType::Add, NAME_None, MakeWait(Skill, TEXT("Up_Wait")));
+	TestErrors(TEXT("Part of another asset"), 1);
+
+	Upgrade->PresentationSteps.Add(MakeWait(Upgrade, NAME_None));
+	ChangeStep(Upgrade, ESkillPartChangeType::Remove, TEXT("Cast"));
+	TestErrors(TEXT("Whole script and step changes"), 1);
+	return true;
+}
+#endif
 #endif
