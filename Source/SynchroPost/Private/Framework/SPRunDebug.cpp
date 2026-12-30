@@ -4,6 +4,7 @@
 #include "Unit/Unit.h"
 #include "Unit/SkillComponent.h"
 #include "Unit/StatComponent.h"
+#include "Unit/StateComponent.h"
 #include "Skill/CombatEffect.h"
 #include "Skill/CombatHitArea.h"
 #include "Skill/PresentationStep.h"
@@ -13,7 +14,12 @@
 #include "Skill/SkillUpgradeDataAsset.h"
 #include "Slot/UnitSlot.h"
 #include "Slot/UnitSlotComponent.h"
+#include "StatusEffect/StatusEffectDataAsset.h"
+#include "Debug/DebugDrawService.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
 #include "Engine/ObjectLibrary.h"
+#include "EngineUtils.h"
 #include "SynchroPost.h"
 #include "HAL/IConsoleManager.h"
 
@@ -74,6 +80,50 @@ namespace SPRunDebugPrivate
 			[](const TObjectPtr<UCombatEffect>& Effect) { return Effect != nullptr ? FString::Printf(TEXT("%s(%s)"), *Effect->EffectName.ToString(), *Effect->GetClass()->GetName()) : TEXT("(빈 칸)"); }));
 		UE_LOG(LogSP, Display, TEXT("[Upgrade]   연출: %s"), *FString::JoinBy(Skill.EffectSet.PresentationSteps, TEXT(", "),
 			[](const TObjectPtr<UPresentationStep>& Step) { return Step != nullptr ? FString::Printf(TEXT("%s(%s)"), *Step->StepName.ToString(), *Step->GetClass()->GetName()) : TEXT("(빈 칸)"); }));
+	}
+
+	static FDelegateHandle UnitOverlayHandle;
+
+	// 창마다 불린다. 그 창의 월드에 있는 유닛만 그리므로 클라 창에는 복제받은 값이 나온다.
+	// 엔진 기본 글꼴에 한글이 없을 수 있어 스킬 이름 대신 에셋 이름을 쓴다
+	static void DrawUnitOverlay(UCanvas* Canvas, APlayerController* PlayerController)
+	{
+		if (Canvas == nullptr || PlayerController == nullptr)
+		{
+			return;
+		}
+		for (TActorIterator<AUnit> It(PlayerController->GetWorld()); It; ++It)
+		{
+			const FVector ScreenPosition = Canvas->Project(It->GetActorLocation() + FVector(0.0, 0.0, 120.0));
+			const UStatComponent* Stats = It->GetStatComponent();
+			const UStateComponent* States = It->GetStateComponent();
+			const USkillComponent* Skills = It->GetSkillComponent();
+			if (ScreenPosition.Z <= 0.0 || Stats == nullptr || States == nullptr || Skills == nullptr)
+			{
+				continue;
+			}
+
+			FString Text = FString::Printf(TEXT("%s HP=%d"), *It->GetName(), Stats->GetCurrentHealth());
+			for (const FStateTagEntry& State : States->GetStates())
+			{
+				const FString Duration = State.RemainingDuration == StatusEffectConst::Infinite ? TEXT("inf") : FString::FromInt(State.RemainingDuration);
+				Text += FString::Printf(TEXT("\n[State] %s stack=%d turn=%s"), *GetNameSafe(State.DataAsset), State.StackCount, *Duration);
+			}
+			for (const FSkillEntry& Entry : Skills->GetSkillEntries())
+			{
+				if (Entry.Skill == nullptr)
+				{
+					continue;
+				}
+				Text += FString::Printf(TEXT("\n[Skill] %s"), *GetNameSafe(Entry.Skill->GetSkillAsset()));
+				for (const TObjectPtr<const USkillUpgradeDataAsset>& Upgrade : Entry.Skill->GetAppliedUpgrades())
+				{
+					Text += FString::Printf(TEXT(" + %s"), *GetNameSafe(Upgrade));
+				}
+			}
+			Canvas->SetDrawColor(FColor::Yellow);
+			Canvas->DrawText(GEngine->GetMediumFont(), Text, ScreenPosition.X, ScreenPosition.Y);
+		}
 	}
 }
 
@@ -181,7 +231,7 @@ int32 SPRunDebug::FindFirstNodeOfType(const TArray<FStageNode>& Nodes, EStageTyp
 	return FoundIndex;
 }
 
-// ===== 콘솔 명령. sp.Skill.Dump 말고는 모두 서버(호스트) 창에서 =====
+// ===== 콘솔 명령. sp.Skill.Dump, sp.Unit.Overlay 말고는 모두 서버(호스트) 창에서 =====
 
 static FAutoConsoleCommandWithWorld GRunWinCombat(
 	TEXT("sp.Run.WinCombat"),
@@ -305,4 +355,19 @@ static FAutoConsoleCommandWithWorldAndArgs GSkillDump(
 				}
 			}
 		}
+	}));
+
+static FAutoConsoleCommand GUnitOverlay(
+	TEXT("sp.Unit.Overlay"),
+	TEXT("유닛 위에 체력·상태(스택, 남은 턴)·스킬에 적용된 업그레이드를 글자로 띄운다. 다시 치면 끈다. 어느 창에서든 (한 프로세스 PIE면 모든 창에 뜬다)"),
+	FConsoleCommandDelegate::CreateLambda([]()
+	{
+		FDelegateHandle& Handle = SPRunDebugPrivate::UnitOverlayHandle;
+		if (Handle.IsValid())
+		{
+			UDebugDrawService::Unregister(Handle);
+			Handle.Reset();
+			return;
+		}
+		Handle = UDebugDrawService::Register(TEXT("Game"), FDebugDrawDelegate::CreateStatic(&SPRunDebugPrivate::DrawUnitOverlay));
 	}));
