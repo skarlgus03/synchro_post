@@ -1,7 +1,6 @@
 ﻿#include "Framework/CombatTriggerQueue.h"
 #include "Skill/CombatIncident.h"
 #include "Skill/SkillActivation.h"
-#include "Skill/SkillDataAsset.h"
 #include "Skill/SkillInstance.h"
 #include "StatusEffect/StatusEffectDataAsset.h"
 #include "Unit/SkillComponent.h"
@@ -102,12 +101,7 @@ void FCombatTriggerQueue::EnqueueSkills(const AUnit* Unit, const TSharedRef<cons
 	}
 	for (USkillInstance* Skill : Skills->GetSkillsInSlotOrder())
 	{
-		const USkillDataAsset* SkillAsset = Skill->GetSkillAsset();
-		if (SkillAsset == nullptr)
-		{
-			continue;
-		}
-		for (const USkillActivation* Activation : SkillAsset->Activations)
+		for (const USkillActivation* Activation : Skill->GetFinalSkill().Activations)
 		{
 			const USkillActivation_Auto* Auto = Cast<USkillActivation_Auto>(Activation);
 			if (Auto == nullptr || Auto->Trigger.Matches(*Incident, Unit) == false)

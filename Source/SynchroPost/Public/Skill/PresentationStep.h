@@ -76,6 +76,11 @@ protected:
 		const FVector& InOffset = FVector::ZeroVector) const;
 
 	// ======================================== PROPERTIES ========================================
+public:
+	// 업그레이드가 이 Step을 가리키는 이름. 가리킬 것만 적는다. DA 안에서 겹치면 안 된다 (분기 안쪽 포함)
+	UPROPERTY(EditAnywhere, Category = "Step")
+	FName StepName;
+
 private:
 	UPROPERTY(Transient)
 	TObjectPtr<UCombatPresentation> Presentation;

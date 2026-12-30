@@ -9,6 +9,7 @@
 class AUnit;
 class UItemDataAsset;
 class UItemBase;
+class USkillUpgradeDataAsset;
 class UActorChannel;
 
 UCLASS()
@@ -56,6 +57,19 @@ public:
 	// 장착 아이템 스탯모디파이어를 스탯 컴포넌트에게 전달한다.
 	void PushStatModifiersToStatComponent();
 
+	// ----- 스킬 업그레이드 -----
+	// 언제 얻고 바꿀 수 있는지는 얻는 경로가 검사한다. 여기는 목록만 다룬다
+
+	// 같은 것을 여러 번 넣으면 수치 수정이 쌓인다. 이미 가진 것과 규칙이 충돌하면 경고만 남긴다
+	bool S_AddSkillUpgrade(const USkillUpgradeDataAsset* Upgrade);
+	void S_ClearSkillUpgrades();
+
+	// 이 슬롯의 스킬에 적용할 업그레이드 전부. 순서도 모든 기기에서 같아야 한다 (충돌하면 뒤에 있는 것을 쓴다).
+	// 얻는 경로가 늘면 여기에 모은다: 로드아웃 → 찍은 빌드 → 장비
+	TArray<TObjectPtr<const USkillUpgradeDataAsset>> CollectSkillUpgrades() const { return SkillUpgrades; }
+
+	void PushSkillUpgradesToSkillComponent();
+
 	void SetOwnerPlayerState(APlayerState* NewOwner);
 
 	UItemBase* GetEquippedItemByTag(FGameplayTag SlotTag, int32 SlotIndex = 0) const
@@ -89,6 +103,9 @@ protected:
 
 	UFUNCTION()
 	void OnRep_CurrentUnit();
+
+	UFUNCTION()
+	void OnRep_SkillUpgrades();
 
 private:
 	bool HasAuthorityFromOuter() const;
@@ -135,6 +152,10 @@ protected:
 	// 이 슬롯의 유닛을 조종하는 플레이어
 	UPROPERTY(ReplicatedUsing = OnRep_OwnerPlayerState, BlueprintReadOnly, Category = "Slot|OwnerShip")
 	TObjectPtr<APlayerState> OwnerPlayerState;
+
+	// 고른 업그레이드. 합친 결과는 복제하지 않고 각 기기가 만든다. 유닛의 캐릭터가 바뀌면 비운다
+	UPROPERTY(ReplicatedUsing = OnRep_SkillUpgrades)
+	TArray<TObjectPtr<const USkillUpgradeDataAsset>> SkillUpgrades;
 
 	// 재접속하면 PS가 다른 객체로 되살아나므로(AGameMode::FindInactivePlayer) 원래 주인은 포인터가 아니라 번호로 기억한다.
 	// OwnerPlayerState는 지금 조종하는 사람(주인이 없으면 호스트). 복제하지 않는다.

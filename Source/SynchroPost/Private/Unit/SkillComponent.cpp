@@ -7,6 +7,7 @@
 #include "Net/UnrealNetwork.h"
 #include "Skill/SkillDataAsset.h"
 #include "Skill/SkillActivation.h"
+#include "Skill/SkillUpgradeDataAsset.h"
 #include "Unit/StatComponent.h"
 #include "Framework/TurnManager.h"
 #include "Framework/CombatEventComponent.h"
@@ -77,6 +78,51 @@ void USkillComponent::InitializeSkillComponent(const UUnitDataAsset* UnitDataAss
 	}
 
 	S_RefreshSkillCooldowns();
+	OnSkillEntriesChangedEvent.Broadcast();
+}
+
+void USkillComponent::SetSkillUpgrades(const TArray<TObjectPtr<const USkillUpgradeDataAsset>>& NewUpgrades)
+{
+	if (SkillUpgrades == NewUpgrades)
+	{
+		return;
+	}
+	SkillUpgrades = NewUpgrades;
+
+	const AUnit* Unit = Cast<AUnit>(GetOwner());
+	UCombatEventComponent* EventComp = Unit != nullptr ? Unit->GetCombatEventComponent() : nullptr;
+	if (EventComp == nullptr || EventComp->IsInAction() == false)
+	{
+		ApplySkillUpgrades();
+		return;
+	}
+	// 나중에 묶인 것이 먼저 불리므로 (MulticastDelegateBase.h Broadcast) 턴 매니저가 다음 턴을 시작하기 전에 합쳐진다
+	if (ActionFinishedHandle.IsValid() == false)
+	{
+		ActionFinishedHandle = EventComp->OnActionFinishedEvent.AddUObject(this, &USkillComponent::HandleActionFinished);
+	}
+}
+
+void USkillComponent::HandleActionFinished()
+{
+	const AUnit* Unit = Cast<AUnit>(GetOwner());
+	if (UCombatEventComponent* EventComp = Unit != nullptr ? Unit->GetCombatEventComponent() : nullptr)
+	{
+		EventComp->OnActionFinishedEvent.Remove(ActionFinishedHandle);
+	}
+	ActionFinishedHandle.Reset();
+	ApplySkillUpgrades();
+}
+
+void USkillComponent::ApplySkillUpgrades()
+{
+	for (const TPair<TObjectPtr<USkillDataAsset>, TObjectPtr<USkillInstance>>& Pair : SkillInstanceByAsset)
+	{
+		if (Pair.Value != nullptr)
+		{
+			Pair.Value->ApplyUpgrades(SkillUpgrades);
+		}
+	}
 	OnSkillEntriesChangedEvent.Broadcast();
 }
 
@@ -238,6 +284,7 @@ USkillInstance* USkillComponent::GetOrCreateInstance(USkillDataAsset* SkillAsset
 
 	USkillInstance* Instance = NewObject<USkillInstance>(this);
 	Instance->InitializeSkill(SkillAsset, this);
+	Instance->ApplyUpgrades(SkillUpgrades);
 	SkillInstanceByAsset.Add(SkillAsset, Instance);
 	return Instance;
 }

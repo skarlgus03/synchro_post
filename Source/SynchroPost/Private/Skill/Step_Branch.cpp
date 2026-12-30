@@ -13,6 +13,31 @@ const TArray<TObjectPtr<UPresentationStep>>& UStep_Branch::ChooseSteps(const FEf
 	return Chosen != nullptr ? Chosen->Steps : ElseSteps;
 }
 
+void UStep_Branch::CollectNestedSteps(TArray<const UPresentationStep*>& OutSteps) const
+{
+	auto CollectFrom = [&OutSteps](const TArray<TObjectPtr<UPresentationStep>>& Steps)
+	{
+		for (const UPresentationStep* Step : Steps)
+		{
+			if (Step == nullptr)
+			{
+				continue;
+			}
+			OutSteps.Add(Step);
+			if (const UStep_Branch* Branch = Cast<UStep_Branch>(Step))
+			{
+				Branch->CollectNestedSteps(OutSteps);
+			}
+		}
+	};
+
+	for (const FPresentationBranchCase& Case : Cases)
+	{
+		CollectFrom(Case.Steps);
+	}
+	CollectFrom(ElseSteps);
+}
+
 void UStep_Branch::CollectErrors(const FEffectSetNames& KnownNames, TArray<FText>& OutErrors) const
 {
 	auto CollectFromSteps = [&](const TArray<TObjectPtr<UPresentationStep>>& Steps)

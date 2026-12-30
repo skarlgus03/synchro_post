@@ -9,6 +9,7 @@
 #include "SPCombatEventStructure.generated.h"
 
 class AUnit;
+class USkillUpgradeDataAsset;
 struct FStateTagEntry;
 
 // 이동 중 한 번에 걸은 구간. 도중에 GridTrigger가 발동하면 거기서 끊긴다
@@ -95,6 +96,11 @@ struct FEffectEventPayload
 	// 출처 DA의 몇 번째 본체인가. 스킬은 항상 0, 상태이상은 Triggers의 순서. INDEX_NONE이면 본체 없이 난 일 (상태의 지속 시간이 끝남)
 	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
 	int32 BodyIndex = 0;
+
+	// 쓴 순간 이 스킬에 들어가 있던 업그레이드. 스킬이 아니면 비어 있다.
+	// 재생할 때 유닛의 지금 목록을 읽으면, 쓰고 바로 장비를 바꿨을 때 다른 모습이 나온다
+	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
+	TArray<TObjectPtr<const USkillUpgradeDataAsset>> SkillUpgrades;
 
 	// 모션과 애님 큐를 맡는 유닛. 스킬 = 시전자, 상태이상 = 걸린 유닛, 주인 없는 함정 = 없음
 	UPROPERTY(BlueprintReadOnly, Category = "Combat Event")
