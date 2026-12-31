@@ -317,8 +317,11 @@ struct FANCYDETAILSCORE_API FFancyLayoutModel
 	/** 우측 프리뷰 패널 표시 여부 (실제 프리뷰 대상이 0개면 true여도 자동 숨김). */
 	bool bShowPreviewPanel = true;
 
-	/** IDetailsView 스타일 밀도 옵션 (true = Card, false = Classic). */
-	bool bUseCardStyle = false;
+	/** IDetailsView 스타일 밀도 옵션 (true = Card 기본값, false = Classic). */
+	bool bUseCardStyle = true;
+
+	/** FancyDetails 창 전체 DPI 스케일 배율 (0.85 ~ 1.35, SDPIScaler 전용). */
+	float UIScale = 1.0f;
 
 	/** 기본 테마 프리셋 이름 (.fancytheme.json 또는 내장 프리셋). */
 	FName ThemeName = FName(TEXT("DefaultDark"));

@@ -2,13 +2,19 @@
 
 #include "Core/FancyPanelRegistry.h"
 #include "Core/FancyTheme.h"
+#include "DetailCategoryBuilder.h"
+#include "DetailLayoutBuilder.h"
 #include "DetailsViewStyleKey.h"
 #include "Editor.h"
 #include "FancyDetailsCoreModule.h"
 #include "FancyDetailsEditorModule.h"
 #include "FancyDetailsToolMenuContext.h"
+#include "FileHelpers.h"
+#include "Framework/MultiBox/MultiBoxBuilder.h"
 #include "HotReload/FancyStyleHotReloadWatcher.h"
+#include "IDetailCustomization.h"
 #include "IDetailsView.h"
+#include "Input/Events.h"
 #include "Modules/ModuleManager.h"
 #include "Panels/SFancyAssetBrowserPanel.h"
 #include "Panels/SFancyCategoryDetailsPanel.h"
@@ -16,13 +22,19 @@
 #include "Panels/SFancyPreview2DPanel.h"
 #include "PropertyEditorModule.h"
 #include "Serialization/FancyStyleSheetSerializer.h"
+#include "Style/FancyUIPrimitives.h"
 #include "Styling/AppStyle.h"
 #include "ToolMenus.h"
 #include "UObject/Package.h"
 #include "UObject/UObjectGlobals.h"
+#include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SComboButton.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SDPIScaler.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/Layout/SSplitter.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SNullWidget.h"
@@ -33,8 +45,59 @@
 namespace SFancyDetailsWindowPrivate
 {
 	constexpr float ValidationDebounceSeconds = 0.4f;
+	constexpr float MinDrawerFraction = 0.10f;
+	constexpr float MaxDrawerFraction = 0.45f;
 	const FName MasterDetailWidgetTypeName(TEXT("SFancyMasterDetailPanel"));
 	const FName Preview2DWidgetTypeName(TEXT("SFancyPreview2DPanel"));
+
+	/** All 탭의 IDetailsView에도 카테고리 틴트와 커스텀 프로퍼티 라벨 폰트·여백을 일관 적용한다. */
+	class FFancyAllDetailsCustomization : public IDetailCustomization
+	{
+	public:
+		FFancyAllDetailsCustomization(
+			TWeakPtr<FFancyDetailsContext> InContext,
+			TWeakPtr<FFancyUIThemeBrushes> InBrushes)
+			: ContextWeak(InContext)
+			, BrushesWeak(InBrushes)
+		{
+		}
+
+		virtual void CustomizeDetails(IDetailLayoutBuilder& DetailBuilder) override
+		{
+			TSharedPtr<FFancyDetailsContext> PinnedContext = ContextWeak.Pin();
+			TSharedPtr<FFancyUIThemeBrushes> PinnedBrushes = BrushesWeak.Pin();
+			if (PinnedContext.IsValid() == false)
+			{
+				return;
+			}
+
+			const FLinearColor Tint = PinnedContext->GetTheme().CategoryHeaderTint;
+			TArray<FName> CategoryNames;
+			DetailBuilder.GetCategoryNames(CategoryNames);
+			for (const FName CategoryName : CategoryNames)
+			{
+				IDetailCategoryBuilder& Category = DetailBuilder.EditCategory(CategoryName);
+				Category.SetColor(Tint);
+
+				if (PinnedBrushes.IsValid())
+				{
+					TArray<TSharedRef<IPropertyHandle>> DefaultProps;
+					Category.GetDefaultProperties(DefaultProps, /*bSimpleProperties*/ true, /*bAdvancedProperties*/ true);
+					for (const TSharedRef<IPropertyHandle>& PropHandle : DefaultProps)
+					{
+						if (IDetailPropertyRow* Row = DetailBuilder.EditDefaultProperty(PropHandle))
+						{
+							FancyUI::ApplyFancyPropertyRowStyle(*Row, PropHandle, PinnedBrushes.ToSharedRef());
+						}
+					}
+				}
+			}
+		}
+
+	private:
+		TWeakPtr<FFancyDetailsContext> ContextWeak;
+		TWeakPtr<FFancyUIThemeBrushes> BrushesWeak;
+	};
 }
 
 SFancyDetailsWindow::~SFancyDetailsWindow()
@@ -129,6 +192,9 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 	Context = MakeShared<FFancyDetailsContext>();
 	Context->SetTargetObject(InArgs._TargetObject);
 
+	ThemeBrushes = MakeShared<FFancyUIThemeBrushes>(Context->GetTheme());
+	TSharedRef<FFancyUIThemeBrushes> Brushes = ThemeBrushes.ToSharedRef();
+
 	bBrowserExpanded = Context->GetLayoutModel().bShowAssetBrowser && Context->IsTargetAsset();
 	bPreviewExpanded = Context->GetLayoutModel().bShowPreviewPanel;
 
@@ -159,7 +225,8 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 		&SFancyDetailsWindow::HandleExternalObjectPropertyChanged);
 
 	SAssignNew(AssetBrowserPanel, SFancyAssetBrowserPanel)
-		.Context(Context);
+		.Context(Context)
+		.ThemeBrushes(ThemeBrushes);
 
 	FFancyPanelBuildArgs Preview2DBuildArgs;
 	Preview2DBuildArgs.Context = Context;
@@ -210,118 +277,141 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 		}
 	}
 
-	ChildSlot
-	[
-		SNew(SBorder)
-		.BorderImage(FAppStyle::GetBrush(TEXT("WhiteBrush")))
-		.BorderBackgroundColor(this, &SFancyDetailsWindow::GetShellBackgroundColor)
+	// 중앙 메인 카드 (언더라인 탭 바 + ContentSwitcher 또는 Full Custom Override)
+	CenterMainCard = SNew(SBorder)
+		.BorderImage(&Brushes->CardBrush)
+		.Padding(0.0f)
+		[
+			SAssignNew(WorkspaceSwitcher, SWidgetSwitcher)
+
+			+ SWidgetSwitcher::Slot()
+			[
+				SNew(SVerticalBox)
+
+				// 가로 스크롤 지원 언더라인 탭 바
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.Padding(6.0f, 0.0f)
+				[
+					SNew(SScrollBox)
+					.Orientation(Orient_Horizontal)
+					.ScrollBarVisibility(EVisibility::Collapsed)
+
+					+ SScrollBox::Slot()
+					[
+						SAssignNew(TabBarBox, SHorizontalBox)
+					]
+				]
+
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				[
+					FancyUI::MakeHorizontalDivider(Brushes)
+				]
+
+				+ SVerticalBox::Slot()
+				.FillHeight(1.0f)
+				[
+					SAssignNew(ContentSwitcher, SWidgetSwitcher)
+				]
+			]
+
+			+ SWidgetSwitcher::Slot()
+			[
+				SAssignNew(FullCustomHost, SBox)
+			]
+		];
+
+	// 우측 프리뷰 드로어 카드 (1차 범위: 외곽 둥근 카드 프레임 + 상단 세그먼트 스위처만 정돈, 2D/3D 내부는 유지)
+	PreviewDrawerCard = SNew(SBorder)
+		.BorderImage(&Brushes->CardBrush)
 		.Padding(0.0f)
 		[
 			SNew(SVerticalBox)
 
 			+ SVerticalBox::Slot()
 			.AutoHeight()
-			.Padding(6.0f, 4.0f)
 			[
-				SAssignNew(ToolbarHost, SBox)
-			]
-
-			+ SVerticalBox::Slot()
-			.AutoHeight()
-			.Padding(6.0f, 0.0f, 6.0f, 4.0f)
-			[
-				SAssignNew(ValidationBannerHost, SBox)
-				.Visibility(this, &SFancyDetailsWindow::GetValidationBannerVisibility)
+				SAssignNew(PreviewModeSwitcherHost, SBox)
+				.Visibility(this, &SFancyDetailsWindow::GetPreviewModeSwitcherVisibility)
 			]
 
 			+ SVerticalBox::Slot()
 			.FillHeight(1.0f)
 			[
-				SNew(SHorizontalBox)
+				SAssignNew(PreviewContentSwitcher, SWidgetSwitcher)
 
-				+ SHorizontalBox::Slot()
-				.AutoWidth()
+				+ SWidgetSwitcher::Slot()
 				[
-					SNew(SBox)
-					.WidthOverride(220.0f)
-					.Visibility(this, &SFancyDetailsWindow::GetBrowserDrawerVisibility)
-					[
-						AssetBrowserPanel.ToSharedRef()
-					]
+					Preview2DWidget.IsValid() ? Preview2DWidget.ToSharedRef() : SNullWidget::NullWidget
 				]
 
-				+ SHorizontalBox::Slot()
-				.FillWidth(1.0f)
+				+ SWidgetSwitcher::Slot()
 				[
-					SAssignNew(WorkspaceSwitcher, SWidgetSwitcher)
+					Preview3DWidget.IsValid() ? Preview3DWidget.ToSharedRef() : SNullWidget::NullWidget
+				]
 
-					+ SWidgetSwitcher::Slot()
-					[
-						SNew(SHorizontalBox)
+				+ SWidgetSwitcher::Slot()
+				[
+					PreviewUMGWidget.IsValid() ? PreviewUMGWidget.ToSharedRef() : SNullWidget::NullWidget
+				]
+			]
+		];
 
-						+ SHorizontalBox::Slot()
-						.FillWidth(1.0f)
-						[
-							SNew(SVerticalBox)
+	ChildSlot
+	[
+		SNew(SDPIScaler)
+		.DPIScale(this, &SFancyDetailsWindow::GetWindowDPIScale)
+		[
+			SNew(SBorder)
+			.BorderImage(&Brushes->ShellBrush)
+			.Padding(0.0f)
+			[
+				SNew(SVerticalBox)
 
-							+ SVerticalBox::Slot()
-							.AutoHeight()
-							.Padding(6.0f, 2.0f)
-							[
-								SAssignNew(TabBarBox, SHorizontalBox)
-							]
+				// 1. 상단 Asset Header (에셋명 · Unsaved · 클래스 칩 · 상태 필 · Save Asset)
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				[
+					BuildAssetHeaderWidget()
+				]
 
-							+ SVerticalBox::Slot()
-							.FillHeight(1.0f)
-							[
-								SAssignNew(ContentSwitcher, SWidgetSwitcher)
-							]
-						]
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				[
+					FancyUI::MakeHorizontalDivider(Brushes)
+				]
 
-						+ SHorizontalBox::Slot()
-						.AutoWidth()
-						[
-							SNew(SBox)
-							.WidthOverride(340.0f)
-							.Visibility(this, &SFancyDetailsWindow::GetPreviewDrawerVisibility)
-							[
-								SNew(SVerticalBox)
+				// 2. 정리된 3구역 Toolbar (좌: PANELS LED 토글 + View 메뉴 / 우: UToolMenus Actions·Tools·DataBridge)
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				[
+					BuildToolbarBarWidget()
+				]
 
-								+ SVerticalBox::Slot()
-								.AutoHeight()
-								[
-									SAssignNew(PreviewModeSwitcherHost, SBox)
-									.Visibility(this, &SFancyDetailsWindow::GetPreviewModeSwitcherVisibility)
-								]
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				[
+					FancyUI::MakeHorizontalDivider(Brushes)
+				]
 
-								+ SVerticalBox::Slot()
-								.FillHeight(1.0f)
-								[
-									SAssignNew(PreviewContentSwitcher, SWidgetSwitcher)
+				// 3. 반투명 검증 배너 (이슈 시에만 표시)
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.Padding(8.0f, 8.0f, 8.0f, 0.0f)
+				[
+					SAssignNew(ValidationBannerHost, SBox)
+					.Visibility(this, &SFancyDetailsWindow::GetValidationBannerVisibility)
+				]
 
-									+ SWidgetSwitcher::Slot()
-									[
-										Preview2DWidget.IsValid() ? Preview2DWidget.ToSharedRef() : SNullWidget::NullWidget
-									]
-
-									+ SWidgetSwitcher::Slot()
-									[
-										Preview3DWidget.IsValid() ? Preview3DWidget.ToSharedRef() : SNullWidget::NullWidget
-									]
-
-									+ SWidgetSwitcher::Slot()
-									[
-										PreviewUMGWidget.IsValid() ? PreviewUMGWidget.ToSharedRef() : SNullWidget::NullWidget
-									]
-								]
-							]
-						]
-					]
-
-					+ SWidgetSwitcher::Slot()
-					[
-						SAssignNew(FullCustomHost, SBox)
-					]
+				// 4. 3단 SSplitter 워크스페이스 (에셋 브라우저 | 중앙 메인 | 우측 프리뷰)
+				+ SVerticalBox::Slot()
+				.FillHeight(1.0f)
+				.Padding(8.0f)
+				[
+					SAssignNew(MainSplitter, SSplitter)
+					.Orientation(Orient_Horizontal)
+					.PhysicalSplitterHandleSize(6.0f)
 				]
 			]
 		]
@@ -335,12 +425,51 @@ void SFancyDetailsWindow::Construct(const FArguments& InArgs)
 	RebuildToolbar();
 	bLastHasPreviewItems = HasAnyPreviewItems();
 	EndPreviewSyncBatch();
+	RebuildMainSplitterSlots(/*bForceRebuild*/ true);
 }
 
 void SFancyDetailsWindow::PostUndo(bool bSuccess)
 {
 	ScheduleDebouncedValidation();
 	RefreshAllPreviewAndCustomControls();
+}
+
+FReply SFancyDetailsWindow::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent)
+{
+	const FKey Key = InKeyEvent.GetKey();
+
+	// Ctrl+S (Shift 미포함): 현재 편집 중인 DataAsset 패키지 즉시 저장
+	if (InKeyEvent.IsControlDown() && InKeyEvent.IsShiftDown() == false && InKeyEvent.IsAltDown() == false && Key == EKeys::S)
+	{
+		if (Context.IsValid() && Context->IsTargetAsset())
+		{
+			HandleSaveAssetClicked();
+			return FReply::Handled();
+		}
+	}
+
+	// F5: IsDataValid 즉시 재검증
+	if (Key == EKeys::F5)
+	{
+		HandleRevalidate();
+		return FReply::Handled();
+	}
+
+	// 텍스트 입력 중이 아닐 때 활성 Master-Detail 탭으로 Delete / Ctrl+D / Alt+Up/Down 포워딩
+	if (FancyUI::IsEditableTextFocused() == false && IsFullOverrideActive() == false)
+	{
+		const int32 FirstContainerTabIdx = 1 + CategoryPanels.Num();
+		const int32 ActiveContainerIndex = ActiveTabIndex - FirstContainerTabIdx;
+		if (TSharedPtr<SFancyMasterDetailPanel> ActiveMaster = GetMasterDetailPanel(ActiveContainerIndex))
+		{
+			if (ActiveMaster->HandleShortcutKey(InKeyEvent))
+			{
+				return FReply::Handled();
+			}
+		}
+	}
+
+	return SCompoundWidget::OnKeyDown(MyGeometry, InKeyEvent);
 }
 
 void SFancyDetailsWindow::PostRedo(bool bSuccess)
@@ -447,6 +576,7 @@ bool SFancyDetailsWindow::IsBrowserVisible() const
 void SFancyDetailsWindow::SetBrowserExpanded(bool bDoExpand)
 {
 	bBrowserExpanded = bDoExpand;
+	RebuildMainSplitterSlots();
 }
 
 bool SFancyDetailsWindow::HasAnyPreviewItems() const
@@ -486,11 +616,31 @@ void SFancyDetailsWindow::SetPreviewExpanded(bool bDoExpand)
 	SyncPreviewPanelVisibility();
 }
 
+void SFancyDetailsWindow::SetSavedBrowserFraction(float InFraction)
+{
+	SavedBrowserFraction = FMath::Clamp(InFraction, SFancyDetailsWindowPrivate::MinDrawerFraction, SFancyDetailsWindowPrivate::MaxDrawerFraction);
+}
+
+void SFancyDetailsWindow::SetSavedPreviewFraction(float InFraction)
+{
+	SavedPreviewFraction = FMath::Clamp(InFraction, SFancyDetailsWindowPrivate::MinDrawerFraction, SFancyDetailsWindowPrivate::MaxDrawerFraction);
+}
+
+int32 SFancyDetailsWindow::GetMainSplitterSlotCount() const
+{
+	if (MainSplitter.IsValid() && MainSplitter->GetChildren() != nullptr)
+	{
+		return MainSplitter->GetChildren()->Num();
+	}
+	return 0;
+}
+
 void SFancyDetailsWindow::SetActivePreviewModeIndex(int32 NewModeIndex)
 {
 	ActivePreviewModeIndex = FMath::Clamp(NewModeIndex, 0, 2);
 	bHasUserPreviewModeOverride = true;
 	SyncPreviewPanelVisibility();
+	RebuildPreviewModeSwitcher();
 }
 
 void SFancyDetailsWindow::ScheduleDebouncedValidation()
@@ -512,6 +662,621 @@ void SFancyDetailsWindow::ScheduleDebouncedValidation()
 			return false;
 		}),
 		SFancyDetailsWindowPrivate::ValidationDebounceSeconds);
+}
+
+TSharedRef<SWidget> SFancyDetailsWindow::BuildAssetHeaderWidget()
+{
+	TSharedRef<FFancyUIThemeBrushes> Brushes = ThemeBrushes.ToSharedRef();
+
+	return SNew(SBorder)
+		.BorderImage(&Brushes->HeaderBrush)
+		.Padding(FMargin(12.0f, 7.0f))
+		[
+			SNew(SHorizontalBox)
+
+			// 에셋 아이콘 배지
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(0.0f, 0.0f, 8.0f, 0.0f)
+			[
+				SNew(SBox)
+				.WidthOverride(26.0f)
+				.HeightOverride(26.0f)
+				[
+					SNew(SBorder)
+					.BorderImage(&Brushes->AccentIconBadgeBrush)
+					.HAlign(HAlign_Center)
+					.VAlign(VAlign_Center)
+					.Padding(0.0f)
+					[
+						SNew(SImage)
+						.Image(FAppStyle::GetBrush(TEXT("Icons.Details")))
+						.DesiredSizeOverride(FVector2D(14.0f, 14.0f))
+						.ColorAndOpacity_Lambda([Brushes]()
+						{
+							return FSlateColor(Brushes->CachedTheme.AccentColor);
+						})
+					]
+				]
+			]
+
+			// 에셋명
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(0.0f, 0.0f, 8.0f, 0.0f)
+			[
+				SNew(STextBlock)
+				.Text(this, &SFancyDetailsWindow::GetAssetDisplayNameText)
+				.Font_Lambda([Brushes]() { return Brushes->GetAssetTitleFont(); })
+				.ColorAndOpacity_Lambda([Brushes]()
+				{
+					return FSlateColor(Brushes->CachedTheme.TextPrimaryColor);
+				})
+			]
+
+			// Unsaved 필 (Dirty일 때만 표시)
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(0.0f, 0.0f, 7.0f, 0.0f)
+			[
+				SNew(SBorder)
+				.Visibility(this, &SFancyDetailsWindow::GetDirtyPillVisibility)
+				.BorderImage(&Brushes->DirtyPillBrush)
+				.Padding(FMargin(7.0f, 2.0f))
+				[
+					SNew(SHorizontalBox)
+
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					.VAlign(VAlign_Center)
+					.Padding(0.0f, 0.0f, 4.0f, 0.0f)
+					[
+						SNew(SBox)
+						.WidthOverride(6.0f)
+						.HeightOverride(6.0f)
+						[
+							SNew(SBorder)
+							.BorderImage(&Brushes->DirtyDotBrush)
+							.Padding(0.0f)
+						]
+					]
+
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					.VAlign(VAlign_Center)
+					[
+						SNew(STextBlock)
+						.Text(LOCTEXT("UnsavedPill", "Unsaved"))
+						.Font_Lambda([Brushes]() { return Brushes->GetSubtextFont(); })
+						.ColorAndOpacity_Lambda([Brushes]()
+						{
+							return FSlateColor(Brushes->CachedTheme.IsLightTheme()
+								? FLinearColor(0.68f, 0.34f, 0.02f, 1.0f)
+								: FLinearColor(0.98f, 0.75f, 0.22f, 1.0f));
+						})
+					]
+				]
+			]
+
+			// UClass 모노스페이스 필
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			[
+				SNew(SBorder)
+				.BorderImage(&Brushes->ElevatedChipBrush)
+				.Padding(FMargin(7.0f, 2.0f))
+				[
+					SNew(STextBlock)
+					.Text(this, &SFancyDetailsWindow::GetTargetClassNameText)
+					.Font_Lambda([Brushes]() { return Brushes->GetMonoBadgeFont(); })
+					.ColorAndOpacity_Lambda([Brushes]()
+					{
+						return FSlateColor(Brushes->CachedTheme.TextMutedColor);
+					})
+				]
+			]
+
+			// 우측 여백 채움
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.0f)
+			[
+				SNullWidget::NullWidget
+			]
+
+			// 검증 상태 필 (클릭 시 즉시 Revalidate)
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(0.0f, 0.0f, 8.0f, 0.0f)
+			[
+				SNew(SButton)
+				.ButtonStyle(&Brushes->GhostButtonStyle)
+				.ContentPadding(FMargin(0.0f))
+				.ToolTipText(LOCTEXT("StatusPillTip", "Click to run IsDataValid immediately (F5)."))
+				.OnClicked(this, &SFancyDetailsWindow::HandleStatusPillClicked)
+				[
+					SNew(SBorder)
+					.BorderImage(this, &SFancyDetailsWindow::GetStatusPillBrush)
+					.Padding(FMargin(9.0f, 3.0f))
+					[
+						SNew(STextBlock)
+						.Text(this, &SFancyDetailsWindow::GetStatusPillText)
+						.Font_Lambda([Brushes]() { return Brushes->GetSubtextFont(); })
+						.ColorAndOpacity(this, &SFancyDetailsWindow::GetStatusPillTextColor)
+					]
+				]
+			]
+
+			// Save Asset 버튼 (Dirty일 때 Primary 강조, 미변경 시 비활성)
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			[
+				SNew(SBox)
+				.HeightOverride(24.0f)
+				.Visibility(this, &SFancyDetailsWindow::GetAssetOnlyVisibility)
+				[
+					SNew(SButton)
+					.ButtonStyle(&Brushes->PrimaryButtonStyle)
+					.ToolTipText(LOCTEXT("SaveAssetBtnTip", "Save the currently edited asset package (.uasset) (Ctrl+S)."))
+					.IsEnabled(this, &SFancyDetailsWindow::IsTargetAssetDirty)
+					.OnClicked(this, &SFancyDetailsWindow::HandleSaveAssetClicked)
+					[
+						SNew(SHorizontalBox)
+
+						+ SHorizontalBox::Slot()
+						.AutoWidth()
+						.VAlign(VAlign_Center)
+						.Padding(0.0f, 0.0f, 5.0f, 0.0f)
+						[
+							SNew(SImage)
+							.Image(FAppStyle::GetBrush(TEXT("Icons.Save")))
+							.DesiredSizeOverride(FVector2D(12.0f, 12.0f))
+							.ColorAndOpacity(FLinearColor::White)
+						]
+
+						+ SHorizontalBox::Slot()
+						.AutoWidth()
+						.VAlign(VAlign_Center)
+						[
+							SNew(STextBlock)
+							.Text(LOCTEXT("SaveAssetBtn", "Save Asset"))
+							.Font_Lambda([Brushes]() { return Brushes->GetBodyFont(/*bIsBold*/ true); })
+							.ColorAndOpacity(FLinearColor::White)
+						]
+					]
+				]
+			]
+		];
+}
+
+TSharedRef<SWidget> SFancyDetailsWindow::BuildToolbarBarWidget()
+{
+	TSharedRef<FFancyUIThemeBrushes> Brushes = ThemeBrushes.ToSharedRef();
+
+	return SNew(SBorder)
+		.BorderImage(&Brushes->ShellBrush)
+		.Padding(FMargin(10.0f, 5.0f))
+		[
+			SNew(SHorizontalBox)
+
+			// 좌측 Zone 1: PANELS LED 토글 캡슐 (Assets / Preview)
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(0.0f, 0.0f, 6.0f, 0.0f)
+			[
+				SNew(SHorizontalBox)
+				.Visibility(this, &SFancyDetailsWindow::GetPanelsTrackVisibility)
+
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				.VAlign(VAlign_Center)
+				[
+					SNew(SBorder)
+					.BorderImage(&Brushes->TrackBrush)
+					.Padding(FMargin(2.0f))
+					[
+						SNew(SHorizontalBox)
+
+						+ SHorizontalBox::Slot()
+						.AutoWidth()
+						[
+							SNew(SBox)
+							.Visibility(this, &SFancyDetailsWindow::GetAssetOnlyVisibility)
+							[
+								FancyUI::MakePanelToggleButton(
+									Brushes,
+									Brushes->SidePanelLeftCloseBrush.Get(),
+									Brushes->SidePanelLeftOpenBrush.Get(),
+									LOCTEXT("AssetsPanelToggle", "Assets"),
+									LOCTEXT("AssetsPanelToggleTip", "Show or hide the left same-class asset browser."),
+									TAttribute<bool>::CreateSP(this, &SFancyDetailsWindow::IsBrowserVisible),
+									FOnClicked::CreateSP(this, &SFancyDetailsWindow::HandleBrowserToggleClicked))
+							]
+						]
+
+						+ SHorizontalBox::Slot()
+						.AutoWidth()
+						.Padding(2.0f, 0.0f, 0.0f, 0.0f)
+						[
+							SNew(SBox)
+							.Visibility(this, &SFancyDetailsWindow::GetPreviewToggleVisibility)
+							[
+								FancyUI::MakePanelToggleButton(
+									Brushes,
+									Brushes->SidePanelRightCloseBrush.Get(),
+									Brushes->SidePanelRightOpenBrush.Get(),
+									LOCTEXT("PreviewPanelToggle", "Preview"),
+									LOCTEXT("PreviewPanelToggleTip", "Show or hide the right 2D/3D preview panel (soft assets stay unloaded while hidden)."),
+									TAttribute<bool>::CreateSP(this, &SFancyDetailsWindow::IsPreviewPanelVisible),
+									FOnClicked::CreateSP(this, &SFancyDetailsWindow::HandlePreviewToggleClicked))
+							]
+						]
+					]
+				]
+
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				.VAlign(VAlign_Center)
+				.Padding(6.0f, 0.0f, 0.0f, 0.0f)
+				[
+					FancyUI::MakeVerticalDivider(Brushes, 18.0f)
+				]
+			]
+
+			// 좌측 Zone 2: View ▾ 드롭다운 (Theme + Details Style + Export Layout JSON)
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			[
+				SNew(SComboButton)
+				.ComboButtonStyle(&FAppStyle::Get().GetWidgetStyle<FComboButtonStyle>(TEXT("SimpleComboButton")))
+				.HasDownArrow(true)
+				.ToolTipText(LOCTEXT("ViewDropdownTip", "Change theme preset, Card/Classic density, or export layout JSON (.fancystyle.json)."))
+				.OnGetMenuContent(this, &SFancyDetailsWindow::BuildViewDropdownMenu)
+				.ButtonContent()
+				[
+					SNew(SHorizontalBox)
+
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					.VAlign(VAlign_Center)
+					.Padding(0.0f, 0.0f, 5.0f, 0.0f)
+					[
+						SNew(SImage)
+						.Image(FAppStyle::GetBrush(TEXT("Icons.Layout")))
+						.DesiredSizeOverride(FVector2D(13.0f, 13.0f))
+						.ColorAndOpacity_Lambda([Brushes]()
+						{
+							return FSlateColor(Brushes->CachedTheme.TextMutedColor);
+						})
+					]
+
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					.VAlign(VAlign_Center)
+					[
+						SNew(STextBlock)
+						.Text(this, &SFancyDetailsWindow::GetViewDropdownLabelText)
+						.Font_Lambda([Brushes]() { return Brushes->GetBodyFont(); })
+						.ColorAndOpacity_Lambda([Brushes]()
+						{
+							return FSlateColor(Brushes->CachedTheme.TextPrimaryColor);
+						})
+					]
+				]
+			]
+
+			// 좌우 분리 여백
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.0f)
+			[
+				SNullWidget::NullWidget
+			]
+
+			// 우측 Zone 3: UToolMenus("FancyDetails.Toolbar") (Actions + Tools + DataBridge 확장)
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			[
+				SAssignNew(ToolbarHost, SBox)
+			]
+		];
+}
+
+TSharedRef<SWidget> SFancyDetailsWindow::BuildViewDropdownMenu()
+{
+	FMenuBuilder MenuBuilder(/*bInShouldCloseWindowAfterMenuSelection*/ true, nullptr);
+	TWeakPtr<FFancyDetailsContext> ContextWeak = Context;
+	TWeakPtr<SFancyDetailsWindow> SelfWeak = StaticCastSharedRef<SFancyDetailsWindow>(AsShared());
+
+	MenuBuilder.BeginSection(TEXT("FancyThemeSection"), LOCTEXT("MenuSectionTheme", "Theme"));
+	{
+		for (const FFancyThemeData& Theme : FFancyThemeData::GetAvailableThemes())
+		{
+			const FName ThemeName = Theme.ThemeName;
+			MenuBuilder.AddMenuEntry(
+				Theme.DisplayName,
+				FText::Format(LOCTEXT("ThemeItemTip", "Apply color theme '{0}'."), Theme.DisplayName),
+				FSlateIcon(),
+				FUIAction(
+					FExecuteAction::CreateLambda([ContextWeak, ThemeName]()
+					{
+						if (TSharedPtr<FFancyDetailsContext> Ctx = ContextWeak.Pin())
+						{
+							Ctx->SetThemeByName(ThemeName);
+						}
+					}),
+					FCanExecuteAction(),
+					FIsActionChecked::CreateLambda([ContextWeak, ThemeName]() -> bool
+					{
+						TSharedPtr<FFancyDetailsContext> Ctx = ContextWeak.Pin();
+						return Ctx.IsValid() && Ctx->GetTheme().ThemeName == ThemeName;
+					})),
+				NAME_None,
+				EUserInterfaceActionType::RadioButton);
+		}
+	}
+	MenuBuilder.EndSection();
+
+	MenuBuilder.BeginSection(TEXT("FancyDensitySection"), LOCTEXT("MenuSectionDensity", "Details Style"));
+	{
+		MenuBuilder.AddMenuEntry(
+			LOCTEXT("StyleCardOption", "Card (Rounded · Spaced)"),
+			LOCTEXT("StyleCardTip", "Use UE5 Card DetailsView layout with outer margins and rounded headers."),
+			FSlateIcon(),
+			FUIAction(
+				FExecuteAction::CreateLambda([ContextWeak]()
+				{
+					if (TSharedPtr<FFancyDetailsContext> Ctx = ContextWeak.Pin())
+					{
+						Ctx->SetUseCardStyle(true);
+					}
+				}),
+				FCanExecuteAction(),
+				FIsActionChecked::CreateLambda([ContextWeak]() -> bool
+				{
+					TSharedPtr<FFancyDetailsContext> Ctx = ContextWeak.Pin();
+					return Ctx.IsValid() && Ctx->GetUseCardStyle();
+				})),
+			NAME_None,
+			EUserInterfaceActionType::RadioButton);
+
+		MenuBuilder.AddMenuEntry(
+			LOCTEXT("StyleClassicOption", "Classic (Compact · Flat)"),
+			LOCTEXT("StyleClassicTip", "Use classic full-bleed DetailsView layout with zero outer margins."),
+			FSlateIcon(),
+			FUIAction(
+				FExecuteAction::CreateLambda([ContextWeak]()
+				{
+					if (TSharedPtr<FFancyDetailsContext> Ctx = ContextWeak.Pin())
+					{
+						Ctx->SetUseCardStyle(false);
+					}
+				}),
+				FCanExecuteAction(),
+				FIsActionChecked::CreateLambda([ContextWeak]() -> bool
+				{
+					TSharedPtr<FFancyDetailsContext> Ctx = ContextWeak.Pin();
+					return Ctx.IsValid() && Ctx->GetUseCardStyle() == false;
+				})),
+			NAME_None,
+			EUserInterfaceActionType::RadioButton);
+	}
+	MenuBuilder.EndSection();
+
+	MenuBuilder.BeginSection(TEXT("FancyScaleSection"), LOCTEXT("MenuSectionUIScale", "UI Scale (Window + Details)"));
+	{
+		const float ScalePresets[] = { 0.85f, 1.0f, 1.15f, 1.30f };
+		for (const float ScaleVal : ScalePresets)
+		{
+			const int32 Percent = FMath::RoundToInt(ScaleVal * 100.0f);
+			const FText Label = (Percent == 100)
+				? LOCTEXT("Scale100Label", "100% (Default)")
+				: FText::Format(LOCTEXT("ScalePctFmt", "{0}%"), FText::AsNumber(Percent));
+			MenuBuilder.AddMenuEntry(
+				Label,
+				LOCTEXT("ScaleItemTip", "Scale the entire FancyDetails window including property rows via SDPIScaler."),
+				FSlateIcon(),
+				FUIAction(
+					FExecuteAction::CreateLambda([ContextWeak, ScaleVal]()
+					{
+						if (TSharedPtr<FFancyDetailsContext> Ctx = ContextWeak.Pin())
+						{
+							Ctx->SetUIScale(ScaleVal);
+						}
+					}),
+					FCanExecuteAction(),
+					FIsActionChecked::CreateLambda([ContextWeak, ScaleVal]() -> bool
+					{
+						TSharedPtr<FFancyDetailsContext> Ctx = ContextWeak.Pin();
+						return Ctx.IsValid() && FMath::IsNearlyEqual(Ctx->GetUIScale(), ScaleVal, 0.02f);
+					})),
+				NAME_None,
+				EUserInterfaceActionType::RadioButton);
+		}
+	}
+	MenuBuilder.EndSection();
+
+	MenuBuilder.BeginSection(TEXT("FancyFontSizeSection"), LOCTEXT("MenuSectionFontSize", "Font Size Offset"));
+	{
+		struct FFontOffsetPreset
+		{
+			const TCHAR* Label;
+			float Offset;
+		};
+		const FFontOffsetPreset OffsetPresets[] = {
+			{ TEXT("Compact (-1 pt)"), -1.0f },
+			{ TEXT("Default (0 pt)"), 0.0f },
+			{ TEXT("Large (+1.5 pt)"), 1.5f },
+			{ TEXT("X-Large (+3 pt)"), 3.0f },
+		};
+		for (const FFontOffsetPreset& Preset : OffsetPresets)
+		{
+			const float OffsetVal = Preset.Offset;
+			MenuBuilder.AddMenuEntry(
+				FText::FromString(Preset.Label),
+				LOCTEXT("FontOffsetTip", "Adjust font size across FancyDetails headers, tabs, lists, and property labels."),
+				FSlateIcon(),
+				FUIAction(
+					FExecuteAction::CreateLambda([ContextWeak, OffsetVal]()
+					{
+						if (TSharedPtr<FFancyDetailsContext> Ctx = ContextWeak.Pin())
+						{
+							Ctx->SetFontSizeOffset(OffsetVal);
+						}
+					}),
+					FCanExecuteAction(),
+					FIsActionChecked::CreateLambda([ContextWeak, OffsetVal]() -> bool
+					{
+						TSharedPtr<FFancyDetailsContext> Ctx = ContextWeak.Pin();
+						return Ctx.IsValid() && FMath::IsNearlyEqual(Ctx->GetFontSizeOffset(), OffsetVal, 0.1f);
+					})),
+				NAME_None,
+				EUserInterfaceActionType::RadioButton);
+		}
+	}
+	MenuBuilder.EndSection();
+
+	if (HasFullOverrideAvailable())
+	{
+		MenuBuilder.BeginSection(TEXT("FancyOverrideSection"), LOCTEXT("MenuSectionOverride", "Workspace Override"));
+		{
+			MenuBuilder.AddMenuEntry(
+				LOCTEXT("UseCustomLayoutOption", "Use Full Custom UMG Layout"),
+				LOCTEXT("UseCustomLayoutTip", "Toggle between the Full Custom UMG widget and the automatic FancyDetails layout."),
+				FSlateIcon(),
+				FUIAction(
+					FExecuteAction::CreateLambda([SelfWeak]()
+					{
+						if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+						{
+							Self->HandleToggleFullOverride();
+						}
+					}),
+					FCanExecuteAction(),
+					FIsActionChecked::CreateLambda([SelfWeak]() -> bool
+					{
+						TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin();
+						return Self.IsValid() && Self->IsFullOverrideActive();
+					})),
+				NAME_None,
+				EUserInterfaceActionType::ToggleButton);
+		}
+		MenuBuilder.EndSection();
+	}
+
+	MenuBuilder.BeginSection(TEXT("FancyLayoutFileSection"), LOCTEXT("MenuSectionLayoutFile", "FancyDetails Layout"));
+	{
+		MenuBuilder.AddMenuEntry(
+			LOCTEXT("ExportLayoutOption", "Export Layout (.fancystyle.json)"),
+			LOCTEXT("ExportLayoutTip", "Save current FancyDetails layout and theme settings to Saved/Config/FancyDetails/ (does not save the asset)."),
+			FSlateIcon(FAppStyle::GetAppStyleSetName(), TEXT("Icons.Export")),
+			FUIAction(FExecuteAction::CreateLambda([SelfWeak]()
+			{
+				if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+				{
+					Self->HandleSaveStyle();
+				}
+			})));
+	}
+	MenuBuilder.EndSection();
+
+	return MenuBuilder.MakeWidget();
+}
+
+TSharedRef<SWidget> SFancyDetailsWindow::BuildTabButtonWidget(
+	int32 TabIndex,
+	const FText& Label,
+	TAttribute<FText> OptionalCountText)
+{
+	TSharedRef<FFancyUIThemeBrushes> Brushes = ThemeBrushes.ToSharedRef();
+	const bool bHasCount = OptionalCountText.IsSet() || OptionalCountText.IsBound();
+
+	TSharedRef<SHorizontalBox> LabelRow = SNew(SHorizontalBox)
+
+		+ SHorizontalBox::Slot()
+		.AutoWidth()
+		.VAlign(VAlign_Center)
+		[
+			SNew(STextBlock)
+			.Text(Label)
+			.Font_Lambda([this, Brushes, TabIndex]()
+			{
+				return Brushes->GetTabFont(ActiveTabIndex == TabIndex);
+			})
+			.ColorAndOpacity_Lambda([this, Brushes, TabIndex]()
+			{
+				return FSlateColor((ActiveTabIndex == TabIndex)
+					? Brushes->CachedTheme.TextPrimaryColor
+					: Brushes->CachedTheme.TextMutedColor);
+			})
+		];
+
+	if (bHasCount)
+	{
+		LabelRow->AddSlot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(6.0f, 0.0f, 0.0f, 0.0f)
+			[
+				SNew(SBorder)
+				.BorderImage_Lambda([this, Brushes, TabIndex]() -> const FSlateBrush*
+				{
+					return (ActiveTabIndex == TabIndex)
+						? &Brushes->SelectedRowBrush
+						: &Brushes->ElevatedChipBrush;
+				})
+				.Padding(FMargin(5.0f, 0.5f))
+				[
+					SNew(STextBlock)
+					.Text(OptionalCountText)
+					.Font_Lambda([Brushes]() { return Brushes->GetMonoBadgeFont(); })
+					.ColorAndOpacity_Lambda([this, Brushes, TabIndex]()
+					{
+						return FSlateColor((ActiveTabIndex == TabIndex)
+							? Brushes->CachedTheme.AccentColor
+							: Brushes->CachedTheme.TextMutedColor);
+					})
+				]
+			];
+	}
+
+	return SNew(SVerticalBox)
+
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		[
+			SNew(SButton)
+			.ButtonStyle(&Brushes->TabButtonStyle)
+			.OnClicked(this, &SFancyDetailsWindow::HandleTabButtonClicked, TabIndex)
+			[
+				LabelRow
+			]
+		]
+
+		// 활성 탭 하단 2px 액센트 언더라인 바
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		[
+			SNew(SBox)
+			.HeightOverride(2.0f)
+			[
+				SNew(SBorder)
+				.BorderImage_Lambda([this, Brushes, TabIndex]() -> const FSlateBrush*
+				{
+					return (ActiveTabIndex == TabIndex)
+						? &Brushes->AccentBarBrush
+						: &Brushes->TransparentBrush;
+				})
+				.Padding(0.0f)
+			]
+		];
 }
 
 void SFancyDetailsWindow::RebuildWorkspace()
@@ -566,24 +1331,27 @@ void SFancyDetailsWindow::RebuildWorkspace()
 		Model.bUseCardStyle ? FDetailsViewStyleKeys::Card() : FDetailsViewStyleKeys::Classic());
 
 	AllDetailsView = PropertyEditorModule.CreateDetailView(AllViewArgs);
+	FancyUI::ApplyDetailsViewStyleFilter(AllDetailsView.ToSharedRef(), Context, Model.bUseCardStyle);
 	AllDetailsView->OnFinishedChangingProperties().AddSP(this, &SFancyDetailsWindow::HandleAllDetailsFinishedChangingProperties);
 	if (IsValid(Target))
 	{
+		TWeakPtr<FFancyDetailsContext> WeakCtx = Context;
+		TWeakPtr<FFancyUIThemeBrushes> WeakBrushes = ThemeBrushes;
+		AllDetailsView->RegisterInstancedCustomPropertyLayout(
+			Target->GetClass(),
+			FOnGetDetailCustomizationInstance::CreateLambda([WeakCtx, WeakBrushes]() -> TSharedRef<IDetailCustomization>
+			{
+				return MakeShared<SFancyDetailsWindowPrivate::FFancyAllDetailsCustomization>(WeakCtx, WeakBrushes);
+			}));
 		AllDetailsView->SetObject(Target, /*bForceRefresh*/ true);
 	}
 
 	int32 NextTabIdx = 0;
 	TabBarBox->AddSlot()
 		.AutoWidth()
-		.Padding(0.0f, 0.0f, 4.0f, 0.0f)
+		.Padding(0.0f, 0.0f, 2.0f, 0.0f)
 		[
-			SNew(SButton)
-			.ButtonColorAndOpacity(this, &SFancyDetailsWindow::GetTabButtonColor, NextTabIdx)
-			.OnClicked(this, &SFancyDetailsWindow::HandleTabButtonClicked, NextTabIdx)
-			[
-				SNew(STextBlock)
-				.Text(LOCTEXT("AllTabLabel", "All"))
-			]
+			BuildTabButtonWidget(NextTabIdx, LOCTEXT("AllTabLabel", "All"))
 		];
 	ContentSwitcher->AddSlot()
 		[
@@ -599,15 +1367,9 @@ void SFancyDetailsWindow::RebuildWorkspace()
 
 		TabBarBox->AddSlot()
 			.AutoWidth()
-			.Padding(0.0f, 0.0f, 4.0f, 0.0f)
+			.Padding(0.0f, 0.0f, 2.0f, 0.0f)
 			[
-				SNew(SButton)
-				.ButtonColorAndOpacity(this, &SFancyDetailsWindow::GetTabButtonColor, TabIdx)
-				.OnClicked(this, &SFancyDetailsWindow::HandleTabButtonClicked, TabIdx)
-				[
-					SNew(STextBlock)
-					.Text(TabSpec.DisplayName)
-				]
+				BuildTabButtonWidget(TabIdx, TabSpec.DisplayName)
 			];
 
 		FFancyPanelBuildArgs BuildArgs;
@@ -639,19 +1401,6 @@ void SFancyDetailsWindow::RebuildWorkspace()
 		const FFancyContainerSpec& Spec = Model.Containers[ContainerIdx];
 		const int32 TabIdx = NextTabIdx++;
 
-		TabBarBox->AddSlot()
-			.AutoWidth()
-			.Padding(0.0f, 0.0f, 4.0f, 0.0f)
-			[
-				SNew(SButton)
-				.ButtonColorAndOpacity(this, &SFancyDetailsWindow::GetTabButtonColor, TabIdx)
-				.OnClicked(this, &SFancyDetailsWindow::HandleTabButtonClicked, TabIdx)
-				[
-					SNew(STextBlock)
-					.Text(Spec.DisplayName)
-				]
-			];
-
 		FFancyPanelBuildArgs BuildArgs;
 		BuildArgs.Context = Context;
 		BuildArgs.PanelType = FName(TEXT("MasterDetail"));
@@ -663,10 +1412,31 @@ void SFancyDetailsWindow::RebuildWorkspace()
 			BuiltWidget = SNew(SFancyMasterDetailPanel)
 				.TargetObject(Target)
 				.ContainerSpec(Spec)
-				.Context(Context);
+				.Context(Context)
+				.ThemeBrushes(ThemeBrushes);
 		}
 
 		MasterDetailPanels.Add(BuiltWidget);
+		TWeakPtr<SFancyDetailsWindow> SelfWeak = StaticCastSharedRef<SFancyDetailsWindow>(AsShared());
+		TAttribute<FText> CountBadgeAttr = TAttribute<FText>::CreateLambda([SelfWeak, ContainerIdx]() -> FText
+		{
+			if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+			{
+				if (TSharedPtr<SFancyMasterDetailPanel> MasterPanel = Self->GetMasterDetailPanel(ContainerIdx))
+				{
+					return FText::AsNumber(MasterPanel->GetElementCount());
+				}
+			}
+			return FText::AsNumber(0);
+		});
+
+		TabBarBox->AddSlot()
+			.AutoWidth()
+			.Padding(0.0f, 0.0f, 2.0f, 0.0f)
+			[
+				BuildTabButtonWidget(TabIdx, Spec.DisplayName, CountBadgeAttr)
+			];
+
 		ContentSwitcher->AddSlot()
 			[
 				BuiltWidget.ToSharedRef()
@@ -699,15 +1469,11 @@ void SFancyDetailsWindow::RebuildWorkspace()
 				const int32 TabIdx = NextTabIdx++;
 				TabBarBox->AddSlot()
 					.AutoWidth()
-					.Padding(0.0f, 0.0f, 4.0f, 0.0f)
+					.Padding(0.0f, 0.0f, 2.0f, 0.0f)
 					[
-						SNew(SButton)
-						.ButtonColorAndOpacity(this, &SFancyDetailsWindow::GetTabButtonColor, TabIdx)
-						.OnClicked(this, &SFancyDetailsWindow::HandleTabButtonClicked, TabIdx)
-						[
-							SNew(STextBlock)
-							.Text(ExtraSpec.DisplayName.IsEmpty() ? FText::FromName(ExtraSpec.TabName) : ExtraSpec.DisplayName)
-						]
+						BuildTabButtonWidget(
+							TabIdx,
+							ExtraSpec.DisplayName.IsEmpty() ? FText::FromName(ExtraSpec.TabName) : ExtraSpec.DisplayName)
 					];
 
 				ExtraTabPanels.Add(BuiltExtraWidget);
@@ -727,7 +1493,7 @@ void SFancyDetailsWindow::RebuildWorkspace()
 		}
 	}
 
-	// Full Custom Override: 툴바·검증 배너·에셋 브라우저 쉘은 유지하고 워크스페이스만 교체한다.
+	// Full Custom Override: 툴바·검증 배너·에셋 브라우저 쉘은 유지하고 중앙 카드 내부만 교체한다.
 	if (bSameTarget == false)
 	{
 		bHasUserFullOverrideChoice = false;
@@ -913,51 +1679,74 @@ void SFancyDetailsWindow::RebuildToolbar()
 
 void SFancyDetailsWindow::RebuildValidationBanner()
 {
-	if (ValidationBannerHost.IsValid() == false || Context.IsValid() == false)
+	if (ValidationBannerHost.IsValid() == false || Context.IsValid() == false || ThemeBrushes.IsValid() == false)
 	{
 		return;
 	}
 
 	const FFancyValidationSummary& Summary = Context->GetValidationSummary();
 	const FFancyThemeData& Theme = Context->GetTheme();
+	TSharedRef<FFancyUIThemeBrushes> Brushes = ThemeBrushes.ToSharedRef();
 
-	FLinearColor BannerColor = Theme.ValidBadgeColor;
-	FString StatusPrefix = TEXT("Valid");
+	const bool bIsError = (Summary.Errors.Num() > 0 || Summary.Result == EDataValidationResult::Invalid);
+	const FSlateBrush* BannerBrush = bIsError ? &Brushes->ErrorBannerBrush : &Brushes->WarningBannerBrush;
+	const FSlateBrush* LeftBarBrush = bIsError ? &Brushes->ErrorBarBrush : &Brushes->WarningBarBrush;
+	const FLinearColor AccentColor = bIsError ? Theme.ErrorBadgeColor : Theme.WarningBadgeColor;
+	const FName IconName = bIsError ? FName(TEXT("Icons.Error")) : FName(TEXT("Icons.Warning"));
 
-	if (Summary.Errors.Num() > 0 || Summary.Result == EDataValidationResult::Invalid)
+	FString StatusPrefix;
+	if (bIsError)
 	{
-		BannerColor = Theme.ErrorBadgeColor;
-		StatusPrefix = FString::Printf(TEXT("Invalid (%d error(s), %d warning(s))"), Summary.Errors.Num(), Summary.Warnings.Num());
+		StatusPrefix = FString::Printf(TEXT("Invalid — %d error(s), %d warning(s)"), Summary.Errors.Num(), Summary.Warnings.Num());
 	}
 	else if (Summary.Warnings.Num() > 0)
 	{
-		BannerColor = Theme.WarningBadgeColor;
 		StatusPrefix = FString::Printf(TEXT("Valid with %d warning(s)"), Summary.Warnings.Num());
 	}
-	else if (Summary.Result == EDataValidationResult::NotValidated)
+	else
 	{
-		BannerColor = Theme.PanelBackgroundColor;
-		StatusPrefix = TEXT("Not Validated");
+		StatusPrefix = TEXT("Valid");
 	}
 
 	TSharedRef<SVerticalBox> LinesBox = SNew(SVerticalBox);
 	LinesBox->AddSlot()
 		.AutoHeight()
 		[
-			SNew(STextBlock)
-			.Text(FText::FromString(StatusPrefix))
-			.ColorAndOpacity(FLinearColor::White)
+			SNew(SHorizontalBox)
+
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(0.0f, 0.0f, 6.0f, 0.0f)
+			[
+				SNew(SImage)
+				.Image(FAppStyle::GetBrush(IconName))
+				.DesiredSizeOverride(FVector2D(13.0f, 13.0f))
+				.ColorAndOpacity(AccentColor)
+			]
+
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.0f)
+			.VAlign(VAlign_Center)
+			[
+				SNew(STextBlock)
+				.Text(FText::FromString(StatusPrefix))
+				.Font(FancyUI::GetBodyFont(/*bIsBold*/ true))
+				.ColorAndOpacity(Theme.TextPrimaryColor)
+			]
 		];
 
 	for (const FText& Err : Summary.Errors)
 	{
 		LinesBox->AddSlot()
 			.AutoHeight()
-			.Padding(8.0f, 1.0f, 0.0f, 0.0f)
+			.Padding(19.0f, 2.0f, 0.0f, 0.0f)
 			[
 				SNew(STextBlock)
-				.Text(FText::Format(LOCTEXT("ErrLineFmt", "[Error] {0}"), Err))
-				.ColorAndOpacity(FLinearColor::White)
+				.AutoWrapText(true)
+				.Text(FText::Format(LOCTEXT("ErrLineFmt", "• [Error] {0}"), Err))
+				.Font(FancyUI::GetSubtextFont())
+				.ColorAndOpacity(Theme.TextPrimaryColor)
 			];
 	}
 
@@ -965,27 +1754,48 @@ void SFancyDetailsWindow::RebuildValidationBanner()
 	{
 		LinesBox->AddSlot()
 			.AutoHeight()
-			.Padding(8.0f, 1.0f, 0.0f, 0.0f)
+			.Padding(19.0f, 2.0f, 0.0f, 0.0f)
 			[
 				SNew(STextBlock)
-				.Text(FText::Format(LOCTEXT("WarnLineFmt", "[Warning] {0}"), Warn))
-				.ColorAndOpacity(FLinearColor::White)
+				.AutoWrapText(true)
+				.Text(FText::Format(LOCTEXT("WarnLineFmt", "• [Warning] {0}"), Warn))
+				.Font(FancyUI::GetSubtextFont())
+				.ColorAndOpacity(Theme.TextPrimaryColor)
 			];
 	}
 
+	// 반투명 틴트 + 좌측 3px 상태 실선 (원색 배경 채우기 금지)
 	ValidationBannerHost->SetContent(
 		SNew(SBorder)
-		.BorderImage(FAppStyle::GetBrush(TEXT("WhiteBrush")))
-		.BorderBackgroundColor(BannerColor)
-		.Padding(FMargin(8.0f, 4.0f))
+		.BorderImage(BannerBrush)
+		.Padding(FMargin(0.0f))
 		[
-			LinesBox
+			SNew(SHorizontalBox)
+
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			[
+				SNew(SBox)
+				.WidthOverride(3.0f)
+				[
+					SNew(SBorder)
+					.BorderImage(LeftBarBrush)
+					.Padding(0.0f)
+				]
+			]
+
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.0f)
+			.Padding(FMargin(10.0f, 7.0f))
+			[
+				LinesBox
+			]
 		]);
 }
 
 void SFancyDetailsWindow::RebuildPreviewModeSwitcher()
 {
-	if (PreviewModeSwitcherHost.IsValid() == false)
+	if (PreviewModeSwitcherHost.IsValid() == false || ThemeBrushes.IsValid() == false)
 	{
 		return;
 	}
@@ -993,7 +1803,40 @@ void SFancyDetailsWindow::RebuildPreviewModeSwitcher()
 	const int32 Count2D = Preview2DControl.IsValid() ? Preview2DControl->GetPreviewItemCount() : 0;
 	const int32 Count3D = Preview3DControl.IsValid() ? Preview3DControl->GetPreviewItemCount() : 0;
 	const bool bHasUMG = PreviewUMGControl.IsValid() && PreviewUMGControl->HasPreviewItems();
-	const FFancyThemeData Theme = Context.IsValid() ? Context->GetTheme() : FFancyThemeData::MakeDefaultDark();
+	TSharedRef<FFancyUIThemeBrushes> Brushes = ThemeBrushes.ToSharedRef();
+
+	auto MakeSegButton = [this, Brushes](int32 ModeIdx, const FText& Label) -> TSharedRef<SWidget>
+	{
+		const bool bIsActive = (ActivePreviewModeIndex == ModeIdx);
+		return SNew(SVerticalBox)
+
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			[
+				SNew(SButton)
+				.ButtonStyle(bIsActive ? &Brushes->SegOnButtonStyle : &Brushes->SegOffButtonStyle)
+				.HAlign(HAlign_Center)
+				.OnClicked(this, &SFancyDetailsWindow::HandlePreviewModeButtonClicked, ModeIdx)
+				[
+					SNew(STextBlock)
+					.Text(Label)
+					.Font(FancyUI::GetBodyFont(bIsActive))
+					.ColorAndOpacity(bIsActive ? Brushes->CachedTheme.TextPrimaryColor : Brushes->CachedTheme.TextMutedColor)
+				]
+			]
+
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			[
+				SNew(SBox)
+				.HeightOverride(2.0f)
+				[
+					SNew(SBorder)
+					.BorderImage(bIsActive ? &Brushes->AccentBarBrush : &Brushes->TransparentBrush)
+					.Padding(0.0f)
+				]
+			];
+	};
 
 	TSharedRef<SHorizontalBox> ModeButtonsBox = SNew(SHorizontalBox);
 
@@ -1003,14 +1846,7 @@ void SFancyDetailsWindow::RebuildPreviewModeSwitcher()
 			.FillWidth(1.0f)
 			.Padding(0.0f, 0.0f, 2.0f, 0.0f)
 			[
-				SNew(SButton)
-				.HAlign(HAlign_Center)
-				.ButtonColorAndOpacity(this, &SFancyDetailsWindow::GetPreviewModeButtonColor, 2)
-				.OnClicked(this, &SFancyDetailsWindow::HandlePreviewModeButtonClicked, 2)
-				[
-					SNew(STextBlock)
-					.Text(LOCTEXT("PreviewUMGModeLabel", "Custom"))
-				]
+				MakeSegButton(2, LOCTEXT("PreviewUMGModeLabel", "Custom"))
 			];
 	}
 
@@ -1018,16 +1854,9 @@ void SFancyDetailsWindow::RebuildPreviewModeSwitcher()
 	{
 		ModeButtonsBox->AddSlot()
 			.FillWidth(1.0f)
-			.Padding(2.0f, 0.0f)
+			.Padding(1.0f, 0.0f)
 			[
-				SNew(SButton)
-				.HAlign(HAlign_Center)
-				.ButtonColorAndOpacity(this, &SFancyDetailsWindow::GetPreviewModeButtonColor, 0)
-				.OnClicked(this, &SFancyDetailsWindow::HandlePreviewModeButtonClicked, 0)
-				[
-					SNew(STextBlock)
-					.Text(FText::Format(LOCTEXT("Preview2DModeFmt", "2D ({0})"), FText::AsNumber(Count2D)))
-				]
+				MakeSegButton(0, FText::Format(LOCTEXT("Preview2DModeFmt", "2D ({0})"), FText::AsNumber(Count2D)))
 			];
 	}
 
@@ -1037,25 +1866,104 @@ void SFancyDetailsWindow::RebuildPreviewModeSwitcher()
 			.FillWidth(1.0f)
 			.Padding(2.0f, 0.0f, 0.0f, 0.0f)
 			[
-				SNew(SButton)
-				.HAlign(HAlign_Center)
-				.ButtonColorAndOpacity(this, &SFancyDetailsWindow::GetPreviewModeButtonColor, 1)
-				.OnClicked(this, &SFancyDetailsWindow::HandlePreviewModeButtonClicked, 1)
-				[
-					SNew(STextBlock)
-					.Text(FText::Format(LOCTEXT("Preview3DModeFmt", "3D ({0})"), FText::AsNumber(Count3D)))
-				]
+				MakeSegButton(1, FText::Format(LOCTEXT("Preview3DModeFmt", "3D ({0})"), FText::AsNumber(Count3D)))
 			];
 	}
 
 	PreviewModeSwitcherHost->SetContent(
-		SNew(SBorder)
-		.BorderImage(FAppStyle::GetBrush(TEXT("WhiteBrush")))
-		.BorderBackgroundColor(Theme.PanelBackgroundColor)
-		.Padding(FMargin(6.0f, 4.0f, 6.0f, 2.0f))
+		SNew(SVerticalBox)
+
+		+ SVerticalBox::Slot()
+		.AutoHeight()
 		[
-			ModeButtonsBox
+			SNew(SBorder)
+			.BorderImage(&Brushes->ShellBrush)
+			.Padding(FMargin(6.0f, 5.0f, 6.0f, 4.0f))
+			[
+				ModeButtonsBox
+			]
+		]
+
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		[
+			FancyUI::MakeHorizontalDivider(Brushes)
 		]);
+}
+
+void SFancyDetailsWindow::RebuildMainSplitterSlots(bool bForceRebuild)
+{
+	if (MainSplitter.IsValid() == false || CenterMainCard.IsValid() == false)
+	{
+		return;
+	}
+
+	const bool bShowBrowser = IsBrowserVisible() && AssetBrowserPanel.IsValid();
+	const bool bShowPreview = IsPreviewPanelVisible() && PreviewDrawerCard.IsValid();
+
+	if (bForceRebuild == false
+		&& bHasBuiltSplitterOnce
+		&& bShowBrowser == bLastSplitterHasBrowser
+		&& bShowPreview == bLastSplitterHasPreview)
+	{
+		return;
+	}
+
+	bHasBuiltSplitterOnce = true;
+	bLastSplitterHasBrowser = bShowBrowser;
+	bLastSplitterHasPreview = bShowPreview;
+
+	while (MainSplitter->GetChildren() != nullptr && MainSplitter->GetChildren()->Num() > 0)
+	{
+		MainSplitter->RemoveAt(0);
+	}
+
+	const float BrowserFrac = bShowBrowser ? SavedBrowserFraction : 0.0f;
+	const float PreviewFrac = bShowPreview ? SavedPreviewFraction : 0.0f;
+	const float CenterFrac = FMath::Max(0.25f, 1.0f - BrowserFrac - PreviewFrac);
+
+	TWeakPtr<SFancyDetailsWindow> SelfWeak = StaticCastSharedRef<SFancyDetailsWindow>(AsShared());
+
+	if (bShowBrowser)
+	{
+		MainSplitter->AddSlot()
+			.Value(BrowserFrac)
+			.MinSize(130.0f)
+			.OnSlotResized(SSplitter::FOnSlotResized::CreateLambda([SelfWeak](float NewSize)
+			{
+				if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+				{
+					Self->SetSavedBrowserFraction(NewSize);
+				}
+			}))
+			[
+				AssetBrowserPanel.ToSharedRef()
+			];
+	}
+
+	MainSplitter->AddSlot()
+		.Value(CenterFrac)
+		.MinSize(260.0f)
+		[
+			CenterMainCard.ToSharedRef()
+		];
+
+	if (bShowPreview)
+	{
+		MainSplitter->AddSlot()
+			.Value(PreviewFrac)
+			.MinSize(220.0f)
+			.OnSlotResized(SSplitter::FOnSlotResized::CreateLambda([SelfWeak](float NewSize)
+			{
+				if (TSharedPtr<SFancyDetailsWindow> Self = SelfWeak.Pin())
+				{
+					Self->SetSavedPreviewFraction(NewSize);
+				}
+			}))
+			[
+				PreviewDrawerCard.ToSharedRef()
+			];
+	}
 }
 
 void SFancyDetailsWindow::CancelValidationDebounce()
@@ -1159,11 +2067,13 @@ void SFancyDetailsWindow::SyncPreviewPanelVisibility()
 	{
 		PreviewUMGControl->SetPanelShown(bDrawerVisible && ActivePreviewModeIndex == 2 && bHasUMG);
 	}
+
+	RebuildMainSplitterSlots();
 }
 
 void SFancyDetailsWindow::HandleToggleBrowser()
 {
-	bBrowserExpanded = (bBrowserExpanded == false);
+	SetBrowserExpanded(bBrowserExpanded == false);
 }
 
 void SFancyDetailsWindow::HandleTogglePreview()
@@ -1198,6 +2108,54 @@ void SFancyDetailsWindow::HandleSaveStyle()
 	}
 }
 
+FReply SFancyDetailsWindow::HandleSaveAssetClicked()
+{
+	if (Context.IsValid() == false || Context->IsTargetAsset() == false)
+	{
+		return FReply::Handled();
+	}
+
+	UObject* DisplayObj = Context->GetDisplayObject();
+	if (IsValid(DisplayObj) == false)
+	{
+		return FReply::Handled();
+	}
+
+	UPackage* Pkg = DisplayObj->GetOutermost();
+	if (Pkg == nullptr)
+	{
+		return FReply::Handled();
+	}
+
+	TArray<UPackage*> PackagesToSave;
+	PackagesToSave.Add(Pkg);
+	FEditorFileUtils::PromptForCheckoutAndSave(PackagesToSave, /*bCheckDirty*/ true, /*bPromptToSave*/ false);
+
+	if (AssetBrowserPanel.IsValid())
+	{
+		AssetBrowserPanel->RefreshAssetList();
+	}
+	return FReply::Handled();
+}
+
+FReply SFancyDetailsWindow::HandleStatusPillClicked()
+{
+	HandleRevalidate();
+	return FReply::Handled();
+}
+
+FReply SFancyDetailsWindow::HandleBrowserToggleClicked()
+{
+	HandleToggleBrowser();
+	return FReply::Handled();
+}
+
+FReply SFancyDetailsWindow::HandlePreviewToggleClicked()
+{
+	HandleTogglePreview();
+	return FReply::Handled();
+}
+
 FReply SFancyDetailsWindow::HandleTabButtonClicked(int32 TabIndex)
 {
 	SetActiveTabIndex(TabIndex);
@@ -1210,41 +2168,155 @@ FReply SFancyDetailsWindow::HandlePreviewModeButtonClicked(int32 ModeIndex)
 	return FReply::Handled();
 }
 
-FSlateColor SFancyDetailsWindow::GetShellBackgroundColor() const
+bool SFancyDetailsWindow::IsTargetAssetDirty() const
+{
+	if (Context.IsValid() == false || Context->IsTargetAsset() == false)
+	{
+		return false;
+	}
+	UObject* DisplayObj = Context->GetDisplayObject();
+	if (IsValid(DisplayObj) == false)
+	{
+		return false;
+	}
+	const UPackage* Pkg = DisplayObj->GetOutermost();
+	return Pkg != nullptr && Pkg->IsDirty();
+}
+
+float SFancyDetailsWindow::GetWindowDPIScale() const
 {
 	if (Context.IsValid())
 	{
-		return FSlateColor(Context->GetTheme().ShellBackgroundColor);
+		return Context->GetUIScale();
 	}
-	return FSlateColor(FFancyThemeData::MakeDefaultDark().ShellBackgroundColor);
+	return 1.0f;
 }
 
-FSlateColor SFancyDetailsWindow::GetTabButtonColor(int32 TabIndex) const
+FText SFancyDetailsWindow::GetAssetDisplayNameText() const
 {
-	if (ActiveTabIndex == TabIndex && Context.IsValid())
+	if (Context.IsValid() && IsValid(Context->GetDisplayObject()))
 	{
-		return FSlateColor(Context->GetTheme().AccentColor);
+		return FText::FromString(Context->GetDisplayObject()->GetName());
 	}
-	return FSlateColor::UseStyle();
+	return LOCTEXT("NoTargetAssetName", "(No Target)");
 }
 
-FSlateColor SFancyDetailsWindow::GetPreviewModeButtonColor(int32 ModeIndex) const
+FText SFancyDetailsWindow::GetTargetClassNameText() const
 {
-	if (ActivePreviewModeIndex == ModeIndex && Context.IsValid())
+	if (Context.IsValid() && IsValid(Context->GetTargetObject()))
 	{
-		return FSlateColor(Context->GetTheme().AccentColor);
+		return FText::FromString(Context->GetTargetObject()->GetClass()->GetName());
 	}
-	return FSlateColor::UseStyle();
+	return FText::GetEmpty();
 }
 
-EVisibility SFancyDetailsWindow::GetBrowserDrawerVisibility() const
+FText SFancyDetailsWindow::GetViewDropdownLabelText() const
 {
-	return IsBrowserVisible() ? EVisibility::Visible : EVisibility::Collapsed;
+	if (Context.IsValid() == false)
+	{
+		return LOCTEXT("ViewDropdownFallback", "View");
+	}
+	const FText ThemeDisp = Context->GetTheme().DisplayName;
+	const FText StyleDisp = Context->GetUseCardStyle() ? LOCTEXT("CardShort", "Card") : LOCTEXT("ClassicShort", "Classic");
+	const int32 ScalePct = FMath::RoundToInt(Context->GetUIScale() * 100.0f);
+	if (ScalePct != 100)
+	{
+		return FText::Format(
+			LOCTEXT("ViewDropdownScaleFmt", "View: {0} · {1} · {2}%"),
+			ThemeDisp,
+			StyleDisp,
+			FText::AsNumber(ScalePct));
+	}
+	return FText::Format(LOCTEXT("ViewDropdownFmt", "View: {0} · {1}"), ThemeDisp, StyleDisp);
 }
 
-EVisibility SFancyDetailsWindow::GetPreviewDrawerVisibility() const
+FText SFancyDetailsWindow::GetStatusPillText() const
 {
-	return IsPreviewPanelVisible() ? EVisibility::Visible : EVisibility::Collapsed;
+	if (Context.IsValid() == false)
+	{
+		return LOCTEXT("StatusUnknown", "Not Validated");
+	}
+	const FFancyValidationSummary& Summary = Context->GetValidationSummary();
+	if (Summary.Errors.Num() > 0 || Summary.Result == EDataValidationResult::Invalid)
+	{
+		return FText::Format(LOCTEXT("StatusErrFmt", "Invalid ({0})"), FText::AsNumber(Summary.Errors.Num()));
+	}
+	if (Summary.Warnings.Num() > 0)
+	{
+		return FText::Format(LOCTEXT("StatusWarnFmt", "Warn ({0})"), FText::AsNumber(Summary.Warnings.Num()));
+	}
+	if (Summary.Result == EDataValidationResult::NotValidated)
+	{
+		return LOCTEXT("StatusNotVal", "Unchecked");
+	}
+	return LOCTEXT("StatusValid", "Valid");
+}
+
+FSlateColor SFancyDetailsWindow::GetStatusPillTextColor() const
+{
+	if (Context.IsValid() == false)
+	{
+		return FSlateColor::UseForeground();
+	}
+	const FFancyValidationSummary& Summary = Context->GetValidationSummary();
+	const FFancyThemeData& Theme = Context->GetTheme();
+	if (Summary.Errors.Num() > 0 || Summary.Result == EDataValidationResult::Invalid)
+	{
+		return FSlateColor(Theme.ErrorBadgeColor);
+	}
+	if (Summary.Warnings.Num() > 0)
+	{
+		return FSlateColor(Theme.WarningBadgeColor);
+	}
+	if (Summary.Result == EDataValidationResult::NotValidated)
+	{
+		return FSlateColor(Theme.TextMutedColor);
+	}
+	return FSlateColor(Theme.ValidBadgeColor);
+}
+
+const FSlateBrush* SFancyDetailsWindow::GetStatusPillBrush() const
+{
+	if (ThemeBrushes.IsValid() == false || Context.IsValid() == false)
+	{
+		return FAppStyle::GetBrush(TEXT("NoBrush"));
+	}
+	const FFancyValidationSummary& Summary = Context->GetValidationSummary();
+	if (Summary.Errors.Num() > 0 || Summary.Result == EDataValidationResult::Invalid)
+	{
+		return &ThemeBrushes->ErrorPillBrush;
+	}
+	if (Summary.Warnings.Num() > 0)
+	{
+		return &ThemeBrushes->WarningPillBrush;
+	}
+	if (Summary.Result == EDataValidationResult::NotValidated)
+	{
+		return &ThemeBrushes->ElevatedChipBrush;
+	}
+	return &ThemeBrushes->ValidPillBrush;
+}
+
+EVisibility SFancyDetailsWindow::GetAssetOnlyVisibility() const
+{
+	return (Context.IsValid() && Context->IsTargetAsset()) ? EVisibility::Visible : EVisibility::Collapsed;
+}
+
+EVisibility SFancyDetailsWindow::GetDirtyPillVisibility() const
+{
+	return IsTargetAssetDirty() ? EVisibility::Visible : EVisibility::Collapsed;
+}
+
+EVisibility SFancyDetailsWindow::GetPreviewToggleVisibility() const
+{
+	return (IsFullOverrideActive() == false && HasAnyPreviewItems()) ? EVisibility::Visible : EVisibility::Collapsed;
+}
+
+EVisibility SFancyDetailsWindow::GetPanelsTrackVisibility() const
+{
+	const bool bHasBrowserBtn = Context.IsValid() && Context->IsTargetAsset();
+	const bool bHasPreviewBtn = (IsFullOverrideActive() == false && HasAnyPreviewItems());
+	return (bHasBrowserBtn || bHasPreviewBtn) ? EVisibility::Visible : EVisibility::Collapsed;
 }
 
 EVisibility SFancyDetailsWindow::GetPreviewModeSwitcherVisibility() const
@@ -1328,6 +2400,7 @@ void SFancyDetailsWindow::HandleTargetChanged(UObject* NewTarget)
 	{
 		EndPreviewSyncBatch();
 	}
+	RebuildMainSplitterSlots();
 }
 
 void SFancyDetailsWindow::HandleSelectionChanging()
@@ -1376,6 +2449,10 @@ void SFancyDetailsWindow::HandleValidationUpdated(const FFancyValidationSummary&
 
 void SFancyDetailsWindow::HandleThemeChanged(const FFancyThemeData& NewTheme)
 {
+	if (ThemeBrushes.IsValid())
+	{
+		ThemeBrushes->UpdateFromTheme(NewTheme);
+	}
 	RebuildValidationBanner();
 	RebuildPreviewModeSwitcher();
 }

@@ -12,6 +12,7 @@
 #include "Interfaces/DataBridgeFormat.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Styling/AppStyle.h"
 #include "ToolMenus.h"
 #include "Widgets/SFancyDataBridgeDiffWindow.h"
 #include "Widgets/SWindow.h"
@@ -301,7 +302,8 @@ void FFancyDetailsDataBridgeModule::RegisterToolbarExtensions()
 						return DisabledReason;
 					}
 					return LOCTEXT("ToolbarExportTip", "Export current asset via DataBridge (databridge/1 + *.ui.json) to Saved/DataBridge/.");
-				})));
+				}),
+				FSlateIcon(FAppStyle::GetAppStyleSetName(), TEXT("Icons.Export"))));
 
 			InSection.AddEntry(FToolMenuEntry::InitToolBarButton(
 				TEXT("DataBridgeDescribe"),
@@ -319,7 +321,8 @@ void FFancyDetailsDataBridgeModule::RegisterToolbarExtensions()
 						return CanDescribeContext(Ctx.Get());
 					})),
 				LOCTEXT("ToolbarDescribeLabel", "DB: Describe"),
-				LOCTEXT("ToolbarDescribeTip", "Generate DataBridge schema description (databridge-describe/1) for this class.")));
+				LOCTEXT("ToolbarDescribeTip", "Generate DataBridge schema description (databridge-describe/1) for this class."),
+				FSlateIcon(FAppStyle::GetAppStyleSetName(), TEXT("Icons.Info"))));
 
 			// 모듈 언로드 후 기존 열린 창의 버튼이 댕글링 포인터를 호출하지 않도록 IsAvailable() 경유로 조회한다.
 			InSection.AddEntry(FToolMenuEntry::InitToolBarButton(
@@ -332,7 +335,8 @@ void FFancyDetailsDataBridgeModule::RegisterToolbarExtensions()
 					}
 				})),
 				LOCTEXT("ToolbarDryRunLabel", "DB: Dry-Run..."),
-				LOCTEXT("ToolbarDryRunTip", "Open DataBridge Dry-Run Diff review window with stale-edit guard and undoable Commit.")));
+				LOCTEXT("ToolbarDryRunTip", "Open DataBridge Dry-Run Diff review window with stale-edit guard and undoable Commit."),
+				FSlateIcon(FAppStyle::GetAppStyleSetName(), TEXT("Icons.Play"))));
 		}));
 
 	bToolbarRegistered = true;
