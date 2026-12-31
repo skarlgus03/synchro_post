@@ -15,14 +15,16 @@ class SFancyAssetBrowserPanel;
 class SFancyMasterDetailPanel;
 class SFancyPreview2DPanel;
 class SHorizontalBox;
+class SSplitter;
 class SWidget;
 class SWidgetSwitcher;
 struct FFancyStyleFileChangeBatch;
+struct FFancyUIThemeBrushes;
 
 /**
- * 단일 UObject(또는 Data-Only Blueprint CDO)를 대상으로 UToolMenus("FancyDetails.Toolbar") 상단 툴바,
- * IsDataValid 디바운스 배너, 좌측 동일 클래스 에셋 브라우저,
- * [All] + 자동 카테고리 탭 + Master-Detail 컨테이너 탭을 호스팅하는 창 위젯.
+ * 단일 UObject(또는 Data-Only Blueprint CDO)를 대상으로 DESIGN.md 규격의 상단 Asset Header,
+ * 3구역 Toolbar(PANELS LED 토글 / View 메뉴 / UToolMenus("FancyDetails.Toolbar")),
+ * 반투명 IsDataValid 검증 배너, 3단 SSplitter 워크스페이스(에셋 브라우저 | 탭·Master-Detail | 프리뷰)를 호스팅하는 창 위젯.
  */
 class SFancyDetailsWindow : public SCompoundWidget, public FEditorUndoClient
 {
@@ -37,6 +39,10 @@ public:
 	virtual ~SFancyDetailsWindow() override;
 
 	void Construct(const FArguments& InArgs);
+
+	//~ SWidget interface
+	virtual FReply OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
+	//~ End of SWidget interface
 
 	//~ FEditorUndoClient interface
 	virtual void PostUndo(bool bSuccess) override;
@@ -53,6 +59,7 @@ public:
 	int32 GetMasterDetailPanelCount() const { return MasterDetailPanels.Num(); }
 	int32 GetExtraTabPanelCount() const { return ExtraTabPanels.Num(); }
 	TSharedPtr<SFancyMasterDetailPanel> GetMasterDetailPanel(int32 ContainerIndex) const;
+	TSharedPtr<IDetailsView> GetAllDetailsView() const { return AllDetailsView; }
 	TSharedPtr<SFancyAssetBrowserPanel> GetAssetBrowserPanel() const { return AssetBrowserPanel; }
 	TSharedPtr<SFancyPreview2DPanel> GetPreview2DPanel() const;
 	TSharedPtr<IFancyPreviewPanelControl> GetPreview3DControl() const { return Preview3DControl; }
@@ -70,6 +77,13 @@ public:
 	bool IsPreviewPanelVisible() const;
 	void SetPreviewExpanded(bool bDoExpand);
 
+	/** SSplitter 좌/우 드로어 비율 조회·설정 (접기/펼치기 복원 검증용). */
+	float GetSavedBrowserFraction() const { return SavedBrowserFraction; }
+	float GetSavedPreviewFraction() const { return SavedPreviewFraction; }
+	void SetSavedBrowserFraction(float InFraction);
+	void SetSavedPreviewFraction(float InFraction);
+	int32 GetMainSplitterSlotCount() const;
+
 	/** 0 = 2D, 1 = 3D, 2 = Custom UMG */
 	int32 GetActivePreviewModeIndex() const { return ActivePreviewModeIndex; }
 	void SetActivePreviewModeIndex(int32 NewModeIndex);
@@ -78,10 +92,16 @@ public:
 	void ScheduleDebouncedValidation();
 
 private:
+	TSharedRef<SWidget> BuildAssetHeaderWidget();
+	TSharedRef<SWidget> BuildToolbarBarWidget();
+	TSharedRef<SWidget> BuildViewDropdownMenu();
+	TSharedRef<SWidget> BuildTabButtonWidget(int32 TabIndex, const FText& Label, TAttribute<FText> OptionalCountText = TAttribute<FText>());
+
 	void RebuildWorkspace();
 	void RebuildToolbar();
 	void RebuildValidationBanner();
 	void RebuildPreviewModeSwitcher();
+	void RebuildMainSplitterSlots(bool bForceRebuild = false);
 	void CancelValidationDebounce();
 	void RefreshAllPreviewAndCustomControls();
 	void SyncPreviewPanelVisibility();
@@ -94,14 +114,25 @@ private:
 	void HandleToggleFullOverride();
 	void HandleRevalidate();
 	void HandleSaveStyle();
+	FReply HandleSaveAssetClicked();
+	FReply HandleStatusPillClicked();
+	FReply HandleBrowserToggleClicked();
+	FReply HandlePreviewToggleClicked();
 	FReply HandleTabButtonClicked(int32 TabIndex);
 	FReply HandlePreviewModeButtonClicked(int32 ModeIndex);
 
-	FSlateColor GetShellBackgroundColor() const;
-	FSlateColor GetTabButtonColor(int32 TabIndex) const;
-	FSlateColor GetPreviewModeButtonColor(int32 ModeIndex) const;
-	EVisibility GetBrowserDrawerVisibility() const;
-	EVisibility GetPreviewDrawerVisibility() const;
+	bool IsTargetAssetDirty() const;
+	float GetWindowDPIScale() const;
+	FText GetAssetDisplayNameText() const;
+	FText GetTargetClassNameText() const;
+	FText GetViewDropdownLabelText() const;
+	FText GetStatusPillText() const;
+	FSlateColor GetStatusPillTextColor() const;
+	const FSlateBrush* GetStatusPillBrush() const;
+	EVisibility GetAssetOnlyVisibility() const;
+	EVisibility GetDirtyPillVisibility() const;
+	EVisibility GetPreviewToggleVisibility() const;
+	EVisibility GetPanelsTrackVisibility() const;
 	EVisibility GetPreviewModeSwitcherVisibility() const;
 	EVisibility GetValidationBannerVisibility() const;
 
@@ -121,9 +152,13 @@ private:
 	// ======================================== PROPERTIES ========================================
 private:
 	TSharedPtr<FFancyDetailsContext> Context;
+	TSharedPtr<FFancyUIThemeBrushes> ThemeBrushes;
 
 	TSharedPtr<SBox> ToolbarHost;
 	TSharedPtr<SBox> ValidationBannerHost;
+	TSharedPtr<SSplitter> MainSplitter;
+	TSharedPtr<SWidget> CenterMainCard;
+	TSharedPtr<SWidget> PreviewDrawerCard;
 	TSharedPtr<SWidgetSwitcher> WorkspaceSwitcher;
 	TSharedPtr<SBox> FullCustomHost;
 	TSharedPtr<SWidget> FullCustomWidget;
@@ -151,6 +186,12 @@ private:
 	int32 ActiveTabIndex = 0;
 	int32 ActivePreviewModeIndex = 0;
 	int32 PreviewSyncSuppressDepth = 0;
+	float SavedBrowserFraction = 0.19f;
+	float SavedPreviewFraction = 0.27f;
+	bool bLastSplitterHasBrowser = false;
+	bool bLastSplitterHasPreview = false;
+	bool bHasBuiltSplitterOnce = false;
+
 	bool bBrowserExpanded = false;
 	bool bPreviewExpanded = true;
 	bool bHasUserPreviewOverride = false;

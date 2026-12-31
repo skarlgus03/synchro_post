@@ -8,6 +8,7 @@
 class FFancyDetailsContext;
 class IDetailsView;
 struct FFancyThemeData;
+struct FFancyUIThemeBrushes;
 struct FPropertyAndParent;
 
 /**
@@ -27,6 +28,7 @@ public:
 		SLATE_ARGUMENT(UObject*, TargetObject)
 		SLATE_ARGUMENT(FFancyCategoryTabSpec, TabSpec)
 		SLATE_ARGUMENT(TSharedPtr<FFancyDetailsContext>, Context)
+		SLATE_ARGUMENT(TSharedPtr<FFancyUIThemeBrushes>, ThemeBrushes)
 	SLATE_END_ARGS()
 
 	virtual ~SFancyCategoryDetailsPanel() override;
@@ -45,6 +47,8 @@ private:
 	TWeakObjectPtr<UObject> StandaloneTargetObject;
 	FFancyCategoryTabSpec TabSpec;
 	TSharedPtr<FFancyDetailsContext> Context;
+	TSharedPtr<FFancyUIThemeBrushes> ThemeBrushes;
+	bool bOwnsThemeBrushes = false;
 	TSharedPtr<IDetailsView> DetailsView;
 
 	TSet<FName> IncludedCategorySet;

@@ -200,6 +200,16 @@ void FFancyDetailsContext::SetTargetObject(UObject* NewTarget)
 			*LayoutModel.ThemeName.ToString(),
 			*Warning);
 	}
+
+	// 사용자가 이 창에서 직접 조절한 UI Scale / FontSizeOffset은 같은 창의 다른 에셋으로 넘어가도 유지한다.
+	if (bHasUserUIScaleOverride)
+	{
+		LayoutModel.UIScale = UserUIScaleOverride;
+	}
+	if (bHasUserFontSizeOffsetOverride)
+	{
+		CurrentTheme.FontSizeOffset = UserFontSizeOffsetOverride;
+	}
 	RunValidationNow();
 
 	OnTargetChangedEvent.Broadcast(EditableTarget);
@@ -264,6 +274,10 @@ void FFancyDetailsContext::SetThemeByName(FName ThemeName)
 			*Warning);
 	}
 	CurrentTheme = LoadedTheme;
+	if (bHasUserFontSizeOffsetOverride)
+	{
+		CurrentTheme.FontSizeOffset = UserFontSizeOffsetOverride;
+	}
 	// 파일 파싱 실패로 DefaultDark로 폴백하더라도 요청한 테마 이름은 유지해 파일 복구 시 Hot Reload가 다시 잡게 한다.
 	LayoutModel.ThemeName = ThemeName.IsNone() ? CurrentTheme.ThemeName : ThemeName;
 	OnThemeChangedEvent.Broadcast(CurrentTheme);
@@ -286,6 +300,43 @@ void FFancyDetailsContext::SetUseCardStyle(bool bDoUseCardStyle)
 	OnLayoutChangedEvent.Broadcast();
 }
 
+void FFancyDetailsContext::SetUIScale(float NewScale)
+{
+	const float Clamped = FMath::Clamp(NewScale, 0.85f, 1.35f);
+	bHasUserUIScaleOverride = true;
+	UserUIScaleOverride = Clamped;
+	if (FMath::IsNearlyEqual(LayoutModel.UIScale, Clamped, 0.001f))
+	{
+		return;
+	}
+	LayoutModel.UIScale = Clamped;
+	OnThemeChangedEvent.Broadcast(CurrentTheme);
+}
+
+void FFancyDetailsContext::SetFontSizeOffset(float NewOffset)
+{
+	const float Clamped = FMath::Clamp(NewOffset, -2.0f, 6.0f);
+	bHasUserFontSizeOffsetOverride = true;
+	UserFontSizeOffsetOverride = Clamped;
+	if (FMath::IsNearlyEqual(CurrentTheme.FontSizeOffset, Clamped, 0.01f))
+	{
+		return;
+	}
+	CurrentTheme.FontSizeOffset = Clamped;
+	OnThemeChangedEvent.Broadcast(CurrentTheme);
+}
+
+void FFancyDetailsContext::SetCustomFontPath(const FString& NewFontPath)
+{
+	const FString Trimmed = NewFontPath.TrimStartAndEnd();
+	if (CurrentTheme.FontPath.Equals(Trimmed))
+	{
+		return;
+	}
+	CurrentTheme.FontPath = Trimmed;
+	OnThemeChangedEvent.Broadcast(CurrentTheme);
+}
+
 void FFancyDetailsContext::SetShowPreviewPanel(bool bDoShowPreviewPanel)
 {
 	// 프리뷰 토글만으로 편집 중인 탭·DetailsView를 재구성하지 않도록 LayoutModel 값만 동기화한다.
@@ -303,6 +354,8 @@ void FFancyDetailsContext::ReloadStyleAndThemeFromDisk(bool bDoReloadStyle, bool
 	bool bLayoutActuallyChanged = false;
 	if (bDoReloadStyle)
 	{
+		// 외부 .fancystyle.json 수정 Hot Reload 시에는 파일의 uiScale 설정을 존중한다.
+		bHasUserUIScaleOverride = false;
 		FFancyLayoutModel AnalyzedModel = FFancyPropertyAnalyzer::AnalyzeObject(Target);
 		TArray<FString> StyleWarnings;
 		FFancyLayoutModel LoadedModel;
@@ -332,6 +385,10 @@ void FFancyDetailsContext::ReloadStyleAndThemeFromDisk(bool bDoReloadStyle, bool
 
 	if (bDoReloadTheme || bLayoutActuallyChanged)
 	{
+		if (bDoReloadTheme)
+		{
+			bHasUserFontSizeOffsetOverride = false;
+		}
 		const FName RequestedThemeName = LayoutModel.ThemeName.IsNone() ? CurrentTheme.ThemeName : LayoutModel.ThemeName;
 		TArray<FString> ThemeWarnings;
 		FFancyThemeData NextTheme = FFancyThemeData::LoadThemeOrBuiltin(RequestedThemeName, &ThemeWarnings);

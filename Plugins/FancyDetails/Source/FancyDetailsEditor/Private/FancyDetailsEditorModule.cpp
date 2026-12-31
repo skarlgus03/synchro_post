@@ -337,137 +337,8 @@ void FFancyDetailsEditorModule::RegisterToolbarMenu()
 		return;
 	}
 
-	FToolMenuSection& ViewSection = ToolbarMenu->AddSection(TEXT("View"));
-	ViewSection.AddDynamicEntry(TEXT("FancyViewControls"), FNewToolMenuSectionDelegate::CreateLambda(
-		[](FToolMenuSection& InSection)
-		{
-			const UFancyDetailsToolMenuContext* MenuCtx = InSection.FindContext<UFancyDetailsToolMenuContext>();
-			if (MenuCtx == nullptr)
-			{
-				return;
-			}
-
-			TWeakPtr<FFancyDetailsContext> ContextWeak = MenuCtx->ContextWeak;
-			TFunction<void()> ToggleBrowserFn = MenuCtx->OnToggleBrowser;
-			TFunction<bool()> IsBrowserVisibleFn = MenuCtx->IsBrowserToggleVisible;
-			TFunction<void()> TogglePreviewFn = MenuCtx->OnTogglePreview;
-			TFunction<bool()> IsPreviewToggleVisibleFn = MenuCtx->IsPreviewToggleVisible;
-			TFunction<bool()> IsPreviewVisibleFn = MenuCtx->IsPreviewVisible;
-			TFunction<void()> ToggleFullOverrideFn = MenuCtx->OnToggleFullOverride;
-			TFunction<bool()> IsFullOverrideAvailableFn = MenuCtx->IsFullOverrideAvailable;
-			TFunction<bool()> IsFullOverrideActiveFn = MenuCtx->IsFullOverrideActive;
-
-			if (IsFullOverrideAvailableFn && IsFullOverrideAvailableFn())
-			{
-				InSection.AddEntry(FToolMenuEntry::InitToolBarButton(
-					TEXT("ToggleFullOverride"),
-					FUIAction(FExecuteAction::CreateLambda([ToggleFullOverrideFn]()
-					{
-						if (ToggleFullOverrideFn)
-						{
-							ToggleFullOverrideFn();
-						}
-					})),
-					TAttribute<FText>::CreateLambda([IsFullOverrideActiveFn]() -> FText
-					{
-						const bool bActive = IsFullOverrideActiveFn && IsFullOverrideActiveFn();
-						return bActive
-							? LOCTEXT("FullOverrideCustomLabel", "View: Custom")
-							: LOCTEXT("FullOverrideAutoLabel", "View: Auto");
-					}),
-					LOCTEXT("FullOverrideToggleTip", "Switch between Full Custom UMG layout and Automatic FancyDetails layout.")));
-			}
-
-			if (IsBrowserVisibleFn && IsBrowserVisibleFn())
-			{
-				InSection.AddEntry(FToolMenuEntry::InitToolBarButton(
-					TEXT("ToggleAssetBrowser"),
-					FUIAction(FExecuteAction::CreateLambda([ToggleBrowserFn]()
-					{
-						if (ToggleBrowserFn)
-						{
-							ToggleBrowserFn();
-						}
-					})),
-					LOCTEXT("BrowserToggleBtn", "Assets"),
-					LOCTEXT("BrowserToggleTip", "Toggle same-class asset browser drawer.")));
-			}
-
-			if (IsPreviewToggleVisibleFn && IsPreviewToggleVisibleFn())
-			{
-				InSection.AddEntry(FToolMenuEntry::InitToolBarButton(
-					TEXT("TogglePreviewPanel"),
-					FUIAction(FExecuteAction::CreateLambda([TogglePreviewFn]()
-					{
-						if (TogglePreviewFn)
-						{
-							TogglePreviewFn();
-						}
-					})),
-					TAttribute<FText>::CreateLambda([IsPreviewVisibleFn]() -> FText
-					{
-						const bool bShown = IsPreviewVisibleFn && IsPreviewVisibleFn();
-						return bShown
-							? LOCTEXT("PreviewToggleOn", "Preview: On")
-							: LOCTEXT("PreviewToggleOff", "Preview: Off");
-					}),
-					LOCTEXT("PreviewToggleTip", "Toggle 2D/3D Auto-Preview panel (soft assets stay unloaded while hidden).")));
-			}
-
-			InSection.AddEntry(FToolMenuEntry::InitComboButton(
-				TEXT("ThemeSelector"),
-				FUIAction(),
-				FOnGetContent::CreateLambda([ContextWeak]() -> TSharedRef<SWidget>
-				{
-					FMenuBuilder MenuBuilder(/*bInShouldCloseWindowAfterMenuSelection*/ true, nullptr);
-					for (const FFancyThemeData& Theme : FFancyThemeData::GetAvailableThemes())
-					{
-						const FName ThemeName = Theme.ThemeName;
-						MenuBuilder.AddMenuEntry(
-							Theme.DisplayName,
-							FText::Format(LOCTEXT("ThemeMenuItemTip", "Apply color theme '{0}'."), Theme.DisplayName),
-							FSlateIcon(),
-							FUIAction(FExecuteAction::CreateLambda([ContextWeak, ThemeName]()
-							{
-								if (TSharedPtr<FFancyDetailsContext> Ctx = ContextWeak.Pin())
-								{
-									Ctx->SetThemeByName(ThemeName);
-								}
-							})));
-					}
-					return MenuBuilder.MakeWidget();
-				}),
-				TAttribute<FText>::CreateLambda([ContextWeak]() -> FText
-				{
-					if (TSharedPtr<FFancyDetailsContext> Ctx = ContextWeak.Pin())
-					{
-						return FText::Format(LOCTEXT("ThemeBtnFmt", "Theme: {0}"), Ctx->GetTheme().DisplayName);
-					}
-					return LOCTEXT("ThemeBtnFallback", "Theme");
-				}),
-				LOCTEXT("ThemeBtnTip", "Select color theme preset.")));
-
-			InSection.AddEntry(FToolMenuEntry::InitToolBarButton(
-				TEXT("ToggleDensity"),
-				FUIAction(FExecuteAction::CreateLambda([ContextWeak]()
-				{
-					if (TSharedPtr<FFancyDetailsContext> Ctx = ContextWeak.Pin())
-					{
-						Ctx->SetUseCardStyle(Ctx->GetUseCardStyle() == false);
-					}
-				})),
-				TAttribute<FText>::CreateLambda([ContextWeak]() -> FText
-				{
-					if (TSharedPtr<FFancyDetailsContext> Ctx = ContextWeak.Pin())
-					{
-						return Ctx->GetUseCardStyle()
-							? LOCTEXT("CardDensityLabel", "Style: Card")
-							: LOCTEXT("ClassicDensityLabel", "Style: Classic");
-					}
-					return LOCTEXT("ClassicDensityLabel", "Style: Classic");
-				}),
-				LOCTEXT("DensityToggleTip", "Switch DetailsView density between Classic and Card.")));
-		}));
+	// 외부 확장을 위한 View 섹션은 유지하고, 기본 패널 토글·View 메뉴는 SFancyDetailsWindow 좌측 바에서 전담한다.
+	ToolbarMenu->AddSection(TEXT("View"));
 
 	FToolMenuSection& ActionsSection = ToolbarMenu->AddSection(TEXT("Actions"));
 	ActionsSection.AddDynamicEntry(TEXT("FancyActionFunctions"), FNewToolMenuSectionDelegate::CreateLambda(
@@ -494,7 +365,8 @@ void FFancyDetailsEditorModule::RegisterToolbarMenu()
 						}
 					})),
 					ActionSpec.DisplayName,
-					ActionSpec.ToolTip));
+					ActionSpec.ToolTip,
+					FSlateIcon(FAppStyle::GetAppStyleSetName(), TEXT("Icons.Play"))));
 			}
 		}));
 
@@ -509,7 +381,6 @@ void FFancyDetailsEditorModule::RegisterToolbarMenu()
 			}
 
 			TFunction<void()> RevalidateFn = MenuCtx->OnRevalidateRequested;
-			TFunction<void()> SaveStyleFn = MenuCtx->OnSaveStyleRequested;
 
 			InSection.AddEntry(FToolMenuEntry::InitToolBarButton(
 				TEXT("Revalidate"),
@@ -521,19 +392,8 @@ void FFancyDetailsEditorModule::RegisterToolbarMenu()
 					}
 				})),
 				LOCTEXT("RevalidateBtn", "Revalidate"),
-				LOCTEXT("RevalidateTip", "Run IsDataValid immediately.")));
-
-			InSection.AddEntry(FToolMenuEntry::InitToolBarButton(
-				TEXT("SaveStyle"),
-				FUIAction(FExecuteAction::CreateLambda([SaveStyleFn]()
-				{
-					if (SaveStyleFn)
-					{
-						SaveStyleFn();
-					}
-				})),
-				LOCTEXT("SaveStyleBtn", "Save Style"),
-				LOCTEXT("SaveStyleTip", "Export current layout and theme to Saved/Config/FancyDetails/.")));
+				LOCTEXT("RevalidateTip", "Run IsDataValid immediately."),
+				FSlateIcon(FAppStyle::GetAppStyleSetName(), TEXT("Icons.Refresh"))));
 		}));
 }
 

@@ -3,6 +3,7 @@
 #include "Core/FancyPanelRegistry.h"
 #include "Core/FancyPropertyAnalyzer.h"
 #include "Core/FancyTheme.h"
+#include "DetailsViewStyleKey.h"
 #include "Editor.h"
 #include "Engine/Blueprint.h"
 #include "Engine/StaticMesh.h"
@@ -24,6 +25,7 @@
 #include "PropertyHandle.h"
 #include "ScopedTransaction.h"
 #include "Serialization/FancyStyleSheetSerializer.h"
+#include "Style/FancyUIPrimitives.h"
 #include "Tests/FancyDetailsTestTypes.h"
 #include "UObject/Package.h"
 #include "Widgets/Layout/SBox.h"
@@ -1303,7 +1305,7 @@ bool FFancyHotReloadStyleAndThemeTest::RunTest(const FString& Parameters)
 	TSharedRef<FFancyDetailsContext> Context = Window->GetContext();
 
 	TestEqual(TEXT("초기 테마 DefaultDark"), Context->GetTheme().ThemeName, FName(TEXT("DefaultDark")));
-	TestFalse(TEXT("초기 스타일 Classic(bUseCardStyle==false)"), Context->GetUseCardStyle());
+	TestTrue(TEXT("초기 스타일 Card(bUseCardStyle==true)"), Context->GetUseCardStyle());
 
 	TSharedPtr<FFancyStyleHotReloadWatcher> Watcher = FFancyDetailsEditorModule::Get().GetHotReloadWatcher();
 	if (TestTrue(TEXT("HotReloadWatcher 인스턴스 유효"), Watcher.IsValid()) == false)
@@ -1320,7 +1322,7 @@ bool FFancyHotReloadStyleAndThemeTest::RunTest(const FString& Parameters)
 
 	const FString StyleV1Json = TEXT(R"({
 		"schemaVersion": 1,
-		"useCardStyle": true,
+		"useCardStyle": false,
 		"theme": "FancyHotReloadTestTheme"
 	})");
 	TestTrue(TEXT("스타일 파일 v1 저장"), FFileHelper::SaveStringToFile(StyleV1Json, *StylePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
@@ -1329,7 +1331,7 @@ bool FFancyHotReloadStyleAndThemeTest::RunTest(const FString& Parameters)
 	StyleChanges.Emplace(StylePath, FFileChangeData::FCA_Modified);
 	Watcher->ProcessFileChanges(StyleChanges, /*bDoFlushImmediately*/ true);
 
-	TestTrue(TEXT("Hot Reload 후 Card 스타일 즉시 반영"), Context->GetUseCardStyle());
+	TestFalse(TEXT("Hot Reload 후 Classic 스타일 즉시 반영"), Context->GetUseCardStyle());
 	TestEqual(TEXT("Hot Reload 후 커스텀 테마 이름 즉시 반영"), Context->GetTheme().ThemeName, TestThemeName);
 	TestTrue(TEXT("Hot Reload 후 커스텀 테마 AccentColor 반영"), Context->GetTheme().AccentColor.Equals(CustomTheme.AccentColor, 0.02f));
 
@@ -1407,7 +1409,7 @@ bool FFancyHotReloadStyleAndThemeTest::RunTest(const FString& Parameters)
 
 		const FString StyleToggleCardJson = TEXT(R"({
 			"schemaVersion": 1,
-			"useCardStyle": false,
+			"useCardStyle": true,
 			"theme": "FancyHotReloadTestTheme"
 		})");
 		TestTrue(TEXT("스타일 변경 파일 저장"), FFileHelper::SaveStringToFile(StyleToggleCardJson, *StylePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
@@ -1424,7 +1426,7 @@ bool FFancyHotReloadStyleAndThemeTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("깨진 스타일 JSON 덮어쓰기"), FFileHelper::SaveStringToFile(TEXT("{ broken style json !!!"), *StylePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
 	Watcher->ProcessFileChanges(StyleChanges, /*bDoFlushImmediately*/ true);
 
-	TestFalse(TEXT("깨진 스타일 JSON 시 기본 Classic 스타일로 폴백"), Context->GetUseCardStyle());
+	TestTrue(TEXT("깨진 스타일 JSON 시 기본 Card 스타일로 폴백"), Context->GetUseCardStyle());
 	TestEqual(TEXT("깨진 스타일 JSON 시 기본 테마 DefaultDark로 폴백"), Context->GetTheme().ThemeName, FName(TEXT("DefaultDark")));
 	TestEqual(TEXT("깨진 스타일 JSON 시 자동 분석 컨테이너(Items) 보존"), Context->GetLayoutModel().Containers.Num(), 1);
 
@@ -1690,6 +1692,229 @@ bool FFancyWindowUMGOverridesAndDetachedFallbackTest::RunTest(const FString& Par
 	}
 
 	Registry.UnregisterClassUIOverride(UFancyTestPreview2DAsset::StaticClass());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FFancyUIPolishDesignHarnessAndSplitterTest,
+	"FancyDetails.UI.PolishDesignHarnessAndSplitter",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FFancyUIPolishDesignHarnessAndSplitterTest::RunTest(const FString& Parameters)
+{
+	// 1) DESIGN.md 파생 컬러 토큰(다크/라이트 휘도 분기) 및 FFancyUIThemeBrushes in-place 갱신 확인
+	const FFancyThemeData DarkTheme = FFancyThemeData::MakeDefaultDark();
+	const FFancyThemeData LightTheme = FFancyThemeData::MakeLight();
+	TestFalse(TEXT("DefaultDark는 다크 테마"), DarkTheme.IsLightTheme());
+	TestTrue(TEXT("Light는 라이트 테마"), LightTheme.IsLightTheme());
+	TestTrue(TEXT("다크 Track은 Shell보다 어둡다"), DarkTheme.GetTrackBackgroundColor().GetLuminance() <= DarkTheme.ShellBackgroundColor.GetLuminance());
+	TestTrue(TEXT("다크 Elevated는 Panel보다 밝다"), DarkTheme.GetElevatedBackgroundColor().GetLuminance() >= DarkTheme.PanelBackgroundColor.GetLuminance());
+	TestTrue(TEXT("라이트 보더는 어두운 계열"), LightTheme.GetBorderStrongColor().R < 0.2f);
+	TestTrue(TEXT("다크 보더는 밝은 계열"), DarkTheme.GetBorderStrongColor().R > 0.8f);
+
+	TSharedRef<FFancyUIThemeBrushes> Brushes = MakeShared<FFancyUIThemeBrushes>(DarkTheme);
+	const FSlateBrush* CardBrushPtrBefore = &Brushes->CardBrush;
+	Brushes->UpdateFromTheme(LightTheme);
+	TestTrue(TEXT("테마 갱신 후 브러시 주소 보존(in-place)"), &Brushes->CardBrush == CardBrushPtrBefore);
+	TestEqual(TEXT("테마 갱신 후 CachedTheme 동기화"), Brushes->CachedTheme.ThemeName, LightTheme.ThemeName);
+
+	// 2) Card 기본값 및 3단 SSplitter 드로어 토글 + 폭 비율 기억 확인
+	UPackage* TempPkg = CreatePackage(TEXT("/Temp/FancyUIPolishSplitterTestPkg"));
+	TempPkg->ClearFlags(RF_Transient);
+	if (UObject* Existing = FindObject<UObject>(TempPkg, TEXT("FancyUIPolishSplitterAsset")))
+	{
+		Existing->ClearFlags(RF_Public | RF_Standalone);
+		Existing->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty);
+		Existing->MarkAsGarbage();
+	}
+	UFancyTestPreview2DAsset* Target = NewObject<UFancyTestPreview2DAsset>(
+		TempPkg,
+		FName(TEXT("FancyUIPolishSplitterTestPkg")),
+		RF_Public | RF_Standalone | RF_Transactional);
+	// 테스트용 UCLASS(Transient) 플래그로 자동 부여된 RF_Transient를 제거해 실제 에셋 경로(IsAsset()==true)를 검증한다.
+	Target->ClearFlags(RF_Transient);
+	Target->PrimaryIcon = NewObject<UTexture2D>(GetTransientPackage(), NAME_None, RF_Transient);
+
+	TSharedRef<SFancyDetailsWindow> Window = SNew(SFancyDetailsWindow)
+		.TargetObject(Target);
+
+	TestTrue(TEXT("대상은 에셋 판정(IsTargetAsset)"), Window->GetContext()->IsTargetAsset());
+	TestTrue(TEXT("기본 밀도 스타일은 Card(true)"), Window->GetContext()->GetUseCardStyle());
+	if (TestTrue(TEXT("AllDetailsView 유효"), Window->GetAllDetailsView().IsValid()))
+	{
+		TestTrue(TEXT("Card 모드에서 실제 IDetailsView::GetStyleKey()==Card"), Window->GetAllDetailsView()->GetStyleKey() == FDetailsViewStyleKeys::Card());
+	}
+	Window->GetContext()->SetUseCardStyle(false);
+	if (TestTrue(TEXT("Classic 전환 후 AllDetailsView 유효"), Window->GetAllDetailsView().IsValid()))
+	{
+		TestTrue(TEXT("Classic 모드에서 실제 IDetailsView::GetStyleKey()==Classic"), Window->GetAllDetailsView()->GetStyleKey() == FDetailsViewStyleKeys::Classic());
+	}
+	Window->GetContext()->SetUseCardStyle(true);
+	TestEqual(TEXT("초기(브라우저 꺼짐 + 2D 프리뷰 켜짐) 스플리터 슬롯 2개"), Window->GetMainSplitterSlotCount(), 2);
+
+	Window->SetSavedBrowserFraction(0.24f);
+	Window->SetSavedPreviewFraction(0.31f);
+	Window->SetBrowserExpanded(true);
+	TestEqual(TEXT("브라우저 펼침 후 스플리터 슬롯 3개"), Window->GetMainSplitterSlotCount(), 3);
+	TestTrue(TEXT("브라우저 폭 비율 유지"), FMath::IsNearlyEqual(Window->GetSavedBrowserFraction(), 0.24f, 0.001f));
+
+	Window->SetPreviewExpanded(false);
+	TestEqual(TEXT("프리뷰 접힘 후 스플리터 슬롯 2개"), Window->GetMainSplitterSlotCount(), 2);
+
+	Window->SetPreviewExpanded(true);
+	TestEqual(TEXT("프리뷰 재펼침 후 스플리터 슬롯 3개"), Window->GetMainSplitterSlotCount(), 3);
+	TestTrue(TEXT("프리뷰 폭 비율 복원"), FMath::IsNearlyEqual(Window->GetSavedPreviewFraction(), 0.31f, 0.001f));
+
+	// 3) UI Scale, FontSizeOffset, FontPath 직렬화 및 클램프 확인
+	Window->GetContext()->SetUIScale(1.25f);
+	TestTrue(TEXT("UIScale 반영"), FMath::IsNearlyEqual(Window->GetContext()->GetUIScale(), 1.25f, 0.001f));
+	Window->GetContext()->SetUIScale(3.0f);
+	TestTrue(TEXT("UIScale 상한 1.35 클램프"), FMath::IsNearlyEqual(Window->GetContext()->GetUIScale(), 1.35f, 0.001f));
+
+	const FString StyleScaleJson = FFancyStyleSheetSerializer::ExportToJsonString(Window->GetContext()->GetLayoutModel());
+	FFancyLayoutModel ParsedScaleModel;
+	TArray<FString> ScaleWarnings;
+	TestTrue(TEXT("UIScale 포함 StyleSheet 왕복"), FFancyStyleSheetSerializer::ImportFromJsonString(
+		StyleScaleJson,
+		Target->GetClass(),
+		Window->GetContext()->GetLayoutModel(),
+		ParsedScaleModel,
+		ScaleWarnings));
+	TestTrue(TEXT("UIScale 역직렬화 복원"), FMath::IsNearlyEqual(ParsedScaleModel.UIScale, 1.35f, 0.001f));
+
+	FFancyThemeData FontTheme = FFancyThemeData::MakeDefaultDark();
+	FontTheme.FontPath = TEXT("NonExistentCustomFont.ttf");
+	FontTheme.FontSizeOffset = 2.0f;
+	const FString FontThemeJson = FontTheme.ToJsonString();
+	FFancyThemeData ParsedFontTheme;
+	TestTrue(TEXT("Font 필드 포함 Theme 왕복"), FFancyThemeData::FromJsonString(FontThemeJson, ParsedFontTheme));
+	TestEqual(TEXT("FontPath 복원"), ParsedFontTheme.FontPath, FString(TEXT("NonExistentCustomFont.ttf")));
+	TestTrue(TEXT("FontSizeOffset 복원"), FMath::IsNearlyEqual(ParsedFontTheme.FontSizeOffset, 2.0f, 0.01f));
+	TestTrue(TEXT("존재하지 않는 FontPath는 빈 경로로 안전 폴백"), ParsedFontTheme.ResolveFontFilePath().IsEmpty());
+
+	// 4) 단축키 동작 검증 (Master-Detail: Ctrl+D 복제, Alt+Up 이동, Delete 삭제 / Window: F5 재검증)
+	UFancyTestPlainObject* ShortcutObj = NewObject<UFancyTestPlainObject>(
+		GetTransientPackage(),
+		NAME_None,
+		RF_Transient | RF_Transactional);
+	FFancyTestEntry E0;
+	E0.DisplayName = TEXT("First");
+	ShortcutObj->Items.Add(E0);
+
+	TSharedRef<SFancyDetailsWindow> ShortcutWindow = SNew(SFancyDetailsWindow)
+		.TargetObject(ShortcutObj);
+	TSharedPtr<SFancyMasterDetailPanel> ShortcutMaster = ShortcutWindow->GetMasterDetailPanel(0);
+	if (TestTrue(TEXT("단축키 테스트 Master-Detail 유효"), ShortcutMaster.IsValid()))
+	{
+		ShortcutMaster->SelectIndex(0);
+		TestEqual(TEXT("초기 항목 1개"), ShortcutMaster->GetElementCount(), 1);
+
+		const FModifierKeysState CtrlOnly(false, false, true, false, false, false, false, false, false);
+		const FModifierKeysState AltOnly(false, false, false, false, true, false, false, false, false);
+		const FModifierKeysState NoMods;
+
+		const FKeyEvent CtrlDEvent(EKeys::D, CtrlOnly, 0, false, 0, 0);
+		TestTrue(TEXT("Ctrl+D 복제 단축키 처리"), ShortcutMaster->HandleShortcutKey(CtrlDEvent));
+		TestEqual(TEXT("Ctrl+D 후 항목 2개"), ShortcutMaster->GetElementCount(), 2);
+		TestEqual(TEXT("Ctrl+D 후 선택 인덱스 1"), ShortcutMaster->GetSelectedIndex(), 1);
+
+		const FKeyEvent AltUpEvent(EKeys::Up, AltOnly, 0, false, 0, 0);
+		TestTrue(TEXT("Alt+Up 이동 단축키 처리"), ShortcutMaster->HandleShortcutKey(AltUpEvent));
+		TestEqual(TEXT("Alt+Up 후 선택 인덱스 0"), ShortcutMaster->GetSelectedIndex(), 0);
+
+		const FKeyEvent DelEvent(EKeys::Delete, NoMods, 0, false, 0, 0);
+		TestTrue(TEXT("Delete 삭제 단축키 처리"), ShortcutMaster->HandleShortcutKey(DelEvent));
+		TestEqual(TEXT("Delete 후 항목 1개"), ShortcutMaster->GetElementCount(), 1);
+	}
+
+	const FKeyEvent F5Event(EKeys::F5, FModifierKeysState(), 0, false, 0, 0);
+	TestTrue(TEXT("F5 재검증 단축키 처리"), ShortcutWindow->OnKeyDown(FGeometry(), F5Event).IsEventHandled());
+
+	// 5) SameClass 대상 전환(SetTargetObject) 및 테마 변경 시 사용자 UI Scale / FontSizeOffset 유지 검증
+	UFancyTestPreview2DAsset* SecondTarget = NewObject<UFancyTestPreview2DAsset>(
+		GetTransientPackage(),
+		NAME_None,
+		RF_Transient | RF_Transactional);
+	Window->GetContext()->SetUIScale(1.20f);
+	Window->GetContext()->SetFontSizeOffset(1.5f);
+	Window->GetContext()->SetTargetObject(SecondTarget);
+	TestTrue(TEXT("대상 전환 후 UIScale 1.20 유지"), FMath::IsNearlyEqual(Window->GetContext()->GetUIScale(), 1.20f, 0.001f));
+	TestTrue(TEXT("대상 전환 후 FontSizeOffset 1.5 유지"), FMath::IsNearlyEqual(Window->GetContext()->GetTheme().FontSizeOffset, 1.5f, 0.001f));
+	Window->GetContext()->SetThemeByName(TEXT("Light"));
+	TestTrue(TEXT("테마 변경 후에도 사용자 FontSizeOffset 1.5 유지"), FMath::IsNearlyEqual(Window->GetContext()->GetTheme().FontSizeOffset, 1.5f, 0.001f));
+
+	// 6) Master-Detail TArray 드래그 앤 드롭 재정렬(MoveElementToIndex) 검증
+	UFancyTestPlainObject* ReorderObj = NewObject<UFancyTestPlainObject>(
+		GetTransientPackage(),
+		NAME_None,
+		RF_Transient | RF_Transactional);
+	FFancyTestEntry R0;
+	R0.DisplayName = TEXT("Alpha");
+	FFancyTestEntry R1;
+	R1.DisplayName = TEXT("Beta");
+	FFancyTestEntry R2;
+	R2.DisplayName = TEXT("Gamma");
+	ReorderObj->Items.Add(R0);
+	ReorderObj->Items.Add(R1);
+	ReorderObj->Items.Add(R2);
+
+	TSharedRef<SFancyDetailsWindow> ReorderWindow = SNew(SFancyDetailsWindow)
+		.TargetObject(ReorderObj);
+	if (TSharedPtr<SFancyMasterDetailPanel> ReorderMaster = ReorderWindow->GetMasterDetailPanel(0))
+	{
+		TestTrue(TEXT("TArray 재정렬 가능"), ReorderMaster->CanReorderElements());
+		TestTrue(TEXT("0 -> 2 이동 성공"), ReorderMaster->MoveElementToIndex(0, 2));
+		TestEqual(TEXT("0 -> 2 이동 후 선택 인덱스 2"), ReorderMaster->GetSelectedIndex(), 2);
+		TestEqual(TEXT("0 -> 2 후 [0]==Beta"), ReorderObj->Items[0].DisplayName, FString(TEXT("Beta")));
+		TestEqual(TEXT("0 -> 2 후 [1]==Gamma"), ReorderObj->Items[1].DisplayName, FString(TEXT("Gamma")));
+		TestEqual(TEXT("0 -> 2 후 [2]==Alpha"), ReorderObj->Items[2].DisplayName, FString(TEXT("Alpha")));
+
+		TestTrue(TEXT("2 -> 0 이동 성공"), ReorderMaster->MoveElementToIndex(2, 0));
+		TestEqual(TEXT("2 -> 0 이동 후 선택 인덱스 0"), ReorderMaster->GetSelectedIndex(), 0);
+		TestEqual(TEXT("2 -> 0 후 [0]==Alpha"), ReorderObj->Items[0].DisplayName, FString(TEXT("Alpha")));
+		TestEqual(TEXT("2 -> 0 후 [1]==Beta"), ReorderObj->Items[1].DisplayName, FString(TEXT("Beta")));
+		TestEqual(TEXT("2 -> 0 후 [2]==Gamma"), ReorderObj->Items[2].DisplayName, FString(TEXT("Gamma")));
+
+		TestFalse(TEXT("동일 인덱스 이동 거부"), ReorderMaster->MoveElementToIndex(1, 1));
+	}
+
+	// 7) Instanced UObject* TArray 직접 언래핑(전용 IDetailsView) 및 nullptr 폴백 검증
+	UFancyTestSkillLikeAsset* InstancedAsset = NewObject<UFancyTestSkillLikeAsset>(
+		GetTransientPackage(),
+		NAME_None,
+		RF_Transient | RF_Transactional);
+	UFancyTestSubObject* Effect0 = NewObject<UFancyTestSubObject>(InstancedAsset, NAME_None, RF_Transactional);
+	Effect0->TagName = FName(TEXT("Effect.Damage"));
+	Effect0->Multiplier = 2.0f;
+	InstancedAsset->Effects.Add(Effect0);
+	InstancedAsset->Effects.Add(nullptr);
+
+	TSharedRef<SFancyDetailsWindow> InstancedWindow = SNew(SFancyDetailsWindow)
+		.TargetObject(InstancedAsset);
+	if (TSharedPtr<SFancyMasterDetailPanel> EffectsMaster = InstancedWindow->GetMasterDetailPanel(0))
+	{
+		EffectsMaster->SelectIndex(0);
+		TestTrue(TEXT("유효한 Instanced UObject* 선택 시 직접 언래핑 뷰 활성"), EffectsMaster->IsUsingInstancedObjectView());
+		TestTrue(TEXT("직접 언래핑 대상 == Effect0"), EffectsMaster->GetBoundInstancedObject() == Effect0);
+
+		EffectsMaster->SelectIndex(1);
+		TestFalse(TEXT("nullptr Instanced 항목 선택 시 폴백 뷰 복귀"), EffectsMaster->IsUsingInstancedObjectView());
+		TestTrue(TEXT("nullptr 선택 시 바인딩 해제"), EffectsMaster->GetBoundInstancedObject() == nullptr);
+
+		EffectsMaster->SelectIndex(0);
+		TestTrue(TEXT("다시 유효 항목 선택 시 직접 언래핑 복귀"), EffectsMaster->IsUsingInstancedObjectView());
+		TestTrue(TEXT("다시 Effect0 바인딩"), EffectsMaster->GetBoundInstancedObject() == Effect0);
+	}
+
+	// 8) 중첩 Struct 1단계 자동 펼침 필터(인라인 엔진 구조체 제외) 검증
+	const FProperty* ColorProp = UFancyTestRichAsset::StaticClass()->FindPropertyByName(GET_MEMBER_NAME_CHECKED(UFancyTestRichAsset, TintColor));
+	const FProperty* PayloadProp = UFancyTestWrapperAsset::StaticClass()->FindPropertyByName(GET_MEMBER_NAME_CHECKED(UFancyTestWrapperAsset, Wrapper));
+	TestFalse(TEXT("FLinearColor는 인라인 위젯이므로 자동 펼침 제외"), FancyUI::ShouldAutoExpandStructProperty(ColorProp));
+	TestTrue(TEXT("일반 중첩 게임플레이 구조체는 자동 펼침 대상"), FancyUI::ShouldAutoExpandStructProperty(PayloadProp));
+
+	Target->ClearFlags(RF_Public | RF_Standalone);
+	TempPkg->SetFlags(RF_Transient);
+	Target->MarkAsGarbage();
 	return true;
 }
 

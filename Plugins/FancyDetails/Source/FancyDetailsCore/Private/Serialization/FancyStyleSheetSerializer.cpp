@@ -95,6 +95,10 @@ FString FFancyStyleSheetSerializer::ExportToJsonString(const FFancyLayoutModel& 
 	Root->SetBoolField(TEXT("validationBanner"), Model.bShowValidationBanner);
 	Root->SetBoolField(TEXT("showPreviewPanel"), Model.bShowPreviewPanel);
 	Root->SetBoolField(TEXT("useCardStyle"), Model.bUseCardStyle);
+	if (FMath::IsNearlyEqual(Model.UIScale, 1.0f, 0.001f) == false)
+	{
+		Root->SetNumberField(TEXT("uiScale"), Model.UIScale);
+	}
 	Root->SetStringField(TEXT("theme"), Model.ThemeName.ToString());
 
 	// 자동 분석 결과와 비교해 실제 차이(오버레이)만 직렬화한다.
@@ -380,6 +384,12 @@ bool FFancyStyleSheetSerializer::ImportFromJsonString(
 	if (Root->TryGetBoolField(TEXT("useCardStyle"), bBoolVal))
 	{
 		OutModel.bUseCardStyle = bBoolVal;
+	}
+
+	double ParsedScale = 1.0;
+	if (Root->TryGetNumberField(TEXT("uiScale"), ParsedScale))
+	{
+		OutModel.UIScale = FMath::Clamp(static_cast<float>(ParsedScale), 0.85f, 1.35f);
 	}
 
 	FString ThemeStr;

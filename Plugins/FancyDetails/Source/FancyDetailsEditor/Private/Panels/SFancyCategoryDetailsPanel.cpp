@@ -8,6 +8,7 @@
 #include "IDetailsView.h"
 #include "Modules/ModuleManager.h"
 #include "PropertyEditorModule.h"
+#include "Style/FancyUIPrimitives.h"
 #include "UObject/UnrealType.h"
 
 namespace SFancyCategoryDetailsPanelPrivate
@@ -95,8 +96,11 @@ namespace SFancyCategoryDetailsPanelPrivate
 	class FFancyCategoryTintCustomization : public IDetailCustomization
 	{
 	public:
-		explicit FFancyCategoryTintCustomization(TWeakPtr<FFancyDetailsContext> InContext)
+		FFancyCategoryTintCustomization(
+			TWeakPtr<FFancyDetailsContext> InContext,
+			TWeakPtr<FFancyUIThemeBrushes> InBrushes)
 			: ContextWeak(InContext)
+			, BrushesWeak(InBrushes)
 		{
 		}
 
@@ -108,17 +112,33 @@ namespace SFancyCategoryDetailsPanelPrivate
 				return;
 			}
 
+			TSharedPtr<FFancyUIThemeBrushes> PinnedBrushes = BrushesWeak.Pin();
 			const FLinearColor Tint = PinnedContext->GetTheme().CategoryHeaderTint;
 			TArray<FName> CategoryNames;
 			DetailBuilder.GetCategoryNames(CategoryNames);
 			for (const FName CategoryName : CategoryNames)
 			{
-				DetailBuilder.EditCategory(CategoryName).SetColor(Tint);
+				IDetailCategoryBuilder& Category = DetailBuilder.EditCategory(CategoryName);
+				Category.SetColor(Tint);
+
+				if (PinnedBrushes.IsValid())
+				{
+					TArray<TSharedRef<IPropertyHandle>> DefaultProps;
+					Category.GetDefaultProperties(DefaultProps, /*bSimpleProperties*/ true, /*bAdvancedProperties*/ true);
+					for (const TSharedRef<IPropertyHandle>& PropHandle : DefaultProps)
+					{
+						if (IDetailPropertyRow* Row = DetailBuilder.EditDefaultProperty(PropHandle))
+						{
+							FancyUI::ApplyFancyPropertyRowStyle(*Row, PropHandle, PinnedBrushes.ToSharedRef());
+						}
+					}
+				}
 			}
 		}
 
 	private:
 		TWeakPtr<FFancyDetailsContext> ContextWeak;
+		TWeakPtr<FFancyUIThemeBrushes> BrushesWeak;
 	};
 }
 
@@ -136,6 +156,13 @@ void SFancyCategoryDetailsPanel::Construct(const FArguments& InArgs)
 	StandaloneTargetObject = InArgs._TargetObject;
 	TabSpec = InArgs._TabSpec;
 	Context = InArgs._Context;
+	ThemeBrushes = InArgs._ThemeBrushes;
+	if (ThemeBrushes.IsValid() == false)
+	{
+		bOwnsThemeBrushes = true;
+		const FFancyThemeData InitialTheme = Context.IsValid() ? Context->GetTheme() : FFancyThemeData::MakeDefaultDark();
+		ThemeBrushes = MakeShared<FFancyUIThemeBrushes>(InitialTheme);
+	}
 
 	UObject* Target = Context.IsValid() ? Context->GetTargetObject() : StandaloneTargetObject.Get();
 
@@ -174,6 +201,7 @@ void SFancyCategoryDetailsPanel::Construct(const FArguments& InArgs)
 		bUseCard ? FDetailsViewStyleKeys::Card() : FDetailsViewStyleKeys::Classic());
 
 	DetailsView = PropertyEditorModule.CreateDetailView(ViewArgs);
+	FancyUI::ApplyDetailsViewStyleFilter(DetailsView.ToSharedRef(), Context, bUseCard);
 	DetailsView->SetIsPropertyVisibleDelegate(FIsPropertyVisible::CreateSP(this, &SFancyCategoryDetailsPanel::HandleIsPropertyVisible));
 	DetailsView->OnFinishedChangingProperties().AddSP(this, &SFancyCategoryDetailsPanel::HandleFinishedChangingProperties);
 
@@ -183,11 +211,12 @@ void SFancyCategoryDetailsPanel::Construct(const FArguments& InArgs)
 		{
 			LastAppliedTint = Context->GetTheme().CategoryHeaderTint;
 			TWeakPtr<FFancyDetailsContext> WeakContext = Context;
+			TWeakPtr<FFancyUIThemeBrushes> WeakBrushes = ThemeBrushes;
 			DetailsView->RegisterInstancedCustomPropertyLayout(
 				Target->GetClass(),
-				FOnGetDetailCustomizationInstance::CreateLambda([WeakContext]() -> TSharedRef<IDetailCustomization>
+				FOnGetDetailCustomizationInstance::CreateLambda([WeakContext, WeakBrushes]() -> TSharedRef<IDetailCustomization>
 				{
-					return MakeShared<SFancyCategoryDetailsPanelPrivate::FFancyCategoryTintCustomization>(WeakContext);
+					return MakeShared<SFancyCategoryDetailsPanelPrivate::FFancyCategoryTintCustomization>(WeakContext, WeakBrushes);
 				}));
 		}
 		DetailsView->SetObject(Target, /*bForceRefresh*/ true);
@@ -252,6 +281,10 @@ void SFancyCategoryDetailsPanel::HandleFinishedChangingProperties(const FPropert
 
 void SFancyCategoryDetailsPanel::HandleThemeChanged(const FFancyThemeData& NewTheme)
 {
+	if (bOwnsThemeBrushes && ThemeBrushes.IsValid())
+	{
+		ThemeBrushes->UpdateFromTheme(NewTheme);
+	}
 	if (NewTheme.CategoryHeaderTint.Equals(LastAppliedTint))
 	{
 		return;

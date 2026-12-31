@@ -83,6 +83,13 @@ public:
 	bool GetUseCardStyle() const { return LayoutModel.bUseCardStyle; }
 	void SetUseCardStyle(bool bDoUseCardStyle);
 
+	float GetUIScale() const { return LayoutModel.UIScale; }
+	void SetUIScale(float NewScale);
+
+	float GetFontSizeOffset() const { return CurrentTheme.FontSizeOffset; }
+	void SetFontSizeOffset(float NewOffset);
+	void SetCustomFontPath(const FString& NewFontPath);
+
 	bool GetShowPreviewPanel() const { return LayoutModel.bShowPreviewPanel; }
 	void SetShowPreviewPanel(bool bDoShowPreviewPanel);
 
@@ -123,6 +130,12 @@ private:
 	FName SelectedContainerPath = NAME_None;
 	int32 SelectedElementIndex = INDEX_NONE;
 	bool bIsReplacingTargetObject = false;
+
+	/** 같은 창에서 다른 에셋으로 전환해도 유지되는 사용자 지정 뷰 스케일/폰트 크기 오버라이드. */
+	bool bHasUserUIScaleOverride = false;
+	float UserUIScaleOverride = 1.0f;
+	bool bHasUserFontSizeOffsetOverride = false;
+	float UserFontSizeOffsetOverride = 0.0f;
 
 	FDelegateHandle ObjectsReplacedHandle;
 };

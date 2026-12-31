@@ -113,6 +113,88 @@ namespace FancyThemePrivate
 	}
 }
 
+FString FFancyThemeData::ResolveFontFilePath() const
+{
+	const FString Trimmed = FontPath.TrimStartAndEnd();
+	if (Trimmed.IsEmpty())
+	{
+		return FString();
+	}
+
+	if (FPaths::FileExists(Trimmed))
+	{
+		return FPaths::ConvertRelativePathToFull(Trimmed);
+	}
+
+	const FString ProjectRelative = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), Trimmed));
+	if (FPaths::FileExists(ProjectRelative))
+	{
+		return ProjectRelative;
+	}
+
+	return FString();
+}
+
+bool FFancyThemeData::IsLightTheme() const
+{
+	return ShellBackgroundColor.GetLuminance() > 0.35f;
+}
+
+FLinearColor FFancyThemeData::GetTrackBackgroundColor() const
+{
+	const float Scale = IsLightTheme() ? 0.88f : 0.62f;
+	return FLinearColor(
+		FMath::Clamp(ShellBackgroundColor.R * Scale, 0.0f, 1.0f),
+		FMath::Clamp(ShellBackgroundColor.G * Scale, 0.0f, 1.0f),
+		FMath::Clamp(ShellBackgroundColor.B * Scale, 0.0f, 1.0f),
+		1.0f);
+}
+
+FLinearColor FFancyThemeData::GetElevatedBackgroundColor() const
+{
+	const float Delta = IsLightTheme() ? 0.08f : 0.035f;
+	return FLinearColor(
+		FMath::Clamp(PanelBackgroundColor.R + Delta, 0.0f, 1.0f),
+		FMath::Clamp(PanelBackgroundColor.G + Delta, 0.0f, 1.0f),
+		FMath::Clamp(PanelBackgroundColor.B + Delta, 0.0f, 1.0f),
+		1.0f);
+}
+
+FLinearColor FFancyThemeData::GetBorderSubtleColor() const
+{
+	return IsLightTheme()
+		? FLinearColor(0.08f, 0.10f, 0.15f, 0.14f)
+		: FLinearColor(1.0f, 1.0f, 1.0f, 0.09f);
+}
+
+FLinearColor FFancyThemeData::GetBorderStrongColor() const
+{
+	return IsLightTheme()
+		? FLinearColor(0.08f, 0.10f, 0.15f, 0.28f)
+		: FLinearColor(1.0f, 1.0f, 1.0f, 0.18f);
+}
+
+FLinearColor FFancyThemeData::GetHoverOverlayColor() const
+{
+	return IsLightTheme()
+		? FLinearColor(0.08f, 0.10f, 0.15f, 0.07f)
+		: FLinearColor(1.0f, 1.0f, 1.0f, 0.07f);
+}
+
+FLinearColor FFancyThemeData::GetSelectionFillColor() const
+{
+	const float BlendAlpha = IsLightTheme() ? 0.22f : 0.30f;
+	return FMath::Lerp(PanelBackgroundColor, SelectedItemColor, BlendAlpha);
+}
+
+FLinearColor FFancyThemeData::GetStatusTintColor(const FLinearColor& BadgeColor) const
+{
+	const float BlendAlpha = IsLightTheme() ? 0.16f : 0.20f;
+	FLinearColor Blended = FMath::Lerp(PanelBackgroundColor, BadgeColor, BlendAlpha);
+	Blended.A = 1.0f;
+	return Blended;
+}
+
 FFancyThemeData FFancyThemeData::MakeDefaultDark()
 {
 	FFancyThemeData Theme;
@@ -352,7 +434,9 @@ bool FFancyThemeData::EqualsPalette(const FFancyThemeData& Other) const
 		&& TextMutedColor.Equals(Other.TextMutedColor, 0.001f)
 		&& ValidBadgeColor.Equals(Other.ValidBadgeColor, 0.001f)
 		&& WarningBadgeColor.Equals(Other.WarningBadgeColor, 0.001f)
-		&& ErrorBadgeColor.Equals(Other.ErrorBadgeColor, 0.001f);
+		&& ErrorBadgeColor.Equals(Other.ErrorBadgeColor, 0.001f)
+		&& FontPath.Equals(Other.FontPath)
+		&& FMath::IsNearlyEqual(FontSizeOffset, Other.FontSizeOffset, 0.01f);
 }
 
 FString FFancyThemeData::ToJsonString() const
@@ -361,6 +445,14 @@ FString FFancyThemeData::ToJsonString() const
 	Root->SetNumberField(TEXT("schemaVersion"), 1);
 	Root->SetStringField(TEXT("themeName"), ThemeName.ToString());
 	Root->SetStringField(TEXT("displayName"), DisplayName.ToString());
+	if (FontPath.IsEmpty() == false)
+	{
+		Root->SetStringField(TEXT("fontPath"), FontPath);
+	}
+	if (FMath::IsNearlyZero(FontSizeOffset) == false)
+	{
+		Root->SetNumberField(TEXT("fontSizeOffset"), FontSizeOffset);
+	}
 
 	TSharedRef<FJsonObject> Colors = MakeShared<FJsonObject>();
 	Colors->SetStringField(TEXT("shellBackground"), FancyThemePrivate::ColorToHex(ShellBackgroundColor));
@@ -406,6 +498,18 @@ bool FFancyThemeData::FromJsonString(const FString& JsonString, FFancyThemeData&
 	else
 	{
 		OutTheme.DisplayName = FText::FromName(OutTheme.ThemeName);
+	}
+
+	FString ParsedFontPath;
+	if (Root->TryGetStringField(TEXT("fontPath"), ParsedFontPath))
+	{
+		OutTheme.FontPath = ParsedFontPath.TrimStartAndEnd();
+	}
+
+	double ParsedFontSizeOffset = 0.0;
+	if (Root->TryGetNumberField(TEXT("fontSizeOffset"), ParsedFontSizeOffset))
+	{
+		OutTheme.FontSizeOffset = FMath::Clamp(static_cast<float>(ParsedFontSizeOffset), -2.0f, 6.0f);
 	}
 
 	const TSharedPtr<FJsonObject>* ColorsPtr = nullptr;
